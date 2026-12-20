@@ -1,0 +1,1149 @@
+# MidiSurface — Data Model
+
+| | |
+|---|---|
+| Purpose | Defines the project file format (`.midisurface`), the runtime state file, the device-local settings file, their validation and versioning, and the C++20 value types that hold a project in memory. Coding agents implement `model`, `registry` (data part) and `storage` from this document; external tools and AI generate valid project files from this document and `schema/project.schema.json` alone. |
+| Status | Draft 1 |
+| Related documents | `PRD.md` (requirements, glossary, release labels), `ARCHITECTURE.md` (modules, ports, threads), `MIDI_SPEC.md` (wire semantics of every message type, value conversion, feedback, learn), `DESIGN_SYSTEM.md` (token names, palette, control anatomy, minimum sizes), `UI_UX_SPEC.md` (editor and inspector behaviour), `TESTING.md` (fixture and validation tests), `BRIEF.md` (§6, §9, §11) |
+| Machine-readable files | `schema/project.schema.json` (JSON Schema draft 2020-12, `$id` `https://midisurface.app/schema/project/1`), `examples/minimal.midisurface`, `examples/mixer.midisurface` |
+
+Release labels: `MVP`, `V1`, `FUT` as defined in PRD.md §6. A release label on a field says when the app implements it; the format defines every field from schema version 1 (§10.4 says what an older build does with a field it does not implement). Normative language: "must" is mandatory, "should" is recommended, "may" is optional.
+
+---
+
+## 1. Scope and conventions
+
+| Convention | Rule |
+|---|---|
+| Encoding | UTF-8 without BOM. A leading UTF-8 BOM is accepted on read and never written. |
+| Keys | lowerCamelCase ASCII. Every object is closed: a key not listed in this document is an error (`E_UNKNOWN_KEY`). There is no extension mechanism in schema version 1. |
+| Duplicate keys | A JSON object with the same key twice is an error (`E_DUPLICATE_KEY`). JSON Schema cannot see this; `storage` detects it while parsing. |
+| Ids | Strings matching `^[A-Za-z0-9_-]{1,64}$`. Human-readable ids are allowed (`"vol-1"`). Ids are case-sensitive. |
+| Id scopes | Control ids are unique among all controls of all pages, including nested children. Page ids are unique among pages. Binding ids are unique within their control. Port, layout variant and preset ids are unique within their list. The scopes are separate: a page and a control may share an id. |
+| Numbers | Integer fields accept only numbers without a fractional part (`7` or `7.0`; `7.5` is `E_TYPE`). Normalised values are numbers in [0, 1]. |
+| MIDI numbers in JSON | MIDI channels are 1–16. Note, controller and program numbers are 0–127. 14-bit values are 0–16383. |
+| Units | Positions and sizes are integer logical points (pt) of the layout variant's canvas (DESIGN_SYSTEM.md §7.4). |
+| Defaults | An optional field that is absent takes the default stated in its table. The default is part of the format: changing it requires a schema version change and a migration (§10.3). |
+| Files | Project: one file per project, extension `.midisurface`; import also accepts `.json` (REQ-DATA-001, REQ-DATA-016). Maximum file size on read: 16 MiB (`E_FILE_TOO_LARGE`). |
+
+---
+
+## 2. Concepts and separation of concerns
+
+The brief requires that the data model keep a control's functional identity, MIDI configuration, current value and visual placement apart (brief §9, REQ-DATA-027). The format realises this with four separate places and three separate stores.
+
+| Concern | Where it lives | Store | Written when |
+|---|---|---|---|
+| Functional identity: `id`, `type`, `name`, `props`, `style`, `children` | Control object in `pages[].controls[]` | Project file | Edit Mode changes (autosave, REQ-DATA-014) |
+| MIDI configuration | `bindings[]` of the control; logical ports in `ports[]` | Project file | Edit Mode changes |
+| Visual placement | `pages[].layouts[<variantId>].placements[<controlId>]` | Project file | Edit Mode changes |
+| Current value | Value channels in the runtime `ValueStore` | Runtime state file | While playing (§9.1) |
+| Endpoint per logical port | Device settings | Device-local settings file | When the user maps a port (§9.2) |
+
+```
+                 shareable, portable                       per device, never shared
+  +------------------------------------------------+    +----------------------------+
+  |  PROJECT FILE  (*.midisurface)                 |    |  RUNTIME STATE FILE        |
+  |                                                |    |  <projectId>.state.json    |
+  |  ports[] ------------------------------+       |    |   currentPage              |
+  |   "main"  (logical port)               |       |    |   values[controlId][src]   |
+  |                                        |       |    +-------------^--------------+
+  |  pages[] -> controls[]                 |       |                  |  ValueStore
+  |    +-------------------------------+   |       |                  |  (normalised 0-1)
+  |    | Control  (identity)           |   |       |                  |
+  |    |   id, type, name, props, style|<--+-------+-- current value --+
+  |    |   bindings[] (MIDI config) ---+---+       |
+  |    |   children[] (group only)     |           |    +----------------------------+
+  |    +---------------^---------------+           |    |  DEVICE SETTINGS FILE      |
+  |                    | controlId                 |    |  settings.json             |
+  |  pages[].layouts[variantId].placements{} ------+    |   projects[projectId]      |
+  |    (placement: x, y, width, height)            |    |     .ports[portId] ->      |
+  |                                                |    |       input/output         |
+  |  layoutVariants[] (canvas, fit, grid, match)   |    |       endpoint (id + name) |
+  |  theme, presets[] (named value snapshots)      |    |   defaultEndpoints         |
+  +------------------------------------------------+    |   preferences              |
+                                                        +----------------------------+
+```
+
+Rules that follow from the separation:
+
+1. Changing a value never modifies the project file. Only `presets[]` holds values inside a project, and only when the user stores a preset (REQ-DATA-009).
+2. A project file never names an endpoint, a device or a transport (REQ-DATA-019, REQ-CONN-012). It names logical ports; the device settings map them.
+3. A control has no position. The same control can be placed differently in each layout variant, and controls and bindings are shared by all variants (adaptive layout, REQ-LAYOUT-014).
+4. Groups are controls of type `group` (REQ-DATA-004); they are not a separate list.
+
+### 2.1 Value channels and the value pipeline
+
+Every control type declares its value channels (REQ-CTRL-017). A channel has a name (the binding's `source`) and a kind:
+
+| Kind | Stored value | Used by |
+|---|---|---|
+| `continuous` | Any number in [0, 1] | knob, encoder, fader, `xyPad` (`x`, `y`), valueDisplay, led, meter |
+| `binary` | Exactly 0 or 1 | button |
+| `gate` | 0 = released; a number in (0, 1] = held with that intensity | drumPad |
+| `noteEvents` | No stored value; the control emits and receives note-on/note-off events with a note number and velocity | keyboard |
+
+The value held in the `ValueStore` for a channel is the **channel value** `v`. The control's on-screen **position** `p` (arc length, fill length, puck position) is derived from it. For a control with the properties `invert`, `curve` and `steps` (§4):
+
+```
+gesture  ->  p  in [0, 1]
+v  = Q(C(I(p)))          I = invert (1 - p when invert is true), C = curve (§4.0), Q = steps quantisation
+p  = I^-1(C^-1(v))       used to draw the control from a stored or received value
+displayed value = displayMin + v * (displayMax - displayMin), formatted with decimals and unit
+```
+
+Steps quantisation: with `steps = n ≥ 2`, `Q(x) = round(x · (n − 1)) / (n − 1)`; with `steps = 0`, `Q(x) = x`. The display range belongs to the control; the MIDI value range belongs to the binding (`range`, §5.3; plan K6). `MIDI_SPEC.md` defines how `v` becomes a raw MIDI value and back, including rounding. `mapping` implements the pipeline as strategies.
+
+---
+
+## 3. Project file reference
+
+Tables are top-down. "Req." is required (`yes`) or optional (`no`). The JSON Schema enforces every constraint marked (S); the others are semantic rules checked in §11 with the code given.
+
+### 3.1 Top level
+
+| Key | Type | Req. | Default | Constraints | Meaning | Rel. |
+|---|---|---|---|---|---|---|
+| `format` | string | yes | — | const `"midisurface.project"` (S) | Identifies the file as a project. | MVP |
+| `schemaVersion` | integer | yes | — | `1` for this schema (S); newer → `E_VERSION_NEWER` | Format version (REQ-DATA-021). | MVP |
+| `id` | id | yes | — | Unique in the device's library | Project identity; keys the runtime state and the device settings. The app generates a random UUID v4 in lower case; external tools should do the same. | MVP |
+| `meta` | object §3.2 | yes | — | | Metadata (REQ-DATA-002). | MVP |
+| `ports` | array of §3.3 | yes | — | 1–16 items (S); ids unique | Logical port declarations (REQ-DATA-011). MVP user interface exposes one. | MVP; several V1 |
+| `defaults` | object §3.4 | yes | — | | Project default logical port and MIDI channel. | MVP |
+| `theme` | object §7.1 | no | `{ "baseTheme": "builtin.dark" }` | | Visual settings of the surface (REQ-DATA-008). | MVP; overrides V1 |
+| `layoutVariants` | array of §6.1 | yes | — | 1–8 items (S); ids unique | Canvases. MVP uses exactly one. | MVP; several V1 |
+| `pages` | array of §3.5 | yes | — | 1–100 items (S); ids unique | Pages in tab order (REQ-DATA-003). | MVP |
+| `presets` | array of §8 | no | `[]` | 0–256 items (S); ids unique | Named value snapshots (REQ-DATA-009). | V1 |
+
+Key order when the app writes a file is the order of this table (§3.8).
+
+### 3.2 `meta`
+
+| Key | Type | Req. | Default | Constraints | Meaning | Rel. |
+|---|---|---|---|---|---|---|
+| `name` | string | yes | — | 1–100 chars (S) | Project name shown in the library. | MVP |
+| `description` | string | no | `""` | 0–2000 chars (S) | Free text. | MVP |
+| `author` | string | no | `""` | 0–100 chars (S) | Free text; the app never fills it from an account (REQ-PLAT-008). | MVP |
+| `createdAt` | string | no | absent | RFC 3339 date-time (S) | Set by the app when the project is created. | MVP |
+| `modifiedAt` | string | no | absent | RFC 3339 date-time (S) | Set by the app on every save. | MVP |
+
+### 3.3 `ports[]` — logical port
+
+A logical port is a named pair of one input endpoint and one output endpoint (REQ-CONN-011). Which endpoints is decided per device (§9.2).
+
+| Key | Type | Req. | Default | Constraints | Meaning | Rel. |
+|---|---|---|---|---|---|---|
+| `id` | id | yes | — | unique in `ports` (`E_DUPLICATE_ID`) | Referenced by `defaults.port`, `outputPort`, `inputPort`. | MVP |
+| `name` | string | yes | — | 1–100 chars (S) | Shown in the connection screen and the monitor. | MVP |
+
+### 3.4 `defaults`
+
+| Key | Type | Req. | Default | Constraints | Meaning | Rel. |
+|---|---|---|---|---|---|---|
+| `port` | id | yes | — | must name a port (`E_REF_PORT`) | Logical port of every binding without `outputPort` / `inputPort`. | MVP |
+| `channel` | integer | yes | — | 1–16 (S) | MIDI channel of every message without `channel`. | MVP |
+
+### 3.5 `pages[]` — page
+
+| Key | Type | Req. | Default | Constraints | Meaning | Rel. |
+|---|---|---|---|---|---|---|
+| `id` | id | yes | — | unique among pages | Page identity; runtime state stores the current page by id. | MVP |
+| `name` | string | yes | — | 1–64 chars (S) | Tab title (REQ-EDIT-019). | MVP |
+| `controls` | array of §3.6 | yes | — | 0–1000 items (S); at most 1000 controls per page including nested children (`E_TOO_MANY_CONTROLS`) | Top-level controls. Array order is draw order (first drawn first, so later controls are on top) and reverse hit-test order. | MVP |
+| `layouts` | object | yes | — | keys are layout variant ids (`E_REF_VARIANT`); values §6.2 | Placements of this page per layout variant. A missing key means an empty layout for that variant (`W_PAGE_LAYOUT_MISSING`). | MVP |
+
+### 3.6 `controls[]` — control
+
+| Key | Type | Req. | Default | Constraints | Meaning | Rel. |
+|---|---|---|---|---|---|---|
+| `id` | id | yes | — | unique among all controls of the project | Control identity; keys placements, presets, runtime values. | MVP |
+| `type` | string | yes | — | one of the 14 canonical type ids (S, `E_UNKNOWN_CONTROL_TYPE`); registered in this build (`E_TYPE_NOT_SUPPORTED`) | Control type (§4). | MVP |
+| `name` | string | yes | — | 1–100 chars (S); need not be unique | Identifies the control in the editor and the MIDI monitor (REQ-CFG-002). Not drawn on the surface; the caption is `props.label` (REQ-CFG-003). | MVP |
+| `props` | object | no | `{}` | keys and values per the type's property descriptors (§4; S; `E_PROP_*`) | Type-specific behaviour and content. A key that is absent takes the descriptor default. | MVP |
+| `style` | object | no | `{}` | keys per the type (§7.2; S; `E_STYLE_*`) | Visual style, in design-token terms. | MVP |
+| `bindings` | array of §5.1 | no | `[]` | 0–64 items (S); allowed only for types with value channels (S) | MIDI configuration (REQ-CFG-022). | MVP |
+| `children` | array of §3.6 | no | `[]` | only for `group` (S); nesting depth ≤ 8 (`E_NESTING_TOO_DEEP`) | Contained controls, in draw order above the group. | MVP |
+
+The keys `x`, `y`, `width`, `height`, `value`, `channel` and `port` do not exist on a control. They are the most common mistakes of hand-written files (§13.3).
+
+### 3.7 Example
+
+`examples/minimal.midisurface` is the smallest valid project: one port, one layout variant, one page, one knob with one outgoing CC binding.
+
+```json
+{
+  "format": "midisurface.project",
+  "schemaVersion": 1,
+  "id": "minimal",
+  "meta": { "name": "Minimal" },
+  "ports": [ { "id": "main", "name": "Main" } ],
+  "defaults": { "port": "main", "channel": 1 },
+  "layoutVariants": [
+    { "id": "default", "name": "Default", "canvas": { "width": 1024, "height": 768 } }
+  ],
+  "pages": [
+    {
+      "id": "page-1",
+      "name": "Page 1",
+      "controls": [
+        {
+          "id": "cutoff", "type": "knob", "name": "Cutoff",
+          "bindings": [
+            { "id": "cc74", "source": "value", "direction": "out",
+              "message": { "type": "cc", "controller": 74 } }
+          ]
+        }
+      ],
+      "layouts": {
+        "default": { "placements": { "cutoff": { "x": 64, "y": 64, "width": 88, "height": 106 } } }
+      }
+    }
+  ]
+}
+```
+
+`examples/mixer.midisurface` is a realistic MVP project in canonical form: two pages, nested groups of channel strips with bidirectional CC bindings, an XY pad with two bindings, eight drum pads sending notes, labels, one layout variant and one preset.
+
+### 3.8 Canonical form written by the app
+
+The reader accepts any valid file. The writer (`storage::ProjectCodec`) always produces the canonical form so that files diff cleanly and round-trip byte-identically:
+
+- Every key of §3.1 is written, including `theme` and `presets` (empty array when there are none). `fit` and `grid` of each layout variant are written.
+- `props` and `style` contain exactly the keys present in the model (keys the user or the file set explicitly); descriptor defaults are not expanded. `props`, `style` and `bindings` are written for every control (possibly empty); `children` only for `group`.
+- Optional keys inside bindings and messages are written only when present in the model.
+- Key order follows the tables of this document; arrays keep model order; maps (`layouts`, `placements`, preset `values`) are written in the order they were read or created.
+- Two-space indentation, LF line endings, a final newline, no BOM. Integers without a decimal point; other numbers in the shortest form that round-trips to the same `double`.
+
+---
+
+## 4. Control type reference
+
+Each type is registered in `registry` by `controls` (ARCHITECTURE.md). Its definition supplies everything in this section: value channels, property descriptors, allowed style keys (§7.2), default and minimum size (DESIGN_SYSTEM.md §7.5) and capabilities. REQ-CFG-001 requires the inspector to offer only applicable properties; the matrix in §4.1 is that applicability definition.
+
+**Brief §6 configuration items** (the "Brief" column of every table):
+
+| # | Brief §6 item | Requirements | Realised by |
+|---|---|---|---|
+| B1 | Name and label | REQ-CFG-002, REQ-CFG-003 | `name`; `props.label` (`props.text` for `label`) |
+| B2 | Position and size | REQ-CFG-004 | Placement (§6.2) |
+| B3 | Colour and visual style | REQ-CFG-005, REQ-CFG-006 | `style.color`; `style.variant`, `fillOrigin`, `align`, `colorMode`, `dimmable` |
+| B4 | Font and icon | REQ-CFG-007, REQ-CFG-008 | `style.font`, `style.icon` |
+| B5 | Show current value | REQ-CFG-009 | `style.showValue`; `decimals`, `unit` |
+| B6 | Minimum and maximum value | REQ-CFG-010 | `displayMin`, `displayMax` |
+| B7 | Default value | REQ-CFG-011 | `defaultValue` (`defaultX`, `defaultY`) |
+| B8 | Sensitivity | REQ-CFG-012 | `sensitivity` |
+| B9 | Inversion | REQ-CFG-013 | `invert` (`invertX`, `invertY`) |
+| B10 | Linear or non-linear curve | REQ-CFG-014, REQ-CFG-015 | `curve`; per binding `transform.curve` |
+| B11 | Stepping | REQ-CFG-016 | `steps` |
+| B12 | Absolute or relative control | REQ-CFG-017, REQ-CFG-018, REQ-MAP-005 | `touchMode`; per binding `relative` |
+| B13 | Momentary, toggle or trigger | REQ-CFG-019 to REQ-CFG-021 | `behavior` |
+| B14 | MIDI mapping | REQ-CFG-022 | `bindings` |
+| B15 | Input and output MIDI port | REQ-CFG-023, REQ-CFG-024 | `inputPort`, `outputPort` |
+
+### 4.0 Shared descriptor semantics
+
+| Key | JSON type | Semantics |
+|---|---|---|
+| `label` | string, 0–64 chars | Caption drawn on the surface. `""` hides the label row (DESIGN_SYSTEM.md §11.0). |
+| `displayMin`, `displayMax` | number, −1 000 000 to 1 000 000 | Displayed value at `v = 0` and `v = 1`. `displayMin` may exceed `displayMax`; equal values are `E_PROP_CONSTRAINT`. |
+| `decimals` | integer 0–4 | Digits after the decimal point of the value text. |
+| `unit` | string, 0–8 chars | Appended to the value text after a space. |
+| `defaultValue` | number 0–1 | Channel value used when no runtime state exists for the channel (REQ-CFG-011), and by "reset to default" in the editor. |
+| `sensitivity` | number 0.1–10 | Multiplier of gesture speed in relative touch mode and for knob and encoder drags. Full range is covered by a drag of `D / sensitivity`, where `D` is 200 pt for knob and encoder and the track length (fader) or field side (`xyPad`). Gesture geometry is owned by UI_UX_SPEC.md. |
+| `invert` | boolean | `I(p) = 1 − p` (§2.1). |
+| `curve` | string | One of the curve set below (REQ-CFG-015). |
+| `steps` | integer, `0` or 2–1024 | `0` = continuous; `n` = `n` equally spaced values (§2.1). |
+| `touchMode` | string | `absolute`: the value jumps to the touched position (REQ-CFG-017). `relative`: a drag changes the value from its current state (REQ-CFG-018). |
+
+**Curve set** (REQ-CFG-015). Every curve maps 0 → 0 and 1 → 1, is strictly increasing and has an exact inverse.
+
+| Id | `C(x)` | Character | Rel. |
+|---|---|---|---|
+| `linear` | `x` | Default (REQ-CFG-014) | MVP |
+| `exponential` | `x³` | Fine control at the low end (audio-taper-like) | V1 |
+| `logarithmic` | `1 − (1 − x)³` | Fine control at the high end | V1 |
+| `sCurve` | `3x² − 2x³` | Fine control at both ends | V1 |
+
+### 4.1 Applicability matrix
+
+`●` applicable, `–` not applicable. Columns: kn `knob`, en `encoder`, fa `fader`, bu `button`, xy `xyPad`, dp `drumPad`, kb `keyboard`, vd `valueDisplay`, le `led`, me `meter`, la `label`, di `divider`, gr `group`, ps `pageSelector`.
+
+| Item | kn | en | fa | bu | xy | dp | kb | vd | le | me | la | di | gr | ps |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| B1 `name` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
+| B1 `props.label` / `text` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | `text` | – | ● | – |
+| B2 placement | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
+| B3 `style.color` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | – | – | ● |
+| B3 style variant keys | `fillOrigin` | – | ● | ● | – | – | – | `align` | ● | ● | `align` | ● | ● | – |
+| B4 `style.font` | ● | ● | ● | ● | ● | ● | – | ● | ● | ● | ● | – | ● | ● |
+| B4 `style.icon` | – | – | – | ● | – | ● | – | – | – | – | – | – | – | – |
+| B5 `style.showValue` | ● | ● | ● | – | ● | ● | – | – | – | ● | – | – | – | – |
+| B5 `decimals`, `unit` | ● | ● | ● | – | ● | – | – | ● | – | ● | – | – | – | – |
+| B6 `displayMin`, `displayMax` | ● | ● | ● | – | per axis | – | – | ● | – | ● | – | – | – | – |
+| B7 `defaultValue` | ● | ● | ● | ● | per axis | – | – | ● | ● | ● | – | – | – | – |
+| B8 `sensitivity` | ● | ● | ● | – | ● | – | – | – | – | – | – | – | – | – |
+| B9 `invert` | ● | ● | ● | – | per axis | – | – | – | – | ● | – | – | – | – |
+| B10 `curve` | ● | – | ● | – | ● | – | – | – | – | ● | – | – | – | – |
+| B11 `steps` | ● | ● | ● | – | ● | – | – | – | – | – | – | – | – | – |
+| B12 `touchMode` | ● | – | ● | – | ● | – | – | – | – | – | – | – | – | – |
+| B12 binding `relative` | ● | ● | ● | – | ● | – | – | – | – | – | – | – | – | – |
+| B13 `behavior` | – | – | – | ● | – | – | – | – | – | – | – | – | – | – |
+| B14 `bindings` | ● | ● | ● | ● | ● | ● | ● | in | in | in | – | – | – | – |
+| B15 `inputPort`, `outputPort` | ● | ● | ● | ● | ● | ● | ● | input | input | input | – | – | – | – |
+
+"in" / "input": bindings of display-only types must have `direction: "in"` (S).
+
+### 4.2 `knob` — MVP (REQ-CTRL-001)
+
+Rotary control with end stops. Channels: `value` (`continuous`, 0–1).
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `label` | string | `""` | 0–64 chars | MVP | B1 |
+| `displayMin` | number | `0` | ±1 000 000; ≠ `displayMax` | MVP | B6 |
+| `displayMax` | number | `127` | ±1 000 000 | MVP | B6 |
+| `decimals` | integer | `0` | 0–4 | MVP | B5 |
+| `unit` | string | `""` | 0–8 chars | MVP | B5 |
+| `defaultValue` | number | `0` | 0–1 | MVP | B7 |
+| `sensitivity` | number | `1` | 0.1–10 | MVP | B8 |
+| `touchMode` | string | `"relative"` | `absolute` \| `relative` | MVP | B12 |
+| `invert` | boolean | `false` | | MVP | B9 |
+| `curve` | string | `"linear"` | curve set | V1 | B10 |
+| `steps` | integer | `0` | 0 or 2–1024 | V1 | B11 |
+
+Style: `color`, `showValue` (default `true`), `font`, `fillOrigin` (`start` \| `center`, V1).
+
+### 4.3 `encoder` — V1 (REQ-CTRL-002)
+
+Endless rotary control without end stops. Channels: `value` (`continuous`, 0–1; clamped at 0 and 1 even though the marker turns freely, DESIGN_SYSTEM.md §11.2). An encoder is always operated relatively; it has no `touchMode`. A binding with `relative` (§5.4) sends increments instead of absolute values.
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `label` | string | `""` | 0–64 chars | V1 | B1 |
+| `displayMin` | number | `0` | ±1 000 000; ≠ `displayMax` | V1 | B6 |
+| `displayMax` | number | `127` | ±1 000 000 | V1 | B6 |
+| `decimals` | integer | `0` | 0–4 | V1 | B5 |
+| `unit` | string | `""` | 0–8 chars | V1 | B5 |
+| `defaultValue` | number | `0` | 0–1 | V1 | B7 |
+| `sensitivity` | number | `1` | 0.1–10 | V1 | B8 |
+| `invert` | boolean | `false` | | V1 | B9 |
+| `steps` | integer | `0` | 0 or 2–1024 | V1 | B11 |
+
+Style: `color`, `showValue` (default `true`), `font`.
+
+### 4.4 `fader` — MVP (REQ-CTRL-003, REQ-CTRL-004)
+
+Linear control; vertical and horizontal faders are one type. Channels: `value` (`continuous`, 0–1).
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `label` | string | `""` | 0–64 chars | MVP | B1 |
+| `orientation` | string | `"vertical"` | `vertical` \| `horizontal` | MVP | — (REQ-CTRL-003/004) |
+| `displayMin` | number | `0` | ±1 000 000; ≠ `displayMax` | MVP | B6 |
+| `displayMax` | number | `127` | ±1 000 000 | MVP | B6 |
+| `decimals` | integer | `0` | 0–4 | MVP | B5 |
+| `unit` | string | `""` | 0–8 chars | MVP | B5 |
+| `defaultValue` | number | `0` | 0–1 | MVP | B7 |
+| `sensitivity` | number | `1` | 0.1–10 | MVP | B8 |
+| `touchMode` | string | `"absolute"` | `absolute` \| `relative` | MVP | B12 |
+| `invert` | boolean | `false` | | MVP | B9 |
+| `curve` | string | `"linear"` | curve set | V1 | B10 |
+| `steps` | integer | `0` | 0 or 2–1024 | V1 | B11 |
+
+Style: `color`, `showValue` (default `true`), `font`, `variant` (`bar` \| `cap`, V1). The minimum size depends on `orientation` (DESIGN_SYSTEM.md §7.5).
+
+### 4.5 `button` — MVP (REQ-CTRL-005, REQ-CTRL-006)
+
+Button and toggle switch are one type with a behaviour. Channels: `value` (`binary`).
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `label` | string | `""` | 0–64 chars | MVP | B1 |
+| `behavior` | string | `"momentary"` | `momentary` (1 while touched), `toggle` (each press flips), `trigger` (each press sets 1, then 0 follows automatically) | MVP | B13 |
+| `defaultValue` | integer | `0` | `0` \| `1`; used by `toggle` only | MVP | B7 |
+
+Style: `color`, `font`, `icon` (V1), `variant` (`button` \| `switch`, V1; `switch` requires `behavior: "toggle"`, else `E_STYLE_CONSTRAINT`). The timing of trigger's automatic 0 is defined in MIDI_SPEC.md.
+
+### 4.6 `xyPad` — MVP (REQ-CTRL-007)
+
+Two-dimensional pad. Channels: `x` (`continuous`, 0 = left, 1 = right), `y` (`continuous`, 0 = bottom, 1 = top).
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `label` | string | `""` | 0–64 chars | MVP | B1 |
+| `displayMinX`, `displayMaxX` | number | `0`, `127` | ±1 000 000; not equal | MVP | B6 |
+| `displayMinY`, `displayMaxY` | number | `0`, `127` | ±1 000 000; not equal | MVP | B6 |
+| `decimals` | integer | `0` | 0–4 (both axes) | MVP | B5 |
+| `unit` | string | `""` | 0–8 chars (both axes) | MVP | B5 |
+| `defaultX`, `defaultY` | number | `0.5`, `0.5` | 0–1 | MVP | B7 |
+| `sensitivity` | number | `1` | 0.1–10 | MVP | B8 |
+| `touchMode` | string | `"absolute"` | `absolute` \| `relative` | MVP | B12 |
+| `invertX`, `invertY` | boolean | `false` | | MVP | B9 |
+| `curve` | string | `"linear"` | curve set; both axes | V1 | B10 |
+| `steps` | integer | `0` | 0 or 2–1024; both axes | V1 | B11 |
+
+Style: `color`, `showValue` (default `true`; the readout), `font`.
+
+### 4.7 `drumPad` — MVP (REQ-CTRL-008)
+
+Pad that sends a note on touch and releases it on lift. Channels: `value` (`gate`). A touch sets the channel to 1 and a lift to 0; incoming feedback may set any intensity (DESIGN_SYSTEM.md §11.6 draws it). With a `note` binding, 1 maps to `range.max` as the note-on velocity, so the velocity of a pad is set by its binding (default `range` 0–127 gives velocity 127).
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `label` | string | `""` | 0–64 chars | MVP | B1 |
+
+Style: `color`, `showValue` (default `false`; last velocity), `font`, `icon` (V1).
+
+### 4.8 `keyboard` — V1 (REQ-CTRL-009)
+
+Playable keyboard; several keys may be held. Channels: `notes` (`noteEvents`). Its bindings use the keyboard binding form (§5.2): `message` is `{ "type": "note" }` with an optional `channel` and no `note` field, because the note number comes from the key; `range` is the velocity range (on-velocity `range.max`). Note numbering: 60 is labelled C3 (DESIGN_SYSTEM.md §11.7 "C3 to C5").
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `label` | string | `""` | 0–64 chars; not drawn on the surface, used by VoiceOver | V1 | B1 |
+| `lowNote` | integer | `60` | 0–127; a white key (`E_PROP_CONSTRAINT`) | V1 | — (REQ-CTRL-009) |
+| `highNote` | integer | `84` | 0–127; a white key; `> lowNote` | V1 | — (REQ-CTRL-009) |
+
+Style: `color`. White-key width (placement width ÷ white keys) below 36 pt is `W_PLACEMENT_BELOW_MINIMUM`.
+
+### 4.9 `valueDisplay` — V1 (REQ-CTRL-010)
+
+Shows the received value as text; no touch. Channels: `value` (`continuous`), input only.
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `label` | string | `""` | 0–64 chars (caption) | V1 | B1 |
+| `displayMin` | number | `0` | ±1 000 000; ≠ `displayMax` | V1 | B6 |
+| `displayMax` | number | `127` | ±1 000 000 | V1 | B6 |
+| `decimals` | integer | `0` | 0–4 | V1 | B5 |
+| `unit` | string | `""` | 0–8 chars | V1 | B5 |
+| `defaultValue` | number | `0` | 0–1 | V1 | B7 |
+
+Style: `color`, `font`, `align` (`center` \| `right`, V1). The value is always shown; there is no `showValue`.
+
+### 4.10 `led` — V1 (REQ-CTRL-011)
+
+Light state of the received value; no touch. Channels: `value` (`continuous`), input only. Lit when `v ≥ 0.5`.
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `label` | string | `""` | 0–64 chars | V1 | B1 |
+| `defaultValue` | number | `0` | 0–1 | V1 | B7 |
+
+Style: `color`, `font`, `variant` (`round` \| `square`), `dimmable` (boolean, default `false`: lamp brightness follows `v`).
+
+### 4.11 `meter` — V1 (REQ-CTRL-012)
+
+Level of the received value; no touch. Channels: `value` (`continuous`), input only. Orientation follows the placement's aspect ratio.
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `label` | string | `""` | 0–64 chars | V1 | B1 |
+| `displayMin` | number | `0` | ±1 000 000; ≠ `displayMax` | V1 | B6 |
+| `displayMax` | number | `127` | ±1 000 000 | V1 | B6 |
+| `decimals` | integer | `0` | 0–4 | V1 | B5 |
+| `unit` | string | `""` | 0–8 chars | V1 | B5 |
+| `defaultValue` | number | `0` | 0–1 | V1 | B7 |
+| `invert` | boolean | `false` | | V1 | B9 |
+| `curve` | string | `"linear"` | curve set | V1 | B10 |
+
+Style: `color`, `showValue` (default `false`), `font`, `variant` (`continuous` \| `segmented`), `colorMode` (`single` \| `zones`).
+
+### 4.12 `label` — MVP (REQ-CTRL-013)
+
+Static text. No channels, no bindings.
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `text` | string | `"Label"` | 0–1000 chars; `\n` breaks lines | MVP | B1 |
+
+Style: `color` (absent = `color.text.primary`), `font` (MVP for this type; default `type.size.md`, `type.weight.medium`), `align` (`left` \| `center` \| `right`, default `left`, MVP).
+
+### 4.13 `divider` — V1 (REQ-CTRL-014)
+
+Separator line, horizontal when the placement is at least as wide as it is tall. No channels, no props, no bindings. Style: `variant` (`hairline` \| `heavy`).
+
+### 4.14 `group` — MVP (REQ-CTRL-015)
+
+Container. No channels, no bindings. Holds `children` (§6.3). Moving or deleting a group moves or deletes its children.
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `label` | string | `""` | 0–64 chars; the group title | MVP | B1 |
+
+Style: `font`, `variant` (`filled` MVP default; `outlined`, `plain` V1).
+
+### 4.15 `pageSelector` — V1 (REQ-CTRL-016)
+
+Row or column of tabs, one per page of the project in `pages` order; tapping a tab switches page. No channels, no props, no bindings. Style: `color`, `font`.
+
+---
+
+## 5. Binding and message reference
+
+A binding connects one value channel of a control to one MIDI message definition (PRD glossary). A control may have any number of bindings, and a channel may have several (REQ-MAP-006). The JSON fields below are the contract; MIDI_SPEC.md defines the wire encoding, value conversion, rounding, deduplication, feedback and learn behaviour for each message type.
+
+### 5.1 Binding object
+
+| Key | Type | Req. | Default | Constraints | Meaning | Rel. |
+|---|---|---|---|---|---|---|
+| `id` | id | yes | — | unique within the control | Binding identity; runtime send state and the monitor refer to it. | MVP |
+| `source` | string | yes | — | a value channel of the control type (S per type; `E_SOURCE_UNKNOWN`) | Which value channel the binding carries. Not called "channel": that word means the MIDI channel. | MVP |
+| `direction` | string | yes | — | `out` \| `in` \| `inout` (S); display-only types: `in` (S); event messages: `out` (`E_DIRECTION_INVALID`) | `out` sends changes; `in` applies matching incoming messages (feedback); `inout` both (REQ-MAP-002). | MVP |
+| `outputPort` | id | no | `defaults.port` | a declared port (`E_REF_PORT`); not allowed with `direction: "in"` (S) | Logical port the message is sent to (REQ-CFG-024). | V1 (absent in MVP files) |
+| `inputPort` | id | no | `defaults.port` | a declared port; not allowed with `direction: "out"` (S) | Logical port incoming messages must arrive on (REQ-CFG-023). | V1 (absent in MVP files) |
+| `message` | object §5.3 | yes | — | discriminated on `message.type` (S) | The MIDI message definition. | MVP |
+| `range` | object | no | full range of the message (§5.3) | `min`, `max` integers, both required (S); within the message resolution (S for 7-bit types; `E_RANGE_RESOLUTION`); not allowed for event messages or with `relative` (S, `E_RANGE_NOT_ALLOWED`) | Raw MIDI values for `v = 0` (`min`) and `v = 1` (`max`) (REQ-MAP-007). `min > max` reverses the mapping. | MVP |
+| `transform` | object | no | absent | `{ "curve": <curve id> }`, `curve` required (S); value messages only (`E_RANGE_NOT_ALLOWED`) | Extra curve applied to `v` before range mapping, for this binding only (so one control can feed two targets with different responses). | V1 |
+| `relative` | object §5.4 | no | absent | message type `cc` only (S); `continuous` sources of touch-operable controls only (`E_RELATIVE_INVALID`) | Relative encoder mode (REQ-MAP-005). | V1 |
+| `maxRate` | integer | no | absent (unlimited) | 1–1000 (S); not with `direction: "in"` (S) | Maximum messages per second for this binding (REQ-MAP-009). | V1 |
+
+**Port resolution.** The effective output port is `outputPort` or else `defaults.port`; the effective input port is `inputPort` or else `defaults.port`. **Channel resolution.** The effective MIDI channel is `message.channel` or else `defaults.channel`. Both resolutions happen when `mapping` compiles the project; changing a default re-targets every binding that relies on it.
+
+### 5.2 Keyboard binding form
+
+Bindings of a `keyboard` control (source `notes`) are restricted by the schema to:
+
+| Key | Allowed |
+|---|---|
+| `id`, `direction`, `outputPort`, `inputPort`, `maxRate` | As §5.1 |
+| `source` | const `"notes"` |
+| `message` | `{ "type": "note", "channel"?: 1–16 }` — no `note` field |
+| `range` | Velocity range, `min` and `max` 0–127 |
+| `transform`, `relative` | Not allowed |
+
+### 5.3 Message types
+
+`message.type` selects the shape. Every message object is closed. `channel` is optional in every channel message and defaults to `defaults.channel`.
+
+| `type` | Fields (all integers unless stated) | Default `range` | Value or event | Rel. | Req. |
+|---|---|---|---|---|---|
+| `note` | `channel` 1–16 (opt.), `note` 0–127 (req.) | 0–127 | value: mapped value is the velocity; 0 means note off | MVP | REQ-MIDI-004 |
+| `cc` | `channel` (opt.), `controller` 0–127 (req.) | 0–127 | value | MVP | REQ-MIDI-002 |
+| `cc14` | `channel` (opt.), `controller` 0–31 (req.; MSB controller, LSB is `controller + 32`) | 0–16383 | value | V1 | REQ-MIDI-003 |
+| `programChange` | `channel` (opt.), `program` 0–127 (opt.) | 0–127 | without `program`: value (program = mapped value); with `program`: event (that program is sent) | MVP | REQ-MIDI-005 |
+| `pitchBend` | `channel` (opt.) | 0–16383 (8192 = centre) | value | MVP | REQ-MIDI-006 |
+| `channelPressure` | `channel` (opt.) | 0–127 | value | MVP | REQ-MIDI-007 |
+| `polyPressure` | `channel` (opt.), `note` 0–127 (req.) | 0–127 | value | V1 | REQ-MIDI-008 |
+| `nrpn` | `channel` (opt.), `parameter` 0–16383 (req.), `resolution` `7` \| `14` (opt., default `14`) | 0–127 or 0–16383 per `resolution` | value | V1 | REQ-MIDI-009 |
+| `rpn` | `channel` (opt.), `parameter` 0–16383 (req.), `resolution` `7` \| `14` (opt., default `14`) | as `nrpn` | value | V1 | REQ-MIDI-010 |
+| `sysex` | `data`: array of 1–512 items, each an integer 0–127 or a placeholder string `"value"`, `"valueMsb"`, `"valueLsb"` (req.) | 0–127 with `value`; 0–16383 with `valueMsb` + `valueLsb` | value if `data` has placeholders, else event | V1 | REQ-MIDI-011 |
+| `realtime` | `command`: `start` \| `continue` \| `stop` (req.) | — (`range` not allowed) | event | V1 | REQ-MIDI-013 |
+
+**Value and event messages.** A value message carries the mapped value of `source`. An event message carries none: it is sent when the source changes from 0 to a value above 0 (a press), never on release. Event messages require `direction: "out"`.
+
+**SysEx `data`.** The bytes between `F0` and `F7`, manufacturer id included; the encoder adds `F0` and `F7`. Placeholder rules (`E_SYSEX_TEMPLATE`): either no placeholder, or exactly one `"value"`, or exactly one `"valueMsb"` and exactly one `"valueLsb"`. Example: `[67, 16, 76, 2, 1, 0, "value"]`.
+
+**Note value convention.** For a `note` binding, `v = 0` maps to `range.min`; a mapped value of 0 is sent as note off. Keep `range.min` at 0 for pads and buttons.
+
+**Range and resolution** (`E_RANGE_RESOLUTION`): `note`, `cc`, `programChange`, `channelPressure`, `polyPressure`, `nrpn`/`rpn` with `resolution: 7`, and SysEx with `"value"`: 0–127. `cc14`, `pitchBend`, `nrpn`/`rpn` with `resolution: 14`, and SysEx with `"valueMsb"`/`"valueLsb"`: 0–16383.
+
+**Compatibility of source kinds and messages** (`E_MESSAGE_INCOMPATIBLE`):
+
+| Source kind | Allowed message types |
+|---|---|
+| `continuous`, `binary`, `gate` | All except the keyboard form |
+| `noteEvents` | Keyboard form of `note` only (§5.2) |
+
+### 5.4 Relative mode — V1
+
+Present only on `cc` bindings of `continuous` sources of knob, encoder, fader and `xyPad` (REQ-MAP-005). The binding then sends and receives increments instead of absolute values; `range` is not allowed.
+
+| Key | Type | Req. | Default | Constraints | Meaning |
+|---|---|---|---|---|---|
+| `mode` | string | yes | — | `twosComplement` \| `signMagnitude` \| `binaryOffset` | Encoding of the increment in the 7-bit data byte; bit patterns are defined in MIDI_SPEC.md. |
+| `stepsPerRange` | integer | no | `128` | 1–16384 | Number of unit increments that move `v` across its full range. |
+
+### 5.5 Binding examples
+
+```json
+{ "id": "volume", "source": "value", "direction": "inout",
+  "message": { "type": "cc", "channel": 2, "controller": 7 } }
+
+{ "id": "kick", "source": "value", "direction": "out",
+  "message": { "type": "note", "channel": 10, "note": 36 }, "range": { "min": 0, "max": 100 } }
+
+{ "id": "preset-5", "source": "value", "direction": "out",
+  "message": { "type": "programChange", "program": 5 } }
+
+{ "id": "cutoff-hr", "source": "value", "direction": "inout", "outputPort": "synth", "inputPort": "synth",
+  "message": { "type": "nrpn", "parameter": 1029, "resolution": 14 }, "range": { "min": 0, "max": 16383 } }
+
+{ "id": "jog", "source": "value", "direction": "inout",
+  "message": { "type": "cc", "controller": 60 }, "relative": { "mode": "twosComplement", "stepsPerRange": 256 } }
+```
+
+---
+
+## 6. Layout variants and placements
+
+### 6.1 `layoutVariants[]`
+
+A layout variant is a named canvas declared once per project; every page stores its placements for it (PRD glossary, plan K5). MVP files have exactly one variant; V1 adds variants for phone, tablet and desktop (REQ-LAYOUT-014, REQ-LAYOUT-015).
+
+| Key | Type | Req. | Default | Constraints | Meaning | Rel. |
+|---|---|---|---|---|---|---|
+| `id` | id | yes | — | unique among variants | Key of `pages[].layouts`. | MVP |
+| `name` | string | yes | — | 1–100 chars | Shown in the editor's variant switcher. | MVP |
+| `canvas.width`, `canvas.height` | integer | yes | — | 64–16384 (S) | Canvas size in logical points (REQ-LAYOUT-013). | MVP |
+| `fit` | string | no | `"contain"` | `contain` \| `stretch` (S) | `contain`: uniform scale `min(sx, sy)`, centred, remaining area in `color.surface.base` (REQ-LAYOUT-004). `stretch`: each axis scaled independently (REQ-LAYOUT-005). | MVP |
+| `grid.size` | integer | no | `8` | `4` \| `8` \| `16` \| `24` (S; DESIGN_SYSTEM.md `editor.grid.stepOptions`) | Editor grid spacing in pt (REQ-EDIT-005). With one variant this is the per-project grid. | MVP |
+| `grid.snap` | boolean | no | `true` | | Snap to the grid while moving and resizing (REQ-EDIT-006). | MVP |
+| `match.deviceClass` | array of string | no | any | unique items of `phone`, `tablet`, `desktop` | Device classes this variant is meant for. | V1 |
+| `match.orientation` | array of string | no | any | unique items of `portrait`, `landscape` | Orientations this variant is meant for. | V1 |
+
+`grid` is all-or-nothing: if present, both `size` and `snap` are required.
+
+**Variant selection** (`layout`, V1): the first variant in array order whose `match` accepts the current device class and orientation (an absent list accepts any value); if none matches, the first variant. Selection is re-evaluated on orientation change and window resize. In Edit Mode the user may pick any variant to edit.
+
+### 6.2 `pages[].layouts` and placements
+
+```
+"layouts": {
+  "<variantId>": {
+    "placements": {
+      "<controlId>": { "x": 16, "y": 64, "width": 88, "height": 106 }
+    }
+  }
+}
+```
+
+| Object | Key | Type | Req. | Constraints | Meaning | Rel. |
+|---|---|---|---|---|---|---|
+| layout | `placements` | object | yes | keys are control ids of this page, including nested children (`E_REF_CONTROL`) | Placement per control. | MVP |
+| placement | `x`, `y` | integer | yes | 0–16384 (S) | Top-left corner in pt, relative to the canvas, or to the container for a child. | MVP |
+| placement | `width`, `height` | integer | yes | 1–16384 (S) | Size in pt (REQ-CFG-004). | MVP |
+
+Rules:
+
+| Rule | Behaviour | Code |
+|---|---|---|
+| Missing placement | A control without a placement in a variant is not shown, not hit-tested and sends nothing from touch in that variant. Its bindings still receive feedback and its value is kept. | `W_CONTROL_UNPLACED` if it has no placement in any variant |
+| Bounds | A top-level placement lies inside the canvas: `x + width ≤ canvas.width`, `y + height ≤ canvas.height`. A child lies inside its container's placement size. | `E_PLACEMENT_OUT_OF_BOUNDS` |
+| Container missing | A child may be placed in a variant only if its container is placed in that variant. | `E_PLACEMENT_PARENT_MISSING` |
+| Minimum size | A placement smaller than the type's minimum (DESIGN_SYSTEM.md §7.5) loads, and the editor marks it (REQ-LAYOUT-012). | `W_PLACEMENT_BELOW_MINIMUM` |
+| Overlap | Allowed. Draw order is array order; the hit test takes the topmost control. | — |
+| Missing layout | A page without a key for a variant has no placements in it. | `W_PAGE_LAYOUT_MISSING` |
+
+### 6.3 Containers
+
+- Only `group` has `children`. Groups may nest up to depth 8 (a top-level control has depth 1).
+- A child's placement is relative to the container's top-left corner, in the same variant. Moving a group moves its children without changing their placements.
+- Draw order: the group, then its children in array order, then the next sibling of the group. Hit testing runs in reverse.
+- Placements of all controls of a page, nested or not, live in the one flat `placements` map of that page and variant, which works because control ids are project-unique.
+- Deleting a group deletes its children, their placements in every variant, their preset entries and their runtime values (REQ-CTRL-015).
+
+---
+
+## 7. Theme and style
+
+All token names and values are owned by DESIGN_SYSTEM.md; this section fixes only the JSON keys.
+
+### 7.1 `theme`
+
+| Key | Type | Req. | Default | Constraints | Meaning | Rel. |
+|---|---|---|---|---|---|---|
+| `baseTheme` | string | yes | — | const `"builtin.dark"` (S) | Theme the overrides apply to (DESIGN_SYSTEM.md §13). | MVP |
+| `id` | id | no | absent | | Identity of a custom theme when copied between projects. | V1 |
+| `name` | string | no | absent | 1–100 chars | Custom theme name. | V1 |
+| `colors` | object | no | `{}` | keys: `color.*` token names (pattern S); values `#RRGGBB` or `#RRGGBBAA` (S) | Overrides of semantic colour tokens (DESIGN_SYSTEM.md §5.1). A well-formed but unknown token is ignored (`W_THEME_UNKNOWN_TOKEN`). | V1 |
+| `palette` | object | no | `{}` | keys: palette slot names (S); values `#RRGGBB` (S) | Overrides of slot base colours; `dim`, `bright`, `onColor` are derived (DESIGN_SYSTEM.md §5.3). | V1 |
+| `typeface` | string | no | `"system"` | 1–100 chars | Family name or `system`. Missing family falls back to the system typeface with an editor warning. | V1 |
+
+Primitives, geometry, spacing, motion and component tokens cannot be overridden; the schema has no key for them.
+
+Palette slots: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `teal`, `cyan`, `blue`, `indigo`, `violet`, `magenta`, `white`, `gray`.
+
+### 7.2 `style`
+
+| Key | Type | Default | Values | Rel. | Types |
+|---|---|---|---|---|---|
+| `color` | string | `"palette.amber"` (`label`: `color.text.primary`) | `palette.<slot>` (MVP) or `#RRGGBB` (V1) | MVP / V1 | all except `divider`, `group` |
+| `showValue` | boolean | per type (§4) | | MVP | knob, encoder, fader, xyPad, drumPad, meter |
+| `font` | object | per control size class (DESIGN_SYSTEM.md §6.4) | `size`: `type.size.2xs` … `type.size.3xl`; `weight`: `type.weight.regular` \| `type.weight.medium` \| `type.weight.semibold`; `family`: string or `system`. All optional. | V1 (MVP for `label`) | all except keyboard, divider |
+| `icon` | string | absent | icon ids of DESIGN_SYSTEM.md §10.3 | V1 | button, drumPad |
+| `variant` | string | first value | fader `bar` \| `cap`; button `button` \| `switch`; led `round` \| `square`; meter `continuous` \| `segmented`; divider `hairline` \| `heavy`; group `filled` \| `outlined` \| `plain` | V1 (group `filled` MVP) | listed types |
+| `fillOrigin` | string | `"start"` | `start` \| `center` | V1 | knob |
+| `align` | string | label `"left"`, valueDisplay `"center"` | label `left` \| `center` \| `right`; valueDisplay `center` \| `right` | label MVP, valueDisplay V1 | label, valueDisplay |
+| `colorMode` | string | `"single"` | `single` \| `zones` | V1 | meter |
+| `dimmable` | boolean | `false` | | V1 | led |
+
+The schema gives each control type its own closed `style` object, so a key on the wrong type fails structurally (`E_UNKNOWN_KEY`); the registry check reports the same as `E_STYLE_UNKNOWN` when the schema is not used.
+
+---
+
+## 8. Presets — V1
+
+A preset is a named snapshot of control values stored in the project (REQ-DATA-009, REQ-DATA-010). MVP files have `"presets": []` or no `presets` key; an MVP build keeps presets it reads, does not offer them, and writes them back unchanged (§10.4).
+
+| Key | Type | Req. | Constraints | Meaning |
+|---|---|---|---|---|
+| `id` | id | yes | unique among presets | Preset identity. |
+| `name` | string | yes | 1–100 chars | Shown in the preset list. |
+| `values` | object | yes | keys: control ids of the project (`E_REF_CONTROL`); values: objects mapping a source name to a number 0–1, at least one entry (S) | Channel values `v` per control. |
+
+Rules:
+
+- A preset may cover any subset of controls; recall sets exactly the covered channels and leaves the others unchanged. Whether and how recall sends MIDI is defined in MIDI_SPEC.md.
+- Only **persistent channels** may appear (`E_PRESET_SOURCE`): `value` of knob, encoder and fader; `x` and `y` of `xyPad`; `value` of a button whose `behavior` is `toggle`. Gate and note-event channels and display-only controls are excluded.
+- A `binary` channel's value is exactly 0 or 1 (`E_PRESET_VALUE`).
+- Storing a preset writes the current values of all persistent channels of all controls; the editor may remove entries afterwards.
+- Deleting a control removes its preset entries.
+
+```json
+"presets": [
+  { "id": "unity", "name": "Unity",
+    "values": { "vol-1": { "value": 0.787 }, "mute-1": { "value": 0 }, "filter-xy": { "x": 1, "y": 0 } } }
+]
+```
+
+---
+
+## 9. Runtime state file and device-local settings
+
+Neither file has a published JSON Schema. Both are closed JSON objects in UTF-8 with the conventions of §1, written atomically (temporary file, flush, rename; REQ-DATA-015) on the `Scheduler` background worker, never on the MIDI input thread. Both are read and written by `storage`: the runtime state file through the `RuntimeStateStore` port (`FileRuntimeStateStore`), the settings file through the `SettingsStore` port (`FileSettingsStore`, `std::filesystem` plus the JSON library), with the value type `storage::DeviceSettings`. `storage` persists the settings as data and does not interpret endpoints; `application` loads them through `SettingsStore` and turns them into the port map for `routing`.
+
+### 9.1 Runtime state file — MVP
+
+One file per project per device: `<AppPaths::stateDirectory()>/<projectId>.state.json` (REQ-DATA-024).
+
+```json
+{
+  "format": "midisurface.state",
+  "schemaVersion": 1,
+  "projectId": "example-mixer",
+  "savedAt": "2026-12-20T20:15:03Z",
+  "currentPage": "mixer",
+  "values": {
+    "vol-1": { "value": 0.787 },
+    "mute-1": { "value": 1 },
+    "filter-xy": { "x": 0.25, "y": 0.9 }
+  }
+}
+```
+
+| Key | Type | Req. | Meaning |
+|---|---|---|---|
+| `format` | string | yes | const `"midisurface.state"` |
+| `schemaVersion` | integer | yes | `1` |
+| `projectId` | id | yes | Must equal the project's `id`; otherwise the file is ignored. |
+| `savedAt` | string | yes | RFC 3339 date-time. |
+| `currentPage` | id | no | Last page shown. Unknown id → first page. |
+| `values` | object | yes | Channel values `v` of persistent channels (§8), keyed by control id then source. |
+
+**Written:** at most 2 s after the last value change while values keep changing, on page switch, when the project is closed and before the app is suspended. A fader move therefore never touches the project file.
+
+**Read:** when the project is opened, after the project is loaded and validated. The state file is a cache, not a document: any problem (unreadable, invalid JSON, other `format`, newer or older `schemaVersion`, wrong `projectId`) discards the whole file with a log entry and the defaults of §4 are used; it never blocks opening the project. Entries for unknown controls or sources and values for non-persistent channels are ignored and dropped at the next write. Values outside [0, 1] are clamped; binary values are rounded to 0 or 1.
+
+**Precedence of initial values:** runtime state, else the control's `defaultValue` (`defaultX`/`defaultY`), else 0. Gate and note-event channels always start at 0 / no notes.
+
+**Lifecycle:** deleted with the project; not copied by duplicate (REQ-DATA-018); not exported or imported.
+
+### 9.2 Device-local settings — MVP
+
+One file per device: `<settings directory>/settings.json`. The settings directory comes from the `AppPaths` port; the composition root (`app`) passes it to `FileSettingsStore` when constructing it.
+
+```json
+{
+  "format": "midisurface.settings",
+  "schemaVersion": 1,
+  "defaultEndpoints": {
+    "input":  { "identifier": "1234567", "name": "IAC Driver Bus 1" },
+    "output": { "identifier": "1234568", "name": "IAC Driver Bus 1" }
+  },
+  "projects": {
+    "example-mixer": {
+      "ports": {
+        "main": {
+          "input":  { "identifier": "-998877", "name": "USB MIDI Interface" },
+          "output": null
+        }
+      }
+    }
+  },
+  "preferences": { "lastProjectId": "example-mixer" }
+}
+```
+
+| Key | Type | Req. | Meaning | Rel. |
+|---|---|---|---|---|
+| `format` | string | yes | const `"midisurface.settings"` | MVP |
+| `schemaVersion` | integer | yes | `1` | MVP |
+| `defaultEndpoints.input`, `.output` | endpoint ref or `null` | yes | Endpoints assigned to a logical port that has no mapping on this device yet (first open of an imported project). | MVP |
+| `projects` | object | yes | Keyed by project id. | MVP |
+| `projects.<id>.ports` | object | yes | Keyed by logical port id; value `{ "input": ref \| null, "output": ref \| null }` (REQ-CONN-011, REQ-CONN-012). | MVP |
+| `preferences` | object | yes | Application preferences. Schema version 1 defines `lastProjectId` (id or `null`). New keys are added only with a settings `schemaVersion` bump; UI_UX_SPEC.md defines them. | MVP |
+
+**Endpoint ref:** `{ "identifier": string, "name": string }`. `identifier` is the system identifier as text (on CoreMIDI the decimal `kMIDIPropertyUniqueID`); `name` is the display name at the time of mapping. Re-matching when an endpoint appears: first by identifier, then by name (REQ-CONN-016, plan K4); a match by name updates the stored identifier. A port whose endpoint is missing stays mapped and is shown as disconnected (REQ-CONN-017).
+
+**Written:** immediately after the user changes a mapping, the default endpoints or a preference, and when re-matching by name updates an identifier. **Read:** at start-up. An unreadable or invalid file is renamed to `settings.invalid.json`, the user is told once, and empty settings are used. Entries for a deleted project are removed. Duplicating a project copies its `ports` entry under the new id.
+
+---
+
+## 10. Versioning and migration
+
+### 10.1 Load pipeline
+
+```
+bytes -> UTF-8 / size check -> JSON parse (duplicate keys rejected)
+      -> read "format" and "schemaVersion"
+      -> version > supported?  -> E_VERSION_NEWER (file untouched, REQ-DATA-023)
+      -> version < supported?  -> Migrator: v -> v+1 -> ... -> current   (pure JSON functions)
+      -> structural validation (schema of the current version)
+      -> semantic validation (registry, references)
+      -> ProjectCodec builds the typed Project
+```
+
+Migration runs on JSON before the typed model exists (plan K3), so the model and codec only ever know the current version. A migrated project is written back in the current version by the next autosave; the original file is first copied to `<name>.v<old>.bak` beside it, so an upgrade is never destructive (REQ-DATA-022).
+
+### 10.2 Migrations
+
+- A migration is a pure function `JSON(vN) → Result<JSON(vN+1), Error>` inside `storage`, registered in an ordered table indexed by `N`. It has no I/O and does not consult the registry or the clock.
+- Migrations are total: every file valid against schema vN produces a file valid against schema vN+1, or a specific `E_MIGRATION_FAILED` error naming the path that cannot be converted.
+- Each migration has fixture tests: input files of version N and the expected output; and the whole chain is tested from every historical version to the current one (TESTING.md).
+- A migration that drops information adds a warning (`W_MIGRATION_LOSSY`) naming the path.
+
+### 10.3 Compatibility rules for future schema changes
+
+1. **Every change to the project format increments `schemaVersion`.** Because unknown keys are errors, even an added optional key would make older builds reject newer files, so there are no "minor" changes.
+2. An older build refuses a newer file (`E_VERSION_NEWER`); there is no forward compatibility and no partial loading.
+3. A newer build opens every older version through the migration chain; no migration is ever removed.
+4. A key, enum value or id that has been released is never reused with another meaning. A renamed key is migrated, not aliased.
+5. A changed default is a format change: the migration writes the old default explicitly where the key was absent.
+6. A new control type, message type, property, style key or enum value is a format change that needs a schema version bump, a new schema file and an empty or trivial migration.
+7. Each version's schema is published at `docs/schema/` with `$id` `https://midisurface.app/schema/project/<N>`; the file for version N never changes after release.
+8. The app writes only the current version; it does not export to older versions.
+9. Design tokens renamed in DESIGN_SYSTEM.md stay valid for one schema version and are rewritten by the next migration (DESIGN_SYSTEM.md §3.2).
+10. The runtime state and settings files have their own `schemaVersion`. The state file is discarded on any version mismatch; the settings file is migrated version by version by `FileSettingsStore`, following rules 3–5.
+
+### 10.4 Release labels and older builds
+
+The schema covers V1 features from version 1. Rule: **a build opens a file only if it implements everything the file uses.** Ignoring a property would make the surface behave differently from what its author built, and preserving fields the typed model cannot represent would need a second, untyped data path. An MVP build therefore behaves as follows:
+
+| Content | MVP build behaviour |
+|---|---|
+| Control type not in its registry (e.g. `encoder`) | `E_TYPE_NOT_SUPPORTED` (`registry::validate`); the file is not opened. |
+| Message type it does not implement (e.g. `cc14`) | `E_MESSAGE_NOT_SUPPORTED`, reported by `storage::ProjectCodec` because the build's `model` has no alternative for it; the file is not opened. |
+| Property or style key, or style value form, that its control-type descriptors do not contain (e.g. `steps`, `curve`, `style.font` outside `label`, `style.icon`, `style.fillOrigin`, fader `variant`, group `variant` `outlined`/`plain`, custom `#RRGGBB` colour) | `E_FEATURE_NOT_SUPPORTED` (`registry::validate`), path names the key; the file is not opened. |
+| Binding field its `model` has no member for: `outputPort`, `inputPort`, `transform`, `relative`, `maxRate` (all labelled V1, §5.1) | `E_FEATURE_NOT_SUPPORTED` (`storage::ProjectCodec`), path names the key; the file is not opened. |
+| Several logical ports | Loaded and preserved. MVP bindings all use `defaults.port`; the other ports appear in the connection screen and stay unmapped until the user maps them. No issue. |
+| Several layout variants | Loaded and preserved. The MVP build displays and edits the first variant in `layoutVariants` order, always; the others are written back unchanged. No issue. |
+| Presets | Loaded and preserved; not listed or recallable in MVP. No issue. |
+| Theme overrides (`colors`, `palette`, `typeface`) | Represented by `design::Theme` and applied (DESIGN_SYSTEM.md §13: MVP structure, V1 editing); not editable in MVP. No issue. |
+
+### 10.5 Worked example: a hypothetical migration from version 1 to 2
+
+Suppose version 2 replaces the boolean `style.showValue` with `style.valueText` (`"hidden"` | `"inside"` | `"below"`), keeping version-1 behaviour.
+
+Version 1 input:
+
+```json
+{ "id": "pan-1", "type": "knob", "name": "Pan 1",
+  "style": { "color": "palette.cyan", "showValue": false } }
+```
+
+Version 2 output:
+
+```json
+{ "id": "pan-1", "type": "knob", "name": "Pan 1",
+  "style": { "color": "palette.cyan", "valueText": "hidden" } }
+```
+
+Migration `migrate_1_to_2` (outline; JSON access through the library that `storage` keeps private):
+
+```
+migrate_1_to_2(doc):
+  require doc.schemaVersion == 1
+  for page in doc.pages:
+    for control in depthFirst(page.controls):          // includes children
+      if "showValue" in control.style:
+        control.style.valueText = control.style.showValue ? "inside" : "hidden"
+        erase control.style.showValue
+      // absent stays absent: the v2 default of valueText per type equals the v1 default of showValue
+  doc.schemaVersion = 2
+  return doc
+```
+
+Tests: a fixture per control type with `showValue` true, false and absent; the mixer example migrated and validated against `project.schema.json` version 2; the chain test from version 1.
+
+---
+
+## 11. Validation
+
+### 11.1 Stages
+
+| Stage | Input | Checks | Implemented by |
+|---|---|---|---|
+| 0 Read | bytes | size, UTF-8, JSON syntax, duplicate keys, `format`, `schemaVersion`, migration | `storage` |
+| 1 Structural | JSON of the current version | Everything in `project.schema.json`: types, required keys, closed objects, enums, ranges, patterns, lengths, per-type props and style, per-message fields, conditional rules; plus `E_MESSAGE_NOT_SUPPORTED` when `message.type` is valid in the schema but this build's `model` has no binding-target alternative for it, and `E_FEATURE_NOT_SUPPORTED` for binding fields the build's `model` has no member for (§10.4) | `storage`, hand-written checks equivalent to the schema (no JSON Schema library is linked, REQ-DEV-007) |
+| 2a Document invariants | model values being constructed | Registry-independent rules: ids unique in their scope; references resolve (ports, layout variants, placements to controls, preset values to controls); placement bounds and container placement; nesting depth and control count; range within the message resolution; event messages, `range`, `transform` and `relative` consistent with the message; SysEx placeholders | `model` factories: value-type factories for local invariants, one project-level factory for cross-references (§12.2) |
+| 2b Registry rules | a `model::Project` plus the `ControlTypeRegistry` | Registry-dependent rules: props and style against the type's descriptors; `children` only on container types; `source` exists for the type; message and `relative` compatible with the source kind; direction allowed for the type; preset channels persistent; minimum sizes; control type and fields supported by this build | `registry`: one function `validate(const model::Project&, const ControlTypeRegistry&)` (§12.4) |
+
+Every rule is implemented once. `storage` runs stages 0 and 1 on JSON, decodes into model values through the `model` factories (stage 2a), then calls the `registry` validation (stage 2b); a file is accepted only if all stages report no error. `editing` commands build the new document through the same factories and call the same `registry` validation before `DocumentHistory` accepts it. An invalid document therefore cannot exist in memory.
+
+Validation collects all issues (up to 100) instead of stopping at the first; a factory reports every violation it finds, not only the first. Any error rejects the file without loading any part of it (REQ-DATA-026); warnings never block loading. Issues are `foundation::ValidationIssue` values (ARCHITECTURE.md), carried in `foundation::Error` when a factory or validation fails.
+
+**Issue format.** Every issue carries:
+
+| Field | Meaning |
+|---|---|
+| `severity` | `error` or `warning` |
+| `code` | Stable code from §11.2; never renamed or reused. |
+| `path` | JSON Pointer (RFC 6901) into the validated document, e.g. `/pages/0/controls/1/children/2/bindings/0/message/controller`. Map keys appear literally: `/pages/1/layouts/tablet/placements/pad-3/width`. For a migrated file the path refers to the migrated document, and the message says so. |
+| `message` | English sentence naming the problem and the expected value, e.g. "controller must be 0–127, got 128". |
+
+Model values mirror the JSON structure (pages, controls, children, bindings, maps keyed by id), so `model` factories and the `registry` validation compute the same JSON Pointer paths as stages 0 and 1, without access to the JSON text.
+
+### 11.2 Error and warning codes
+
+| Code | Sev. | Stage | Condition |
+|---|---|---|---|
+| `E_FILE_UNREADABLE` | error | 0 | The file cannot be read. |
+| `E_FILE_TOO_LARGE` | error | 0 | Larger than 16 MiB. |
+| `E_ENCODING` | error | 0 | Not valid UTF-8. |
+| `E_JSON_SYNTAX` | error | 0 | Not well-formed JSON. |
+| `E_DUPLICATE_KEY` | error | 0 | A key appears twice in one object. |
+| `E_NOT_A_PROJECT` | error | 0 | `format` missing or not `"midisurface.project"`. |
+| `E_VERSION_INVALID` | error | 0 | `schemaVersion` missing or not a positive integer. |
+| `E_VERSION_NEWER` | error | 0 | `schemaVersion` greater than this build supports. |
+| `E_MIGRATION_FAILED` | error | 0 | A migration step cannot convert the document. |
+| `E_TYPE` | error | 1 | Wrong JSON type (including a fraction in an integer field). |
+| `E_REQUIRED` | error | 1 | Required key missing. |
+| `E_UNKNOWN_KEY` | error | 1 | Key not defined for this object (including per-type `props` and `style`). |
+| `E_ENUM` | error | 1 | Value not among the allowed values or constant. |
+| `E_RANGE` | error | 1 | Number outside its minimum or maximum. |
+| `E_PATTERN` | error | 1 | String does not match its pattern (ids, colours, dates, token names). |
+| `E_LENGTH` | error | 1 | String length or array item count outside its limits. |
+| `E_UNIQUE` | error | 1 | Duplicate item in an array that must have unique items. |
+| `E_NOT_ALLOWED` | error | 1 | Key forbidden by a conditional rule (e.g. `inputPort` with `direction: "out"`). |
+| `E_UNKNOWN_CONTROL_TYPE` | error | 1 | `type` is not one of the 14 canonical control types. |
+| `E_UNKNOWN_MESSAGE_TYPE` | error | 1 | `message.type` is not one of the 11 message types. |
+| `E_DUPLICATE_ID` | error | 2a `model` | Id repeated within its scope (§1). Path points at the second occurrence. |
+| `E_REF_PORT` | error | 2a `model` | `defaults.port`, `outputPort` or `inputPort` names no declared port. |
+| `E_REF_VARIANT` | error | 2a `model` | A `layouts` key names no layout variant. |
+| `E_REF_CONTROL` | error | 2a `model` | A placement key is not a control of that page, or a preset key is not a control of the project. |
+| `E_PLACEMENT_OUT_OF_BOUNDS` | error | 2a `model` | Placement extends outside the canvas or its container. |
+| `E_PLACEMENT_PARENT_MISSING` | error | 2a `model` | Child placed in a variant where its container is not placed. |
+| `E_NESTING_TOO_DEEP` | error | 2a `model` | Group nesting deeper than 8. |
+| `E_TOO_MANY_CONTROLS` | error | 2a `model` | More than 1000 controls on one page, children included. |
+| `E_TYPE_NOT_SUPPORTED` | error | 2b `registry` | Control type valid in the format but not registered in this build. |
+| `E_MESSAGE_NOT_SUPPORTED` | error | 1 `storage` | Message type valid in the format but without a binding-target alternative in this build's `model` (an MVP build has only the MVP message types). The editor cannot create such a binding, so `editing` has no such rule. |
+| `E_FEATURE_NOT_SUPPORTED` | error | 1 `storage` / 2b `registry` | Valid in the format but not implemented by this build (§10.4); path names the key. `storage::ProjectCodec` reports binding fields the build's `model` has no member for; `registry::validate` reports property and style keys or style value forms its descriptors do not contain. |
+| `E_PROP_UNKNOWN` | error | 2b `registry` | Property key not declared by the type's descriptors. |
+| `E_PROP_TYPE` | error | 2b `registry` | Property value of the wrong JSON type. |
+| `E_PROP_CONSTRAINT` | error | 2b `registry` | Property value violates its descriptor constraint (range, enum, `displayMin` = `displayMax`, keyboard notes). |
+| `E_STYLE_UNKNOWN` | error | 2b `registry` | Style key not allowed for the type. |
+| `E_STYLE_CONSTRAINT` | error | 2b `registry` | Style value not allowed for the type or its props (e.g. `variant: "switch"` without `behavior: "toggle"`). |
+| `E_SOURCE_UNKNOWN` | error | 2b `registry` | `source` is not a value channel of the control type. |
+| `E_DIRECTION_INVALID` | error | 2a `model` / 2b `registry` | Event message with `in`/`inout` (model), or display-only control with `out`/`inout` (registry). |
+| `E_MESSAGE_INCOMPATIBLE` | error | 2b `registry` | The binding's `model::BindingValueKind` is not accepted by the source's channel (§5.3, §12.4). |
+| `E_RANGE_RESOLUTION` | error | 2a `model` | `range.min` or `range.max` exceeds the message resolution. |
+| `E_RANGE_NOT_ALLOWED` | error | 2a `model` | `range` or `transform` on an event message, or `range` on a relative binding. |
+| `E_RELATIVE_INVALID` | error | 2a `model` / 2b `registry` | `relative` on a non-`cc` message or together with `transform` (model), or on a source that is not `continuous` or a display-only control (registry). |
+| `E_SYSEX_TEMPLATE` | error | 2a `model` | SysEx placeholders violate §5.3. |
+| `E_PRESET_SOURCE` | error | 2b `registry` | Preset entry for an unknown or non-persistent channel. |
+| `E_PRESET_VALUE` | error | 2b `registry` | Preset value of a binary channel is not 0 or 1. |
+| `W_THEME_UNKNOWN_TOKEN` | warning | 2a `model` via `design` | `theme.colors` key is well formed but not a token of DESIGN_SYSTEM.md; ignored. |
+| `W_PAGE_LAYOUT_MISSING` | warning | 2a `model` | A page has no `layouts` entry for a variant. |
+| `W_CONTROL_UNPLACED` | warning | 2a `model` | A control has no placement in any variant. |
+| `W_PLACEMENT_BELOW_MINIMUM` | warning | 2b `registry` | Placement smaller than the type's minimum size, or keyboard keys narrower than allowed. |
+| `W_MIGRATION_LOSSY` | warning | 0 | A migration dropped information. |
+
+`ajv` reports structural failures by JSON Schema keyword; the mapping to codes is `type` → `E_TYPE`, `required` → `E_REQUIRED`, `additionalProperties` → `E_UNKNOWN_KEY`, `enum`/`const` → `E_ENUM`, `minimum`/`maximum` → `E_RANGE`, `pattern`/`propertyNames` → `E_PATTERN`, `minLength`/`maxLength`/`minItems`/`maxItems`/`minProperties` → `E_LENGTH`, `uniqueItems` → `E_UNIQUE`, `not` → `E_NOT_ALLOWED`. The "Stage" column names the stage and, for stage 2, the module that implements the rule. The stage-1 checks in `storage` and the schema must agree; §12.4 states how that is tested.
+
+---
+
+## 12. Typed model outline
+
+The `model` module holds the project as an immutable typed value (plan K3, REQ-ARCH-011, REQ-ARCH-021). Every type below is a value: copyable, comparable with `==`, never mutated after construction. "With-" operations return a new value that shares every unchanged part with the old one. Outlines show fields and invariants, not implementations.
+
+### 12.1 Building blocks
+
+| Type | Definition | Invariants |
+|---|---|---|
+| `ProjectId`, `PageId`, `ControlId`, `BindingId`, `PortId`, `VariantId`, `PresetId` | Instances of the strong id type from `foundation`, one tag type per id declared in `model` | Text matches `^[A-Za-z0-9_-]{1,64}$`; distinct C++ types, no implicit conversion between them |
+| `ControlTypeId`, `ValueChannelName`, `PropertyKey` | Strong string types in `model` | `ControlTypeId` and `ValueChannelName` match `^[a-z][A-Za-z0-9]{0,31}$` |
+| `List<T>` | Immutable sequence; holds `std::shared_ptr<const T>` elements in a shared, immutable block | `withAppended`, `withInserted`, `withReplaced`, `withRemoved` copy only the block of element pointers; elements are shared |
+| `Map<K, V>` | Immutable insertion-ordered map with the same sharing scheme | Keys unique; preserves the order read from or written to JSON |
+| `MidiChannel` | `std::uint8_t` | 1–16 |
+| `PropertyValue` | Tagged value: `std::variant<bool, std::int64_t, double, std::string>` with `kind()` and checked accessors | Holds the JSON type the descriptor declares (`integer` → `std::int64_t`, `number` → `double`, `string` and enumerations → `std::string`) |
+| `PropertyBag` | `Map<PropertyKey, PropertyValue>` | Contains only keys explicitly set; defaults come from the registry |
+
+### 12.2 Document types
+
+```
+Project        { ProjectId id; ProjectMeta meta; List<PortDecl> ports; ProjectDefaults defaults;
+                 design::Theme theme; List<LayoutVariant> layoutVariants; List<Page> pages;
+                 List<Preset> presets; }
+ProjectMeta    { std::string name, description, author;
+                 std::optional<std::string> createdAt, modifiedAt; }        // RFC 3339 text
+PortDecl       { PortId id; std::string name; }
+ProjectDefaults{ PortId port; MidiChannel channel; }
+LayoutVariant  { VariantId id; std::string name; CanvasSize canvas; FitMode fit; GridSpec grid;
+                 VariantMatch match; }
+CanvasSize     { std::int32_t width, height; }
+FitMode        enum { contain, stretch }
+GridSpec       { std::int32_t size; bool snap; }
+VariantMatch   { std::vector<DeviceClass> deviceClasses; std::vector<Orientation> orientations; }  // empty = any
+Page           { PageId id; std::string name; List<Control> controls; Map<VariantId, PageLayout> layouts; }
+PageLayout     { Map<ControlId, Placement> placements; }
+Placement      { std::int32_t x, y, width, height; }
+Control        { ControlId id; ControlTypeId type; std::string name; PropertyBag props; Style style;
+                 List<Binding> bindings; List<Control> children; }
+Style          { std::optional<ColorRef> color; std::optional<bool> showValue; std::optional<FontSpec> font;
+                 std::optional<std::string> icon, variant, fillOrigin, align, colorMode;
+                 std::optional<bool> dimmable; }
+ColorRef       std::variant<PaletteSlotRef /* design::TokenId "palette.<slot>" */, design::Rgba>
+FontSpec       { std::optional<design::TokenId> size, weight; std::optional<std::string> family; }
+Binding        { BindingId id; ValueChannelName source; Direction direction;
+                 std::optional<PortId> outputPort, inputPort; MessageSpec message;
+                 std::optional<RawRange> range; std::optional<CurveId> transformCurve;
+                 std::optional<RelativeSpec> relative; std::optional<std::uint16_t> maxRate; }
+Direction      enum { out, in, inout }
+BindingValueKind enum { value, event, noteStream }   // Binding::valueKind(): value message, event message, keyboard binding form (§5.3)
+RawRange       { std::uint16_t min, max; }                                   // 0-16383
+RelativeSpec   { RelativeMode mode; std::uint16_t stepsPerRange; }
+CurveId        enum { linear, exponential, logarithmic, sCurve }
+MessageSpec    std::variant<NoteSpec, CcSpec, Cc14Spec, ProgramChangeSpec, PitchBendSpec,
+                            ChannelPressureSpec, PolyPressureSpec, NrpnSpec, RpnSpec, SysexSpec, RealtimeSpec>
+NoteSpec       { std::optional<MidiChannel> channel; std::optional<std::uint8_t> note; }  // note absent only for keyboard
+CcSpec         { std::optional<MidiChannel> channel; std::uint8_t controller; }        // 0-127
+Cc14Spec       { std::optional<MidiChannel> channel; std::uint8_t controller; }        // 0-31
+ProgramChangeSpec { std::optional<MidiChannel> channel; std::optional<std::uint8_t> program; }
+PitchBendSpec, ChannelPressureSpec { std::optional<MidiChannel> channel; }
+PolyPressureSpec  { std::optional<MidiChannel> channel; std::uint8_t note; }
+NrpnSpec, RpnSpec { std::optional<MidiChannel> channel; std::uint16_t parameter; Resolution resolution; }
+SysexSpec      { std::vector<SysexItem> data; }   // SysexItem = std::variant<std::uint8_t, SysexPlaceholder>
+RealtimeSpec   { RealtimeCommand command; }       // start, continue, stop
+Preset         { PresetId id; std::string name; Map<ControlId, Map<ValueChannelName, double>> values; }
+```
+
+`design::Theme`, `design::TokenId` and `design::Rgba` are the `design` types of DESIGN_SYSTEM.md §15.1; `model` may depend on `design` and `midi` (ARCHITECTURE.md). The `mapping` module turns `MessageSpec` and the resolved channel and port into `midi` types when it compiles the `CompiledSurface`.
+
+**Factories and invariants** (stage 2a, §11.1). Every type with an invariant has a factory returning `Result<T, foundation::Error>`; on failure the error carries every violation found, as `foundation::ValidationIssue` values with JSON Pointer paths relative to the value, which the enclosing factory prefixes. Local invariants are checked by the value-type factories: binding ids unique per control; message fields, `RawRange` and SysEx placeholders within the message's resolution and rules; `range`, `transform`, `relative` and `direction` consistent with the message type; placement size positive. Cross-references are checked by one project-level factory, `Project::create(...)`: ids unique in their scopes; `defaults.port` and every binding port resolve; every `layouts` key is a variant; every placement key is a control of the page; placements lie within canvas or container; a child is placed only where its container is; nesting depth ≤ 8 and at most 1000 controls per page; preset keys name controls; the warnings `W_PAGE_LAYOUT_MISSING`, `W_CONTROL_UNPLACED` and `W_THEME_UNKNOWN_TOKEN` (theme colour keys checked against `design`'s token list; `model` may depend on `design`, `registry` may not), returned beside the successful value. Registry-dependent rules are not model invariants, because `model` does not depend on `registry`; they are stage 2b (§12.4).
+
+**Queries and with-operations** (examples, not exhaustive): `Project::page(PageId)`, `Project::findControl(ControlId) -> std::optional<ControlPath>` (page index plus child index path), `Page::placementOf(VariantId, ControlId)`, `Project::withPage(Page)`, `Page::withControlReplaced(ControlPath, Control)`, `Page::withPlacement(VariantId, ControlId, Placement)`, `Control::withProps(PropertyBag)`. Each returns `Result` when an invariant could break. Editing commands (`editing`) are composed of these; undo keeps previous `Project` values (ARCHITECTURE.md ADR-04).
+
+### 12.3 JSON to model mapping
+
+| JSON | Model | Notes |
+|---|---|---|
+| top-level object | `Project` via `Project::create` | `format` and `schemaVersion` are consumed by `storage` and not stored; every nested value is built through its factory, so decoding performs stage 2a |
+| `meta` | `ProjectMeta` | absent strings become empty |
+| `ports[]`, `defaults` | `List<PortDecl>`, `ProjectDefaults` | |
+| `theme` | `design::Theme` | absent → `builtin.dark` with no overrides |
+| `layoutVariants[]` | `List<LayoutVariant>` | absent `fit`/`grid`/`match` → defaults (written back explicitly) |
+| `pages[].layouts` | `Map<VariantId, PageLayout>` | |
+| control | `Control` | `props` → `PropertyBag` typed by the registry descriptor; `style` → `Style` |
+| binding | `Binding` | `transform.curve` → `transformCurve`; message object → `MessageSpec` alternative by `type` |
+| `presets[]` | `List<Preset>` | absent → empty |
+
+`storage::ProjectCodec` owns both directions: `decode` (bytes → stages 0 and 1 on JSON → model factories → `registry::validate`; returns the `Project` or the issues of §11.1 as `foundation::ValidationIssue { Severity severity; std::string code; std::string path; std::string message; }` values). When decoding `props`, the codec uses the type's descriptor only to choose the `PropertyValue` alternative (an integer descriptor turns `7.0` into `std::int64_t`); judging the value is left to stage 2b and `encode(const Project&) -> std::string` (canonical form, §3.8). Round trip: `decode(encode(p)) == p` for every valid `p`, and `encode(decode(f)) == f` for every canonical file `f`. The runtime state file is handled by `storage::RuntimeStateStore` with the value type `storage::RuntimeState { ProjectId projectId; std::optional<PageId> currentPage; Map<ControlId, Map<ValueChannelName, double>> values; }`. The settings file is handled by `storage::SettingsStore` (`FileSettingsStore`) with these value types:
+
+```
+DeviceSettings   { EndpointPair defaultEndpoints; Map<ProjectId, ProjectPortMap> projects; Preferences preferences; }
+EndpointPair     { std::optional<EndpointRef> input, output; }
+EndpointRef      { std::string identifier, name; }        // opaque data; storage never interprets it
+ProjectPortMap   { Map<PortId, EndpointPair> ports; }
+Preferences      { std::optional<ProjectId> lastProjectId; }
+SettingsStore    { load() -> Result<DeviceSettings>; save(const DeviceSettings&) -> Result<void>; }  // io-worker, atomic
+```
+
+### 12.4 What `registry` contributes
+
+`registry` holds the control type definitions as data plus the stage-2b validation over them. `controls` registers one `ControlTypeDefinition` per type at start-up; `storage`, `editing`, `mapping`, `presentation` read it.
+
+```
+ControlTypeDefinition { ControlTypeId id; Category category;              // input, display, decoration, container, navigation
+                        Release release;                                  // MVP, V1
+                        List<ValueChannelSpec> channels;
+                        List<PropertyDescriptor> properties;
+                        List<StyleKeySpec> styleKeys;
+                        SizeRule defaultSize, minimumSize;                // DESIGN_SYSTEM.md §7.5; fader per orientation
+                        Capabilities capabilities; }                      // touch, container, acceptsBindings
+ValueChannelSpec      { ValueChannelName name; ChannelKind kind;          // continuous, binary, gate, noteEvents
+                        std::vector<model::BindingValueKind> accepts;     // noteEvents: noteStream; others: value, event
+                        bool inputOnly; Persistence persistence; }        // always, never, whenProperty{key, value}
+PropertyDescriptor    { PropertyKey key; PropertyType type;               // boolean, integer, number, string, enumeration
+                        PropertyValue defaultValue; Constraints constraints;  // min, max, maxLength, allowedValues, step rule
+                        Release release; std::string_view briefItem; }    // B1-B15
+StyleKeySpec          { std::string key; PropertyType type; std::vector<std::string> allowedValues;
+                        std::optional<PropertyValue> defaultValue; Release release; }
+ControlTypeRegistry   { Result<void, Error> add(ControlTypeDefinition);
+                        const ControlTypeDefinition* find(ControlTypeId) const;
+                        std::span<const ControlTypeDefinition> all() const; }
+```
+
+Free functions in `registry`: `effectiveProperty(def, bag, key) -> PropertyValue` (bag value or default); `isPersistent(def, control, channel) -> bool` (button `value` is persistent only when `behavior` is `toggle`); and `validate(const model::Project&, const ControlTypeRegistry&) -> std::vector<foundation::ValidationIssue>`, the only implementation of the registry-dependent rules (stage 2b, §11.1). It checks props and style against descriptors, `children` only on container types (reported as `E_UNKNOWN_KEY` at `…/children`), sources, message and `relative` against the source kind, direction for display-only types, preset channels, minimum sizes, whether the control type is registered (`E_TYPE_NOT_SUPPORTED`), and property and style keys or style value forms the build's descriptors do not contain (`E_FEATURE_NOT_SUPPORTED`).
+
+`registry` never names `midi` types. Message-versus-source compatibility (`E_MESSAGE_INCOMPATIBLE`) uses the model vocabulary `model::BindingValueKind`, returned by `Binding::valueKind()`: `value` for value messages, `event` for event messages, `noteStream` for the keyboard binding form (§5.3). Each `ValueChannelSpec` lists the kinds it accepts: `noteEvents` channels accept `noteStream` only; `continuous`, `binary` and `gate` channels accept `value` and `event`.
+
+A `storage` test (`SchemaMatchesRegistry`) loads `docs/schema/project.schema.json` and checks that its control types, per-type `props` keys, defaults and constraints, `style` keys and binding sources equal those of the registry. Adding a control type therefore fails the build until the schema and this document are updated with a schema version bump.
+
+---
+
+## 13. Guide for external generators
+
+### 13.1 Rules
+
+1. Produce UTF-8 JSON with `"format": "midisurface.project"` and `"schemaVersion": 1`. Name the file `*.midisurface` (`.json` is accepted on import).
+2. Use only the keys in this document. Every object is closed.
+3. Make ids human-readable and stable (`"vol-1"`, `"pad-kick"`); keep control ids unique across all pages.
+4. Declare at least one logical port and point `defaults.port` at it. Never write device or endpoint names in the project.
+5. Declare one layout variant with a canvas that matches the target screen in points (for example 1180 × 820 for an 11-inch iPad in landscape, 1280 × 800 for a laptop window).
+6. Put every control's rectangle in `pages[].layouts[<variantId>].placements[<controlId>]`, in whole points, inside the canvas. Children are placed relative to their group.
+7. Use the type's minimum and default sizes from DESIGN_SYSTEM.md §7.5; touch-operable controls must be at least 44 × 44 pt.
+8. Write MIDI channels 1–16. Omit `channel` to use `defaults.channel`.
+9. Choose `source` from the type's value channels: `value`, or `x`/`y` for `xyPad`, or `notes` for `keyboard`.
+10. Omit optional keys you do not need; defaults apply. Do not write current values; use `presets` for named snapshots.
+11. A build opens a file only if it implements every key the file uses (§10.4). To target an MVP build, emit only MVP control types, MVP message types and MVP-labelled fields; anything labelled V1 makes an MVP build refuse the file with `E_FEATURE_NOT_SUPPORTED`, `E_TYPE_NOT_SUPPORTED` or `E_MESSAGE_NOT_SUPPORTED`.
+
+### 13.2 Checklist
+
+- [ ] `format`, `schemaVersion`, `id`, `meta.name`, `ports`, `defaults`, `layoutVariants`, `pages` present.
+- [ ] Every id matches `^[A-Za-z0-9_-]{1,64}$` and is unique in its scope.
+- [ ] Every `type` is one of the 14 canonical ids; only `group` has `children`.
+- [ ] Every binding has `id`, `source`, `direction`, `message`; display-only controls use `"direction": "in"`.
+- [ ] Every 7-bit message's `range` stays within 0–127.
+- [ ] Every page has a `layouts` entry for every variant, and every control has a placement inside its canvas or group.
+- [ ] Every `style.color` is `palette.<slot>`.
+- [ ] The file validates:
+
+```
+tmp=$(mktemp -d)
+for f in docs/examples/*.midisurface; do cp "$f" "$tmp/$(basename "$f" .midisurface).json"; done
+npx --yes ajv-cli@5 validate --spec=draft2020 -s docs/schema/project.schema.json -d "$tmp/*.json"
+```
+
+Run the three lines from the repository root; replace `docs/examples/*.midisurface` with the files to check. ajv-cli chooses its parser from the file extension and cannot read `.midisurface` directly, hence the copy to `.json`. This is the documented check that TESTING.md adopts for documentation and CI. Schema validation covers stage 1; the app additionally runs the semantic checks of §11.
+
+### 13.3 Common mistakes
+
+| Mistake | Correct form | Caught by |
+|---|---|---|
+| `x`, `y`, `width`, `height` on the control | Placement in `pages[].layouts[variant].placements[controlId]` | schema (`E_UNKNOWN_KEY`) |
+| `"value": 0.5` on a control | `props.defaultValue` or a preset | schema |
+| `"source": "channel"` or MIDI channel in the binding root | `source` is the value channel; MIDI channel is `message.channel` | schema |
+| MIDI channel 0–15 | 1–16 | schema (`E_RANGE`) |
+| `"range": { "min": 0, "max": 16383 }` on `cc` | 0–127, or use `cc14` | schema |
+| `"type": "toggle"` or `"verticalFader"` | `button` with `behavior: "toggle"`; `fader` with `orientation` | schema (`E_UNKNOWN_CONTROL_TYPE`) |
+| `"color": "amber"` or `"#FFB224"` in MVP | `"palette.amber"` (custom hex is V1) | schema / `E_FEATURE_NOT_SUPPORTED` |
+| `"min"`, `"max"` in `props` | `displayMin`, `displayMax` | schema |
+| `children` on a non-group | Wrap in a `group` | schema |
+| `"direction": "out"` on meter, LED or value display | `"in"` | schema |
+| `note` field in a keyboard binding | Omit; the key supplies the note | schema |
+| Child coordinates in page space | Relative to the group | `E_PLACEMENT_OUT_OF_BOUNDS` |
+| Placement key naming a control of another page | Place each control on its own page's layout | `E_REF_CONTROL` |
+| Same control id on two pages | Project-unique ids | `E_DUPLICATE_ID` |
+| `schemaVersion` as a string `"1"` | Integer `1` | schema |
+
+---
+
+## 14. Open questions
+
+Both questions are also tracked for the owner in RISKS.md §6 (questions 14 and 15). DESIGN_SYSTEM.md marks the disabled state as reserved.
+
+| # | Question | Current decision in this draft |
+|---|---|---|
+| Q1 | DESIGN_SYSTEM.md §11.0 defines a disabled state, but no brief item asks for disabling a control, so the format has no `enabled` property. Should a project be able to disable a control (and why)? | No property; the disabled state is unused until the owner decides. |
+| Q2 | Should drum pads and keyboard keys be velocity-sensitive (touch position within the pad or key, or pressure where available)? The brief does not ask for it. | Fixed velocity per binding (`range.max`). Adding sensitivity later is a new property and a schema version bump. |

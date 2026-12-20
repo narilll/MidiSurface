@@ -1,0 +1,2967 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://midisurface.app/schema/project/1",
+  "title": "MidiSurface project, schema version 1",
+  "description": "Structural schema of a .midisurface project file. Semantic rules (unique ids, references, sizes) are in DATA_MODEL.md section 11.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schemaVersion",
+    "id",
+    "meta",
+    "ports",
+    "defaults",
+    "layoutVariants",
+    "pages"
+  ],
+  "properties": {
+    "format": {
+      "const": "midisurface.project"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "meta": {
+      "$ref": "#/$defs/meta"
+    },
+    "ports": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/port"
+      }
+    },
+    "defaults": {
+      "$ref": "#/$defs/defaults"
+    },
+    "theme": {
+      "$ref": "#/$defs/theme"
+    },
+    "layoutVariants": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/layoutVariant"
+      }
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/page"
+      }
+    },
+    "presets": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/preset"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "dateTime": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$",
+      "description": "RFC 3339 date-time."
+    },
+    "midiChannel": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16,
+      "description": "MIDI channel 1-16. Absent = defaults.channel."
+    },
+    "u7": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 127
+    },
+    "u14": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 16383
+    },
+    "hexColor": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "colorRef": {
+      "type": "string",
+      "pattern": "^(palette\\.(red|orange|amber|yellow|lime|green|teal|cyan|blue|indigo|violet|magenta|white|gray)|#[0-9A-Fa-f]{6})$",
+      "default": "palette.amber",
+      "description": "Palette slot reference (MVP) or custom #RRGGBB (V1)."
+    },
+    "font": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "enum": [
+            "type.size.2xs",
+            "type.size.xs",
+            "type.size.sm",
+            "type.size.md",
+            "type.size.lg",
+            "type.size.xl",
+            "type.size.2xl",
+            "type.size.3xl"
+          ]
+        },
+        "weight": {
+          "enum": [
+            "type.weight.regular",
+            "type.weight.medium",
+            "type.weight.semibold"
+          ]
+        },
+        "family": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Font family name or \"system\"."
+        }
+      },
+      "description": "Per-control font (V1; MVP for the label control)."
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "author": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "modifiedAt": {
+          "$ref": "#/$defs/dateTime"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "port": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "description": "Logical port: a named pair of one input and one output endpoint."
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "$ref": "#/$defs/id"
+        },
+        "channel": {
+          "$ref": "#/$defs/midiChannel"
+        }
+      },
+      "required": [
+        "port",
+        "channel"
+      ]
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseTheme": {
+          "const": "builtin.dark"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "colors": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^color(\\.[a-z0-9][A-Za-z0-9]*){2,3}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+          }
+        },
+        "palette": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "red",
+              "orange",
+              "amber",
+              "yellow",
+              "lime",
+              "green",
+              "teal",
+              "cyan",
+              "blue",
+              "indigo",
+              "violet",
+              "magenta",
+              "white",
+              "gray"
+            ]
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/hexColor"
+          }
+        },
+        "typeface": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "baseTheme"
+      ]
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "layoutVariant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "canvas": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "width": {
+              "type": "integer",
+              "minimum": 64,
+              "maximum": 16384
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 64,
+              "maximum": 16384
+            }
+          },
+          "required": [
+            "width",
+            "height"
+          ]
+        },
+        "fit": {
+          "enum": [
+            "contain",
+            "stretch"
+          ],
+          "default": "contain"
+        },
+        "grid": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "size": {
+              "enum": [
+                4,
+                8,
+                16,
+                24
+              ],
+              "default": 8
+            },
+            "snap": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [
+            "size",
+            "snap"
+          ]
+        },
+        "match": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "deviceClass": {
+              "type": "array",
+              "uniqueItems": true,
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  "phone",
+                  "tablet",
+                  "desktop"
+                ]
+              }
+            },
+            "orientation": {
+              "type": "array",
+              "uniqueItems": true,
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  "portrait",
+                  "landscape"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "canvas"
+      ]
+    },
+    "pageLayout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "placements": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/placement"
+          }
+        }
+      },
+      "required": [
+        "placements"
+      ]
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "controls": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/control"
+          }
+        },
+        "layouts": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/pageLayout"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "controls",
+        "layouts"
+      ]
+    },
+    "message.note": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "note"
+        },
+        "channel": {
+          "$ref": "#/$defs/midiChannel"
+        },
+        "note": {
+          "$ref": "#/$defs/u7"
+        }
+      },
+      "required": [
+        "type",
+        "note"
+      ]
+    },
+    "message.cc": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "cc"
+        },
+        "channel": {
+          "$ref": "#/$defs/midiChannel"
+        },
+        "controller": {
+          "$ref": "#/$defs/u7"
+        }
+      },
+      "required": [
+        "type",
+        "controller"
+      ]
+    },
+    "message.cc14": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "cc14"
+        },
+        "channel": {
+          "$ref": "#/$defs/midiChannel"
+        },
+        "controller": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31,
+          "description": "MSB controller; LSB is controller + 32."
+        }
+      },
+      "required": [
+        "type",
+        "controller"
+      ]
+    },
+    "message.programChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "programChange"
+        },
+        "channel": {
+          "$ref": "#/$defs/midiChannel"
+        },
+        "program": {
+          "$ref": "#/$defs/u7",
+          "description": "Fixed program (event message). Absent = program is the mapped value."
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "message.pitchBend": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "pitchBend"
+        },
+        "channel": {
+          "$ref": "#/$defs/midiChannel"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "message.channelPressure": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "channelPressure"
+        },
+        "channel": {
+          "$ref": "#/$defs/midiChannel"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "message.polyPressure": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "polyPressure"
+        },
+        "channel": {
+          "$ref": "#/$defs/midiChannel"
+        },
+        "note": {
+          "$ref": "#/$defs/u7"
+        }
+      },
+      "required": [
+        "type",
+        "note"
+      ]
+    },
+    "message.nrpn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "nrpn"
+        },
+        "channel": {
+          "$ref": "#/$defs/midiChannel"
+        },
+        "parameter": {
+          "$ref": "#/$defs/u14"
+        },
+        "resolution": {
+          "enum": [
+            7,
+            14
+          ],
+          "default": 14
+        }
+      },
+      "required": [
+        "type",
+        "parameter"
+      ]
+    },
+    "message.rpn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "rpn"
+        },
+        "channel": {
+          "$ref": "#/$defs/midiChannel"
+        },
+        "parameter": {
+          "$ref": "#/$defs/u14"
+        },
+        "resolution": {
+          "enum": [
+            7,
+            14
+          ],
+          "default": 14
+        }
+      },
+      "required": [
+        "type",
+        "parameter"
+      ]
+    },
+    "message.sysex": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "sysex"
+        },
+        "data": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 512,
+          "description": "Bytes between F0 and F7, or value placeholders.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/u7"
+              },
+              {
+                "enum": [
+                  "value",
+                  "valueMsb",
+                  "valueLsb"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "type",
+        "data"
+      ]
+    },
+    "message.realtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "realtime"
+        },
+        "command": {
+          "enum": [
+            "start",
+            "continue",
+            "stop"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "command"
+      ]
+    },
+    "message": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "note",
+            "cc",
+            "cc14",
+            "programChange",
+            "pitchBend",
+            "channelPressure",
+            "polyPressure",
+            "nrpn",
+            "rpn",
+            "sysex",
+            "realtime"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "note"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/message.note"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "cc"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/message.cc"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "cc14"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/message.cc14"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "programChange"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/message.programChange"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "pitchBend"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/message.pitchBend"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "channelPressure"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/message.channelPressure"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "polyPressure"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/message.polyPressure"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "nrpn"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/message.nrpn"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "rpn"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/message.rpn"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "sysex"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/message.sysex"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "realtime"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/message.realtime"
+          }
+        }
+      ]
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "$ref": "#/$defs/u14"
+        },
+        "max": {
+          "$ref": "#/$defs/u14"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "description": "Raw MIDI value range; min may exceed max (reversed mapping)."
+    },
+    "relative": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "twosComplement",
+            "signMagnitude",
+            "binaryOffset"
+          ]
+        },
+        "stepsPerRange": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384,
+          "default": 128
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "description": "Relative encoder mode (V1)."
+    },
+    "transform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "curve": {
+          "enum": [
+            "linear",
+            "exponential",
+            "logarithmic",
+            "sCurve"
+          ]
+        }
+      },
+      "required": [
+        "curve"
+      ],
+      "description": "Per-binding curve (V1)."
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9]{0,31}$",
+          "description": "Value-channel name of the control type."
+        },
+        "direction": {
+          "enum": [
+            "out",
+            "in",
+            "inout"
+          ]
+        },
+        "outputPort": {
+          "$ref": "#/$defs/id"
+        },
+        "inputPort": {
+          "$ref": "#/$defs/id"
+        },
+        "message": {
+          "$ref": "#/$defs/message"
+        },
+        "range": {
+          "$ref": "#/$defs/range"
+        },
+        "transform": {
+          "$ref": "#/$defs/transform"
+        },
+        "relative": {
+          "$ref": "#/$defs/relative"
+        },
+        "maxRate": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Messages per second (V1)."
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "direction",
+        "message"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "note",
+                      "cc",
+                      "programChange",
+                      "channelPressure",
+                      "polyPressure"
+                    ]
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "range": {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "integer",
+                    "maximum": 127
+                  },
+                  "max": {
+                    "type": "integer",
+                    "maximum": 127
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "nrpn",
+                      "rpn"
+                    ]
+                  },
+                  "resolution": {
+                    "const": 7
+                  }
+                },
+                "required": [
+                  "type",
+                  "resolution"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "range": {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "integer",
+                    "maximum": 127
+                  },
+                  "max": {
+                    "type": "integer",
+                    "maximum": 127
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "realtime"
+                    ]
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "range"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "object",
+                "required": [
+                  "program"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "range"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "relative"
+            ]
+          },
+          "then": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "enum": [
+                          "cc"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  }
+                },
+                "required": [
+                  "message"
+                ]
+              },
+              {
+                "not": {
+                  "required": [
+                    "range"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "direction": {
+                "const": "out"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "inputPort"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "direction": {
+                "const": "in"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "outputPort"
+                  ]
+                },
+                {
+                  "required": [
+                    "maxRate"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "keyboardBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "source": {
+          "const": "notes"
+        },
+        "direction": {
+          "enum": [
+            "out",
+            "in",
+            "inout"
+          ]
+        },
+        "outputPort": {
+          "$ref": "#/$defs/id"
+        },
+        "inputPort": {
+          "$ref": "#/$defs/id"
+        },
+        "message": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "note"
+            },
+            "channel": {
+              "$ref": "#/$defs/midiChannel"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "description": "Note number comes from the key."
+        },
+        "range": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min": {
+              "$ref": "#/$defs/u7"
+            },
+            "max": {
+              "$ref": "#/$defs/u7"
+            }
+          },
+          "required": [
+            "min",
+            "max"
+          ],
+          "description": "Velocity range."
+        },
+        "maxRate": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "direction",
+        "message"
+      ],
+      "description": "Binding of the keyboard's note events.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "direction": {
+                "const": "out"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "inputPort"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "direction": {
+                "const": "in"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "outputPort"
+                  ]
+                },
+                {
+                  "required": [
+                    "maxRate"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control.knob": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "knob"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64,
+              "default": "",
+              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
+            },
+            "displayMin": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 0,
+              "description": "Displayed value at normalised 0 (REQ-CFG-010)."
+            },
+            "displayMax": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 127,
+              "description": "Displayed value at normalised 1 (REQ-CFG-010)."
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4,
+              "default": 0,
+              "description": "Digits after the decimal point in the value text."
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 8,
+              "default": "",
+              "description": "Unit suffix of the value text."
+            },
+            "defaultValue": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0,
+              "description": "Normalised value used when no runtime state exists (REQ-CFG-011)."
+            },
+            "sensitivity": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10,
+              "default": 1,
+              "description": "Gesture-distance multiplier (REQ-CFG-012)."
+            },
+            "touchMode": {
+              "enum": [
+                "absolute",
+                "relative"
+              ],
+              "default": "relative",
+              "description": "Touch mode (REQ-CFG-017, REQ-CFG-018)."
+            },
+            "invert": {
+              "type": "boolean",
+              "default": false,
+              "description": "Invert the value (REQ-CFG-013)."
+            },
+            "curve": {
+              "enum": [
+                "linear",
+                "exponential",
+                "logarithmic",
+                "sCurve"
+              ],
+              "default": "linear",
+              "description": "Value curve (REQ-CFG-014, REQ-CFG-015). V1."
+            },
+            "steps": {
+              "type": "integer",
+              "default": 0,
+              "anyOf": [
+                {
+                  "const": 0
+                },
+                {
+                  "minimum": 2,
+                  "maximum": 1024
+                }
+              ],
+              "description": "0 = continuous, otherwise number of discrete values (REQ-CFG-016). V1."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "showValue": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show the current value (REQ-CFG-009)."
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            },
+            "fillOrigin": {
+              "enum": [
+                "start",
+                "center"
+              ],
+              "default": "start"
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/binding"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "enum": [
+                      "value"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.encoder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "encoder"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64,
+              "default": "",
+              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
+            },
+            "displayMin": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 0,
+              "description": "Displayed value at normalised 0 (REQ-CFG-010)."
+            },
+            "displayMax": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 127,
+              "description": "Displayed value at normalised 1 (REQ-CFG-010)."
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4,
+              "default": 0,
+              "description": "Digits after the decimal point in the value text."
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 8,
+              "default": "",
+              "description": "Unit suffix of the value text."
+            },
+            "defaultValue": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0,
+              "description": "Normalised value used when no runtime state exists (REQ-CFG-011)."
+            },
+            "sensitivity": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10,
+              "default": 1,
+              "description": "Gesture-distance multiplier (REQ-CFG-012)."
+            },
+            "invert": {
+              "type": "boolean",
+              "default": false,
+              "description": "Invert the value (REQ-CFG-013)."
+            },
+            "steps": {
+              "type": "integer",
+              "default": 0,
+              "anyOf": [
+                {
+                  "const": 0
+                },
+                {
+                  "minimum": 2,
+                  "maximum": 1024
+                }
+              ],
+              "description": "0 = continuous, otherwise number of discrete values (REQ-CFG-016). V1."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "showValue": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show the current value (REQ-CFG-009)."
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/binding"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "enum": [
+                      "value"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.fader": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "fader"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64,
+              "default": "",
+              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
+            },
+            "orientation": {
+              "enum": [
+                "vertical",
+                "horizontal"
+              ],
+              "default": "vertical",
+              "description": "REQ-CTRL-003, REQ-CTRL-004."
+            },
+            "displayMin": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 0,
+              "description": "Displayed value at normalised 0 (REQ-CFG-010)."
+            },
+            "displayMax": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 127,
+              "description": "Displayed value at normalised 1 (REQ-CFG-010)."
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4,
+              "default": 0,
+              "description": "Digits after the decimal point in the value text."
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 8,
+              "default": "",
+              "description": "Unit suffix of the value text."
+            },
+            "defaultValue": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0,
+              "description": "Normalised value used when no runtime state exists (REQ-CFG-011)."
+            },
+            "sensitivity": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10,
+              "default": 1,
+              "description": "Gesture-distance multiplier (REQ-CFG-012)."
+            },
+            "touchMode": {
+              "enum": [
+                "absolute",
+                "relative"
+              ],
+              "default": "absolute",
+              "description": "Touch mode (REQ-CFG-017, REQ-CFG-018)."
+            },
+            "invert": {
+              "type": "boolean",
+              "default": false,
+              "description": "Invert the value (REQ-CFG-013)."
+            },
+            "curve": {
+              "enum": [
+                "linear",
+                "exponential",
+                "logarithmic",
+                "sCurve"
+              ],
+              "default": "linear",
+              "description": "Value curve (REQ-CFG-014, REQ-CFG-015). V1."
+            },
+            "steps": {
+              "type": "integer",
+              "default": 0,
+              "anyOf": [
+                {
+                  "const": 0
+                },
+                {
+                  "minimum": 2,
+                  "maximum": 1024
+                }
+              ],
+              "description": "0 = continuous, otherwise number of discrete values (REQ-CFG-016). V1."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "showValue": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show the current value (REQ-CFG-009)."
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            },
+            "variant": {
+              "enum": [
+                "bar",
+                "cap"
+              ],
+              "default": "bar",
+              "description": "Visual variant (DESIGN_SYSTEM.md section 11)."
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/binding"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "enum": [
+                      "value"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.button": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "button"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64,
+              "default": "",
+              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
+            },
+            "behavior": {
+              "enum": [
+                "momentary",
+                "toggle",
+                "trigger"
+              ],
+              "default": "momentary",
+              "description": "REQ-CFG-019 to REQ-CFG-021."
+            },
+            "defaultValue": {
+              "enum": [
+                0,
+                1
+              ],
+              "default": 0,
+              "description": "Initial state; used by toggle behaviour only."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            },
+            "icon": {
+              "enum": [
+                "play",
+                "stop",
+                "record",
+                "pause",
+                "loop",
+                "rewind",
+                "fastForward",
+                "previous",
+                "next",
+                "metronome",
+                "mute",
+                "solo",
+                "arm",
+                "power",
+                "plus",
+                "minus",
+                "up",
+                "down",
+                "left",
+                "right",
+                "star",
+                "mic",
+                "headphones",
+                "speaker",
+                "waveSine",
+                "waveSquare",
+                "waveSaw",
+                "waveTriangle",
+                "filter",
+                "light",
+                "camera",
+                "scene",
+                "tap"
+              ]
+            },
+            "variant": {
+              "enum": [
+                "button",
+                "switch"
+              ],
+              "default": "button",
+              "description": "Visual variant (DESIGN_SYSTEM.md section 11)."
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/binding"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "enum": [
+                      "value"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.xyPad": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "xyPad"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64,
+              "default": "",
+              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
+            },
+            "displayMinX": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 0,
+              "description": "Displayed value at normalised 0 (REQ-CFG-010)."
+            },
+            "displayMaxX": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 127,
+              "description": "Displayed value at normalised 1 (REQ-CFG-010)."
+            },
+            "displayMinY": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 0,
+              "description": "Displayed value at normalised 0 (REQ-CFG-010)."
+            },
+            "displayMaxY": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 127,
+              "description": "Displayed value at normalised 1 (REQ-CFG-010)."
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4,
+              "default": 0,
+              "description": "Digits after the decimal point in the value text."
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 8,
+              "default": "",
+              "description": "Unit suffix of the value text."
+            },
+            "defaultX": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.5,
+              "description": "Normalised default of x."
+            },
+            "defaultY": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.5,
+              "description": "Normalised default of y."
+            },
+            "sensitivity": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10,
+              "default": 1,
+              "description": "Gesture-distance multiplier (REQ-CFG-012)."
+            },
+            "touchMode": {
+              "enum": [
+                "absolute",
+                "relative"
+              ],
+              "default": "absolute",
+              "description": "Touch mode (REQ-CFG-017, REQ-CFG-018)."
+            },
+            "invertX": {
+              "type": "boolean",
+              "default": false
+            },
+            "invertY": {
+              "type": "boolean",
+              "default": false
+            },
+            "curve": {
+              "enum": [
+                "linear",
+                "exponential",
+                "logarithmic",
+                "sCurve"
+              ],
+              "default": "linear",
+              "description": "Value curve (REQ-CFG-014, REQ-CFG-015). V1."
+            },
+            "steps": {
+              "type": "integer",
+              "default": 0,
+              "anyOf": [
+                {
+                  "const": 0
+                },
+                {
+                  "minimum": 2,
+                  "maximum": 1024
+                }
+              ],
+              "description": "0 = continuous, otherwise number of discrete values (REQ-CFG-016). V1."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "showValue": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show the current value (REQ-CFG-009)."
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/binding"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "enum": [
+                      "x",
+                      "y"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.drumPad": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "drumPad"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64,
+              "default": "",
+              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "showValue": {
+              "type": "boolean",
+              "default": false,
+              "description": "Show the current value (REQ-CFG-009)."
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            },
+            "icon": {
+              "enum": [
+                "play",
+                "stop",
+                "record",
+                "pause",
+                "loop",
+                "rewind",
+                "fastForward",
+                "previous",
+                "next",
+                "metronome",
+                "mute",
+                "solo",
+                "arm",
+                "power",
+                "plus",
+                "minus",
+                "up",
+                "down",
+                "left",
+                "right",
+                "star",
+                "mic",
+                "headphones",
+                "speaker",
+                "waveSine",
+                "waveSquare",
+                "waveSaw",
+                "waveTriangle",
+                "filter",
+                "light",
+                "camera",
+                "scene",
+                "tap"
+              ]
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/binding"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "enum": [
+                      "value"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.keyboard": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "keyboard"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64,
+              "default": "",
+              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
+            },
+            "lowNote": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127,
+              "default": 60,
+              "description": "Lowest key; must be a white key."
+            },
+            "highNote": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127,
+              "default": 84,
+              "description": "Highest key; must be a white key above lowNote."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/keyboardBinding"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.valueDisplay": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "valueDisplay"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64,
+              "default": "",
+              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
+            },
+            "displayMin": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 0,
+              "description": "Displayed value at normalised 0 (REQ-CFG-010)."
+            },
+            "displayMax": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 127,
+              "description": "Displayed value at normalised 1 (REQ-CFG-010)."
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4,
+              "default": 0,
+              "description": "Digits after the decimal point in the value text."
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 8,
+              "default": "",
+              "description": "Unit suffix of the value text."
+            },
+            "defaultValue": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0,
+              "description": "Normalised value used when no runtime state exists (REQ-CFG-011)."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            },
+            "align": {
+              "enum": [
+                "center",
+                "right"
+              ],
+              "default": "center"
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/binding"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "enum": [
+                      "value"
+                    ]
+                  },
+                  "direction": {
+                    "const": "in"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.led": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "led"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64,
+              "default": "",
+              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
+            },
+            "defaultValue": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0,
+              "description": "Normalised value used when no runtime state exists (REQ-CFG-011)."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            },
+            "variant": {
+              "enum": [
+                "round",
+                "square"
+              ],
+              "default": "round",
+              "description": "Visual variant (DESIGN_SYSTEM.md section 11)."
+            },
+            "dimmable": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/binding"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "enum": [
+                      "value"
+                    ]
+                  },
+                  "direction": {
+                    "const": "in"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.meter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "meter"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64,
+              "default": "",
+              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
+            },
+            "displayMin": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 0,
+              "description": "Displayed value at normalised 0 (REQ-CFG-010)."
+            },
+            "displayMax": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000,
+              "default": 127,
+              "description": "Displayed value at normalised 1 (REQ-CFG-010)."
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4,
+              "default": 0,
+              "description": "Digits after the decimal point in the value text."
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 8,
+              "default": "",
+              "description": "Unit suffix of the value text."
+            },
+            "defaultValue": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0,
+              "description": "Normalised value used when no runtime state exists (REQ-CFG-011)."
+            },
+            "invert": {
+              "type": "boolean",
+              "default": false,
+              "description": "Invert the value (REQ-CFG-013)."
+            },
+            "curve": {
+              "enum": [
+                "linear",
+                "exponential",
+                "logarithmic",
+                "sCurve"
+              ],
+              "default": "linear",
+              "description": "Value curve (REQ-CFG-014, REQ-CFG-015). V1."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "showValue": {
+              "type": "boolean",
+              "default": false,
+              "description": "Show the current value (REQ-CFG-009)."
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            },
+            "variant": {
+              "enum": [
+                "continuous",
+                "segmented"
+              ],
+              "default": "continuous",
+              "description": "Visual variant (DESIGN_SYSTEM.md section 11)."
+            },
+            "colorMode": {
+              "enum": [
+                "single",
+                "zones"
+              ],
+              "default": "single"
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/binding"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "enum": [
+                      "value"
+                    ]
+                  },
+                  "direction": {
+                    "const": "in"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.label": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "label"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 1000,
+              "default": "Label",
+              "description": "Text drawn by the label control; may contain line breaks."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            },
+            "align": {
+              "enum": [
+                "left",
+                "center",
+                "right"
+              ],
+              "default": "left"
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.divider": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "divider"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "variant": {
+              "enum": [
+                "hairline",
+                "heavy"
+              ],
+              "default": "hairline",
+              "description": "Visual variant (DESIGN_SYSTEM.md section 11)."
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.group": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "group"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64,
+              "default": "",
+              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "font": {
+              "$ref": "#/$defs/font"
+            },
+            "variant": {
+              "enum": [
+                "filled",
+                "outlined",
+                "plain"
+              ],
+              "default": "filled",
+              "description": "Visual variant (DESIGN_SYSTEM.md section 11)."
+            }
+          }
+        },
+        "children": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/control"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control.pageSelector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "pageSelector"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
+    "control": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "knob",
+            "encoder",
+            "fader",
+            "button",
+            "xyPad",
+            "drumPad",
+            "keyboard",
+            "valueDisplay",
+            "led",
+            "meter",
+            "label",
+            "divider",
+            "group",
+            "pageSelector"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "knob"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.knob"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "encoder"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.encoder"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "fader"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.fader"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "button"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.button"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "xyPad"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.xyPad"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "drumPad"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.drumPad"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "keyboard"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.keyboard"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "valueDisplay"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.valueDisplay"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "led"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.led"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "meter"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.meter"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "label"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.label"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "divider"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.divider"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "group"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.group"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "pageSelector"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.pageSelector"
+          }
+        }
+      ]
+    },
+    "preset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "values": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+              "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+            },
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "values"
+      ],
+      "description": "Named snapshot of control values (V1)."
+    }
+  }
+}

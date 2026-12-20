@@ -1,0 +1,50 @@
+{
+  "format": "midisurface.project",
+  "schemaVersion": 1,
+  "id": "minimal",
+  "meta": {
+    "name": "Minimal"
+  },
+  "ports": [
+    { "id": "main", "name": "Main" }
+  ],
+  "defaults": {
+    "port": "main",
+    "channel": 1
+  },
+  "layoutVariants": [
+    {
+      "id": "default",
+      "name": "Default",
+      "canvas": { "width": 1024, "height": 768 }
+    }
+  ],
+  "pages": [
+    {
+      "id": "page-1",
+      "name": "Page 1",
+      "controls": [
+        {
+          "id": "cutoff",
+          "type": "knob",
+          "name": "Cutoff",
+          "bindings": [
+            {
+              "id": "cc74",
+              "source": "value",
+              "direction": "out",
+              "message": { "type": "cc", "controller": 74 }
+            }
+          ]
+        }
+      ],
+      "layouts": {
+        "default": {
+          "placements": {
+            "cutoff": { "x": 64, "y": 64, "width": 88, "height": 106 }
+          }
+        }
+      }
+    }
+  ]
+}

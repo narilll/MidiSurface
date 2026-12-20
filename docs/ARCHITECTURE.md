@@ -1,0 +1,1112 @@
+# MidiSurface — Architecture
+
+| | |
+|---|---|
+| Purpose | Defines the technical architecture of MidiSurface: the technology verdict, layers and modules, dependency rules and how the build enforces them, ports and their contracts, runtime flows, threading, state, error handling, SOLID and pattern rules, extension recipes, build and quality infrastructure, and the architecture decision records (ADRs). Coding agents implement from this document and never re-decide anything it fixes. |
+| Status | Draft 1 — specification phase, no code yet |
+| Owns | Module names, CMake target names, port names, principal type names, thread rules, `ADR-NN` |
+| Related documents | `PRD.md` (requirements `REQ-*`, glossary), `DATA_MODEL.md` (types, JSON keys, schema, migrations), `MIDI_SPEC.md` (encodings, feedback rules, learn, reconnect details), `UI_UX_SPEC.md` (screens, gestures), `DESIGN_SYSTEM.md` (tokens, rendering budget §2, `ms_design` types §15), `PLATFORM_SUPPORT.md` (platform facts), `ROADMAP.md`, `BACKLOG.md`, `TESTING.md` (procedures, thresholds, gates), `RISKS.md`, `../AGENTS.md`, `BRIEF.md` |
+
+**ADR status.** `Accepted` — binding now. `Provisional → Gn` — binding now; gate `Gn` in Stage 0 confirms it. If the gate fails, the fallback named in the ADR is adopted and recorded in the gate outcome log (§16.0) before MVP work starts (REQ-DEV-012, REQ-DEV-013). Nothing else in this document changes because of a gate unless the ADR says so.
+
+**Conventions.** "shall" is mandatory. Release labels: `MVP`, `V1`, `FUT` (PRD §6). Glossary terms (Surface, Project, Page, Control, Control type, Value channel, Binding, Logical port, Device settings, Endpoint, Transport, Layout variant, Placement, Preset, Runtime state, Edit Mode, Performance Mode, Feedback) have the meanings of PRD §5. Signatures below are outlines: names, parameter and return types are binding; omitted overloads and helpers are left to the implementer. JSON field names belong to `DATA_MODEL.md`; MIDI encoding rules belong to `MIDI_SPEC.md`.
+
+---
+
+## 2. Architectural drivers
+
+The owner's priorities (plan, "Engineering principles"): clean code, correct architecture, strictly separated modules, everything covered by tests, portability, purposeful design patterns, SOLID. The requirements below shape the design most.
+
+| Driver | Requirements | Architectural response |
+|---|---|---|
+| Portable core, platform code only in adapters | REQ-ARCH-001, REQ-ARCH-003, REQ-ARCH-004, REQ-ARCH-024, REQ-QUAL-012, REQ-QUAL-013 | 15 pure ISO C++20 modules; 3 adapter modules; pure modules built with AppleClang, GCC and MSVC from Stage 0 (§4, §15) |
+| Dependencies point inward and are enforced | REQ-ARCH-002, REQ-ARCH-008, REQ-QUAL-009, REQ-QUAL-020 | Exact dependency matrix, CMake link visibility, include-scanning architecture test (§6) |
+| Renderer risk on iPad | REQ-NFR-001, REQ-ARCH-014, REQ-ARCH-015, REQ-ARCH-020, gate G2 | Control visuals are pure display lists; JUCE only executes them; `ui_juce` is the only module G2 can replace (ADR-01, ADR-12) |
+| Touch-to-MIDI latency | REQ-NFR-002, REQ-ARCH-012, gate G3 | Synchronous send on the main thread, real-time-safe input path (ADR-08) |
+| Thread safety and state | REQ-ARCH-011, REQ-ARCH-012, REQ-ARCH-013, REQ-QUAL-010 | Immutable snapshots, atomic `ValueStore`, lock-free queues, per-frame pull, ThreadSanitizer build (§9) |
+| Feedback without loops | REQ-MAP-002, REQ-MAP-003, REQ-MAP-004, gate G7 | Origin tagging in `routing`, touch priority and no-echo in `control_engine` (ADR-14) |
+| Extensibility by registration | REQ-ARCH-006, REQ-ARCH-007, PRD §4 "Extensible" | Registries for control types, behaviours, painters, curves, relative encodings, migrations; `MidiCodec` strategy (§14) |
+| Open, versioned file format | REQ-DATA-020 to REQ-DATA-026 | `storage` pipeline: parse → migrate → structural check → `model` factories → `registry::validate`; JSON library confined to `storage` (ADR-05) |
+| Undo/redo, at least 100 steps | REQ-EDIT-014 | Commands over immutable snapshots (ADR-04) |
+| Device-independent projects | REQ-CONN-012, REQ-DATA-019 | Logical ports in the project, endpoint mapping in device settings (ADR-10) |
+| Reconnect and resume within 3 s | REQ-CONN-015, REQ-CONN-016, REQ-NFR-003, REQ-NFR-004, gate G5 | Hot-plug reconciliation and resume refresh in `routing` (§8e, §8g) |
+| Testable everything | REQ-QUAL-001 to REQ-QUAL-008, REQ-QUAL-022 | Per-module test executables, contract suites per port, presentation models without GUI, golden images (ADR-06) |
+| Narrow interfaces, no globals | REQ-QUAL-019, REQ-ARCH-016 | 17 client-shaped ports (§7), one composition root (ADR-16) |
+| Few, pinned dependencies | REQ-DEV-006, REQ-DEV-007, REQ-ARCH-019, REQ-ARCH-023 | JUCE, Catch2, nlohmann/json only, pinned in `external/` (ADR-07) |
+| No target-specific code, no channel dependency | REQ-ARCH-017, REQ-ARCH-018, REQ-MIDI-014 | No vendor names anywhere in code or data; distribution concerns live only in `app` packaging |
+
+---
+
+## 3. Technology verdict
+
+### 3.1 Stack
+
+| Area | Decision | Reason |
+|---|---|---|
+| Framework | JUCE 9.0.x, pinned tag, git submodule `external/JUCE`, adapters only (9.0.7 is latest stable at 2026-12-20) | JUCE 9 keeps JUCE 8 licence and prices and adds the UMP device API, the MIDI disconnect listener and Windows MIDI Services support. Replaces "JUCE 8" of brief §3 (REQ-ARCH-019). |
+| Language, build | C++20, CMake, Xcode generator for iOS | JUCE's CMake API supports iOS with the Xcode generator; Android is not supported by it (risk for `FUT`). |
+| GUI | JUCE Components rendering pure display lists | CPU CoreGraphics rendering on iOS is the largest project risk (gate G2). |
+| Data model | Own typed immutable C++20 model, not `juce::ValueTree` | Compile-time types, safe sharing across threads, JUCE-free core (REQ-ARCH-021). |
+| JSON | nlohmann/json, only inside `storage` | Portable, no JUCE; `ValueTree` has no official JSON conversion (REQ-ARCH-023). |
+| Tests | Catch2 v3 and CTest | Better diagnostics than `juce::UnitTest`; tests are the agents' main feedback loop. |
+| MIDI I/O | `juce::MidiInput`/`juce::MidiOutput` in `midi_juce`; Objective-C++ in `platform_apple` where JUCE does not cover the platform (network session on a device, BLE peripheral) | REQ-CONN-008, REQ-ARCH-022. |
+| Licence | Own code permissive; JUCE under the free Starter licence | AGPLv3 JUCE is doubtful on the App Store (ADR-18). |
+
+### 3.2 Framework comparison
+
+Independent evaluation (research, 2026-12-20). Scores 1–5, 5 best. Criteria: **a** GPU rendering / 120 Hz / multitouch; **b** MIDI coverage and native glue; **c** touch-to-MIDI path; **d** code shared across five platforms; **e** licence cost (closed / open source); **f** maturity and risk; **g** fit for AI coding agents; **h** mobile platform integration.
+
+| Option | a | b | c | d | e | f | g | h |
+|---|---|---|---|---|---|---|---|---|
+| JUCE 9 | 2 — CoreGraphics on CPU, 120 Hz unverified, multitouch works | 4 — CoreMIDI, virtual ports, BLE dialogue, UMP, opt-in Windows MIDI Services; network-session and BLE-peripheral glue needed | 5 — main thread straight to CoreMIDI | 5 — about 90 % | 3 — free to USD 20k, USD 800 to 300k, USD 3,500 Pro; AGPLv3 doubtful on App Store | 3 — active, plugins first, mobile second | 3 — CMake + Xcode generator from CLI, docs mostly forum posts | 3 — file chooser, share sheet, safe areas, accessibility exist; non-native look |
+| Native Swift + C++ core | 5 — system compositor animates layers, full 120 Hz | 5 on Apple; Windows/Android MIDI written later | 5 | 2–3 — about 50–65 % if editor logic lives in the core | 5 — free, any licence | 5 Apple / 3 elsewhere | 4 — xcodebuild, swift test, large corpus; Swift–C++ interop less documented | 5 |
+| Flutter (Impeller) | 4 — Metal GPU; multi-pointer pitfalls | 2 — nothing built in; community plugin or own FFI + native glue | 4 — open issue: one frame of touch latency | 4 — about 85 % | 5 — BSD | 4 | 5 — headless widget tests | 4 — third-party plugins |
+| Qt 6 + libremidi | 4 — GPU scene graph on Metal; 120 Hz unverified | 3 — libremidi covers CoreMIDI, WMS, Android; BLE/network UI is native glue | 5 | 4 | 2 — LGPL + iOS static linking pushes to commercial licence | 4 — mobile second-class | 3 — QML loosely typed | 3 |
+| Compose Multiplatform | 3 — Skia on Metal; frame-pacing complaints | 2 — per-platform interop | 4 — GC pauses | 3–4 | 5 — Apache 2.0 | 3 | 3 | 3 |
+| Rust + Slint + midir | 2 — iOS tech preview; 120 Hz blocks UI thread (open issue) | 3 | 5 | 4 in theory | 4 | 2 | 4 | 1 — IME bugs, no file picker |
+
+Dropped early: React Native + Skia (JavaScript runtime in the latency path), .NET MAUI/Avalonia (mobile second-class, thin MIDI bindings), Web/PWA/Tauri/Capacitor (Web MIDI in iOS Safari unverified, believed absent), Godot/Unity (text input, accessibility, file handling), Dear ImGui (no accessibility).
+
+Evaluator's ranking: 1. native Swift on Apple over a portable C++20 core; 2. JUCE 9, which "wins if one proof of concept shows its iOS renderer keeps up on the oldest iPad you plan to support" and if Windows/Android are firmly planned; 3. Flutter + C++ core via FFI; then Qt, Compose Multiplatform, Slint.
+
+Sources: github.com/juce-framework/JUCE (releases, CHANGE_LIST.md, docs/CMake API.md), juce.com/legal/juce-9-licence, forum.juce.com/t/hardware-accelerated-drawing-on-apple-silicon/66477, forum.juce.com/t/midi-2-0-preview-branch/66453, developer.apple.com/documentation/coremidi/midi-networking, swift.org/blog/swift-6.3-released, github.com/flutter/flutter/issues/110431, pub.dev/packages/flutter_midi_command, doc.qt.io/qt-6/whatsnew611.html, qt.io/pricing/qt-for-small-business, github.com/celtera/libremidi, github.com/Boddlnagg/midir, blog.jetbrains.com (Compose Multiplatform 1.8.0), slint.dev/blog/slint-1.12-released; full list in `PLATFORM_SUPPORT.md` §11.
+
+### 3.3 Decision and conditions
+
+**Owner's decision (2026-12-20): JUCE 9 with measurement in Stage 0** (ADR-01). Conditions:
+
+1. JUCE is used only in `midi_juce`, `ui_juce` and `app`. Model, command stack, MIDI engine and all presentation logic are JUCE-free libraries (the evaluator's advice, adopted either way).
+2. Gate G2 is measured first after G1. Unverified facts it settles: 120 Hz behaviour, effect of the Metal layer (`JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS`, default value unverified), usability of `juce_opengl` on current iOS.
+3. Fallback ladder if G2 fails: (1) optimise caching and the Metal layer; (2) render display lists with a GPU-backed renderer inside JUCE; (3) native Swift UI over the same core. Each rung replaces or changes only `ui_juce` (§14.6).
+4. Native code is planned from the start where JUCE does not cover a platform function (REQ-CONN-008): `MIDINetworkSession` on a device and BLE peripheral advertising.
+
+---
+
+## 4. System overview
+
+| Layer | Modules | Rules |
+|---|---|---|
+| Domain | `foundation`, `midi`, `design`, `model`, `registry`, `layout` | Pure ISO C++20. Values and pure functions. No I/O. |
+| Application logic | `mapping`, `routing`, `control_engine`, `controls`, `editing`, `storage`, `diagnostics`, `application` | Pure ISO C++20. Use cases, state, and the ports they need. |
+| Presentation | `presentation` | Pure ISO C++20. Presentation models and display lists for every screen and control. |
+| Adapters | `midi_juce`, `platform_apple`, `ui_juce` | Implement ports with JUCE, Apple frameworks, Objective-C++. The only place for platform code. |
+| Composition | `app` | `main`, composition root, packaging. |
+
+Dependency direction (an arrow points from a module to a module it may use; the exact edges are in the matrix, §6.1):
+
+```
+ COMPOSITION      app  ------------------------------------------> (everything)
+                   |
+ ADAPTERS         ui_juce              midi_juce            platform_apple
+                   |  (JUCE GUI)        |  (JUCE MIDI)        |  (Obj-C++, Apple)
+                   v                    |                     |
+ PRESENTATION     presentation          |                     |
+                   |                    |                     |
+                   v                    |                     v
+ APPLICATION      application  <--------+---------------------+
+ LOGIC             |                    |
+                   +--> controls ---> control_engine ---> mapping
+                   +--> editing                             |
+                   +--> storage                             |
+                   +--> diagnostics                         |
+                   +--> routing  <------+ (midi_juce implements routing ports)
+                   |                                        |
+                   v                                        v
+ DOMAIN           layout ---> model <--- registry      (mapping, control_engine,
+                               |  \                     controls, editing, storage
+                               v   v                    use model and registry)
+                             midi  design
+                               \    /
+                                v  v
+                             foundation  <---- every module
+```
+
+Three ideas carry the design: (1) everything that decides anything — model, editing, MIDI encoding, mapping, gestures, layout, control visuals — is portable C++20; adapters only translate (REQ-ARCH-004, REQ-ARCH-014); (2) a module that needs an outside capability declares a narrow port, an outer module implements it, `app` connects them (REQ-QUAL-020); (3) the document and its compiled form are immutable values shared across threads; the only mutable shared state is the atomic `ValueStore` and single-producer queues (REQ-ARCH-011).
+
+---
+
+## 5. Module catalogue
+
+Every module is a static library `ms_<name>` in namespace `ms::<name>`, public headers under `include/ms/<name>/`, tests in its own `tests/` folder built into `ms_<name>_tests` (ADR-06). Test doubles of a module's ports live in `tests/doubles/` and build into `ms_<name>_doubles`, linkable only by test targets.
+
+Each entry names the brief §12 module it implements; together they record the mapping REQ-ARCH-005 asks for. The brief's "Automated Tests" module is each module's `tests/` plus the cross-module suites in `tests/` (`contract/`, `integration/`, `architecture/`, `golden/`).
+
+### 5.1 `foundation` — domain
+- **Purpose:** vocabulary types and primitives every module shares.
+- **Responsibilities:** `Result<T, E>` and `Error`; strong id template; geometry; numeric helpers; `Clock` and `Logger` abstractions; concurrency primitives for the snapshot hand-off and single-producer queues; main-thread observer utility.
+- **Must not:** contain domain concepts (controls, MIDI, themes), do I/O, own any global state.
+- **Types:** `Result<T, E = Error>`, `Error`, `ErrorCategory`, `ValidationIssue`, `IssueSeverity`, `Id<Tag>`, `Point`, `Size`, `Rect`, `clamp01`, `TimePoint` (monotonic nanoseconds), `Clock`, `SteadyClock`, `Logger`, `LogLevel`, `SnapshotSlot<T>`, `SpscQueue<T, Capacity>`, `Signal<Args...>`, `Connection`.
+- **Depends on:** —
+- **Brief §12:** none (shared base).
+- **Tests:** unit tests for every type; stress tests for `SnapshotSlot` and `SpscQueue` under ThreadSanitizer (label `stress`); contract suites `contract.Clock`, `contract.Logger`.
+
+### 5.2 `midi` — domain
+- **Purpose:** the typed MIDI message model and MIDI 1.0 byte encoding (REQ-ARCH-009, REQ-ARCH-010).
+- **Responsibilities:** `MidiEvent` (kind, channel, index, value, value bit width, SysEx payload view); encoder and stream decoder between `MidiEvent` and bytes; stateful assemblers for 14-bit CC pairs and NRPN/RPN sequences; SysEx templates; the `MidiCodec` strategy.
+- **Must not:** do I/O, know endpoints, ports, bindings or threads; allocate in encode/decode.
+- **Types:** `MidiEvent`, `MessageKind`, `Channel`, `MidiCodec`, `Midi1Codec`, `MidiEncoder`, `MidiDecoder`, `Cc14Assembler`, `ParameterNumberAssembler` (NRPN/RPN), `SysExTemplate`, `EncodedBytes` (fixed capacity).
+- **Depends on:** foundation.
+- **Brief §12:** MIDI Engine.
+- **Tests:** table-driven round-trip tests for every `MessageKind`; running status, interleaved real-time bytes, partial SysEx; assemblers fed byte sequences from `MIDI_SPEC.md`.
+
+### 5.3 `design` — domain
+- **Purpose:** design tokens and themes as data (`DESIGN_SYSTEM.md` §15.1).
+- **Responsibilities:** token values; theme resolution; derived slot colours; contrast maths; built-in dark theme; accent palette; built-in icon path data.
+- **Must not:** draw, know controls' anatomy, contain literal colours outside the token tables.
+- **Types:** `Rgba`, `TokenId`, `TokenValue`, `Theme`, `ResolvedTheme`, `resolveTheme(const Theme&) -> Result<ResolvedTheme>`, `deriveSlotColours`, `contrastRatio`, `builtinDark()`, `IconSet`.
+- **Depends on:** foundation.
+- **Brief §12:** Theme and Design System.
+- **Tests:** every token asserted against the tables of `DESIGN_SYSTEM.md`; contrast guarantees recomputed (REQ-UX-004).
+
+### 5.4 `model` — domain
+- **Purpose:** the immutable typed project document (REQ-ARCH-011, REQ-ARCH-021, REQ-DATA-027).
+- **Responsibilities:** `Project`, `Page`, `Control` (id, type, name, property bag, style, bindings, children for containers), `Binding`, `LayoutVariant`, `Placement`, `Preset`, logical port declarations; all registry-independent semantic rules enforced in the factories — local invariants in the value-type factories, cross-references in one project-level factory `Project::create(...)` (ids unique in scope; references to ports, layout variants, placements→controls and preset values→controls resolve; nesting depth; range within the message resolution; message compatible with the binding's direction); each factory reports **every** violation as a `foundation::ValidationIssue` with the JSON Pointer path of the offending element (the model mirrors the JSON structure); queries and "with-" copy operations with structural sharing (`std::shared_ptr<const T>` for pages and controls).
+- **Must not:** contain behaviour beyond queries and with-copies; know JSON, registries, values, threads or rendering.
+- **Types:** `Project`, `Page`, `Control`, `ControlType` (type id), `PropertyBag`, `PropertyValue`, `Style`, `Binding`, `BindingTarget`, `LayoutVariant`, `Placement`, `Preset`, `LogicalPortDecl`, ids `ProjectId`, `PageId`, `ControlId`, `BindingId`, `LayoutVariantId`, `LogicalPortId`, `PresetId`. Factories return `Result` (e.g. `Project::create(...) -> Result<Project>`; on failure the `Error` carries all issues). `Binding::valueKind() -> BindingValueKind { value, event, noteStream }` (`DATA_MODEL.md` §5.2, §5.3: `value` for value messages, `event` for messages sent on press only, `noteStream` for the keyboard binding form) gives `registry` a model-level vocabulary for compatibility checks. The factories also raise the warning `W_THEME_UNKNOWN_TOKEN` through `design`.
+- **Depends on:** foundation, midi, design.
+- **Brief §12:** Project Model.
+- **Tests:** every invariant has a passing and a failing construction test asserting code and path; several violations in one document are all reported; with-copies leave the original unchanged and share untouched parts.
+
+### 5.5 `registry` — domain
+- **Purpose:** the catalogue of control types as data (REQ-ARCH-006, REQ-CFG-001, REQ-CTRL-017).
+- **Responsibilities:** `ControlTypeDefinition` (type id, category, value channels, property descriptors with type, default and constraints, default and minimum size, capabilities; each value-channel declaration lists the `model::BindingValueKind`s it accepts: `noteEvents` channels accept `noteStream` only, `continuous`, `binary` and `gate` channels accept `value` and `event`); lookup by type id; the registry-dependent semantic rules as one pure function `validate(const model::Project&, const ControlTypeRegistry&) -> std::vector<foundation::ValidationIssue>` (property bag against descriptors, `source` exists for the type, binding value kind accepted by the source, minimum size, control type registered in this build — `E_TYPE_NOT_SUPPORTED`). There is no build-features record in the registry.
+- **Must not:** contain behaviour beyond lookup and validation, rendering, or MIDI encoding logic; name `midi` types (compatibility is expressed through `model::BindingValueKind`).
+- **Types:** `ControlTypeDefinition`, `ValueChannelDecl`, `PropertyDescriptor`, `PropertyConstraint`, `Capabilities`, `ControlCategory`, `ControlTypeRegistry`, `validate`.
+- **Depends on:** foundation, model.
+- **Brief §12:** Component Registry.
+- **Tests:** registration, duplicate-id rejection, lookup; one fixture per registry-dependent validation code with expected issues and paths.
+
+### 5.6 `layout` — domain
+- **Purpose:** geometry of pages (REQ-LAYOUT-004, -005, -006, -013, -014, -015).
+- **Responsibilities:** resolve placements of a page for a layout variant and viewport into rectangles; fit modes `contain` and `stretch` as strategies; variant selection by device class; snapping, alignment and distribution; hit-test and paint order.
+- **Must not:** know values, MIDI, JUCE or editing history.
+- **Types:** `FitStrategy`, `ContainFit`, `StretchFit`, `ResolvedLayout`, `resolvePage(const model::Page&, LayoutVariantId, Size viewport, const FitStrategy&) -> ResolvedLayout`, `DeviceClass`, `selectVariant`, `snapToGrid`, `align`, `distribute`, `hitTest(const ResolvedLayout&, Point) -> std::optional<ControlId>`.
+- **Depends on:** foundation, model.
+- **Brief §12:** Layout Engine.
+- **Tests:** property-style geometry tests (aspect ratio preserved in `contain`, full coverage in `stretch`), snapping and distribution tables, hit-test order with groups.
+
+### 5.7 `mapping` — application logic
+- **Purpose:** turn a project into an executable MIDI mapping.
+- **Responsibilities:** `compile(const Project&, const ControlTypeRegistry&) -> Result<CompiledSurface>`: dense value-channel index, outgoing binding table, incoming lookup table; value transforms (curve, steps, invert, range, resolution) and relative-encoder modes as strategies; MIDI learn detector.
+- **Must not:** hold runtime values, perform I/O, know threads beyond being immutable after compile.
+- **Types:** `CompiledSurface`, `ChannelIndex`, `OutgoingBinding`, `IncomingMatch`, `ValueTransform`, `TransformChain`, `TransformRegistry`, `RelativeEncoding`, `RelativeEncodingRegistry`, `LearnDetector`, `LearnCandidate`.
+- **Depends on:** foundation, midi, model, registry.
+- **Brief §12:** MIDI Mapping Engine.
+- **Tests:** compile fixtures from `docs/examples/`; transform forward/inverse property tests; every row of the `MIDI_SPEC.md` value tables; learn detector state transitions.
+
+### 5.8 `routing` — application logic
+- **Purpose:** connect logical ports to endpoints and move bytes (REQ-CONN-011 to REQ-CONN-017).
+- **Responsibilities:** `PortMap` (logical port → endpoint references); `Router`: open/close, reconnect policy (identifier first, then name), per-input decode pipeline, loop-prevention tagging, port status; owns the MIDI I/O ports `EndpointDirectory`, `MidiSender`, `MidiReceiver`, `VirtualEndpointHost`.
+- **Must not:** depend on JUCE; map values; call UI; allocate or lock on the input path.
+- **Types:** `PortMap`, `EndpointRef` (identifier, name), `EndpointInfo`, `PortStatus`, `Router`, `InputPipeline`, `RoutedMidiEvent`, `RoutedMidiHandler`, `RawMidiHandler`, `EndpointListener`, handles `InputHandle`, `OutputHandle`.
+- **Depends on:** foundation, midi, model.
+- **Brief §12:** MIDI Routing.
+- **Tests:** reconnect matching tables, hot-plug sequences and status transitions against doubles; contract suites for its four ports.
+
+### 5.9 `control_engine` — application logic
+- **Purpose:** the live loop: gestures → values → mapping → outgoing events, and incoming events → values (REQ-MAP-002 to REQ-MAP-004, REQ-MAP-006 to REQ-MAP-009, REQ-PERF-003).
+- **Responsibilities:** `ValueStore` (atomic normalised values, dirty flags, touched flags); `PointerEvent`; `ControlBehavior` interface; `BehaviorRegistry`; `Engine` that applies gestures, sends through the `MidiEventSink` port, applies incoming events with feedback and touch priority, runs learn, and produces the per-frame change set.
+- **Must not:** depend on `routing` (it emits to `MidiEventSink`; `application` connects the sink to the router); know screens or JUCE.
+- **Types:** `ValueStore`, `ValueOrigin`, `PointerEvent`, `PointerPhase`, `PointerState`, `ControlBehavior`, `BehaviorContext`, `BehaviorOutput`, `BehaviorRegistry`, `Engine`, `EngineSnapshot`, `InboundEvent`, `OutgoingMidi`, `MidiEventSink`, `FrameChanges`.
+- **Depends on:** foundation, midi, model, registry, mapping.
+- **Brief §12:** Control Engine.
+- **Tests:** gesture → MIDI scenarios with a recording sink; feedback, touch priority, no-echo and dedup rules; stress test of concurrent `applyIncoming` and gestures under ThreadSanitizer.
+
+### 5.10 `controls` — application logic
+- **Purpose:** the built-in control types (REQ-CTRL-001 to REQ-CTRL-016).
+- **Responsibilities:** one definition and one behaviour per type; one registration function `registerBuiltinControls(registry::ControlTypeRegistry&, control_engine::BehaviorRegistry&)`.
+- **Must not:** draw (display lists live in `presentation`), send MIDI, keep state across gestures outside `PointerState`.
+- **Types:** per type `<Type>Definition()` and `<Type>Behavior` (e.g. `KnobBehavior`, `FaderBehavior`, `ButtonBehavior`, `XyPadBehavior`, `DrumPadBehavior`), `registerBuiltinControls`.
+- **Depends on:** foundation, model, registry, control_engine.
+- **Brief §12:** Control Engine (built-in types).
+- **Tests:** per type: definition invariants; gesture tables (absolute/relative touch, sensitivity, momentary/toggle/trigger, multi-pointer independence).
+
+### 5.11 `editing` — application logic
+- **Purpose:** every operation that changes the document (REQ-EDIT-001 to REQ-EDIT-018).
+- **Responsibilities:** `EditCommand` interface and concrete commands (pure functions document → new document, built through the `model` factories and checked with `registry::validate`; a command producing any error-severity issue fails and the history does not accept it); `DocumentHistory` (undo/redo over snapshots, gesture coalescing, ≥ 100 steps); `Selection`; clipboard of controls with id remapping on paste.
+- **Must not:** perform I/O, know values or MIDI I/O, know screens; re-implement any validation rule (it uses the `model` factories and `registry::validate`, never `storage`).
+- **Types:** `EditCommand`, commands such as `AddControlCommand`, `MoveControlsCommand`, `ResizeControlCommand`, `SetPropertyCommand`, `SetBindingCommand`, `DeleteControlsCommand`, `PasteControlsCommand`, `AddPageCommand`, `GroupControlsCommand` (V1), `AlignControlsCommand` (V1); `DocumentHistory`, `CoalesceKey`, `Selection`, `Clipboard`.
+- **Depends on:** foundation, model, registry, layout.
+- **Brief §12:** Surface Editor (logic).
+- **Tests:** every command: result document, invariants kept, failure cases; history depth, coalescing, redo invalidation.
+
+### 5.12 `storage` — application logic
+- **Purpose:** every persisted file: projects, runtime state, device settings (REQ-DATA-013 to REQ-DATA-026, REQ-CONN-012).
+- **Responsibilities:** `ProjectCodec` (JSON ↔ model); `Migrator` (ordered migrations over JSON); the read and structural validation stages on JSON, including `E_MESSAGE_NOT_SUPPORTED`, reported by `ProjectCodec` when a `message.type` valid in the schema has no binding-target alternative in this build's `model` (an MVP build has only the MVP message types); semantic validation by decoding through the `model` factories and then calling `registry::validate` (no rule re-implemented here); all issues (up to 100) are collected as `foundation::ValidationIssue` (severity, code, JSON Pointer path, message; `DATA_MODEL.md` §11.1) — any error fails the load with an `Error` carrying the issue list, warnings never block loading; the ports `ProjectRepository`, `RuntimeStateStore` and `SettingsStore` and their `std::filesystem` implementations with atomic writes; `DeviceSettings` as plain data (`DATA_MODEL.md` §9.2).
+- **Must not:** let nlohmann/json types or exceptions leave the module (headers in `include/` never include nlohmann); interpret endpoints or build port maps (`DeviceSettings` holds endpoint references as data only).
+- **Types:** `ProjectCodec`, `Migrator`, `Migration` (private), `ProjectRepository`, `FileProjectRepository`, `LoadedProject` (project + warning issues), `ProjectSummary`, `RuntimeState`, `RuntimeStateStore`, `FileRuntimeStateStore`, `DeviceSettings`, `StoredEndpointRef`, `SettingsStore`, `FileSettingsStore`, `kCurrentSchemaVersion`. The file stores take their directory as a constructor argument from the composition root.
+- **Depends on:** foundation, midi, design, model, registry; nlohmann/json (private).
+- **Brief §12:** Project Storage.
+- **Tests:** round-trip of every example; one fixture per migration; one fixture per read and structural validation code, plus end-to-end fixtures showing that model and registry issues surface with their paths (REQ-DATA-026); warnings do not block loading; newer-version refusal (REQ-DATA-023); settings file round trip and invalid-file handling; atomic write integration test.
+
+### 5.13 `diagnostics` — application logic
+- **Purpose:** observability without disturbing the live path (REQ-MAP-010).
+- **Responsibilities:** `MidiMonitor` (one lock-free ring per producer for in/out entries, bounded, drop counter); log sinks implementing `Logger`.
+- **Must not:** format for display (presentation does), block producers, allocate on record.
+- **Types:** `MidiMonitor`, `MonitorEntry`, `Direction`, `ProducerSlot`, `RingLogSink`, `StreamLogSink`.
+- **Depends on:** foundation, midi.
+- **Brief §12:** Diagnostics.
+- **Tests:** ordering per producer, overflow accounting, merge by time; stress test under ThreadSanitizer.
+
+### 5.14 `application` — application logic
+- **Purpose:** the use cases and their wiring (Application Core).
+- **Responsibilities:** application state machine (library, Edit Mode, Performance Mode); project lifecycle and autosave; runtime state save/restore; wiring of `Engine`, `Router` and `MidiMonitor` (`RouterSink`, `InboundDispatcher`); device-local settings in use: reads `storage::DeviceSettings` and builds the `routing::PortMap`, writes changes back through `storage::SettingsStore`; owns the platform ports `AppPaths`, `Scheduler`, `KeepAwake`, `BluetoothMidiUi`, `BluetoothPeripheral`, `NetworkMidiSession`, `FileExchangeUi`; exposes one facade, `AppFacade`, to `presentation`.
+- **Must not:** contain screen logic or text formatting; know JUCE or JSON; hold global state.
+- **Types:** `AppFacade`, `AppMode` (`std::variant<LibraryMode, EditMode, PerformanceMode>`), `ProjectSession`, `Autosaver`, `RouterSink`, `InboundDispatcher`, `UserNotice`, the seven platform port interfaces.
+- **Depends on:** all domain and all application-logic modules above.
+- **Brief §12:** Application Core, Platform Abstraction (ports).
+- **Tests:** use-case scenarios through `AppFacade` with all ports as doubles and a `ManualScheduler` + `ManualClock` (deterministic autosave, suspend/resume, hot-plug, mode switching).
+
+### 5.15 `presentation` — presentation
+- **Purpose:** everything the user sees, as testable data (REQ-ARCH-014, REQ-ARCH-015, REQ-QUAL-007).
+- **Responsibilities:** presentation models for every screen (library, editor canvas, inspector, binding editor, connections, monitor, performance surface); gesture recognition for the editor and for the Performance Mode exit gesture; per control type a painter that produces a static and a dynamic `DrawList` from (rect, style, resolved theme, values, visual state); static-cache keys (DESIGN_SYSTEM R3); user-facing text for errors.
+- **Must not:** include JUCE or any platform header; draw pixels; call ports directly (only through `AppFacade`).
+- **Types:** `LibraryModel`, `EditorCanvasModel`, `InspectorModel`, `BindingEditorModel`, `ConnectionsModel`, `MonitorModel`, `PerformanceSurfaceModel`, `NoticeModel`; `DrawList`, `DrawCommand`, `Paint` (`Fill`/`Stroke`), `FontSpec`, `ControlVisualState`, `StaticPaintInput`, `DynamicPaintInput`, `ControlPainter`, `PainterRegistry`, `registerBuiltinPainters`, `toText(const DrawList&)`.
+- **Depends on:** application and every module below it.
+- **Brief §12:** Surface Renderer (geometry, state), Surface Editor (models).
+- **Tests:** screen models driven through a real `AppFacade` with port doubles; display-list text snapshots per control type × visual state × value (REQ-QUAL-007).
+
+### 5.16 `midi_juce` — adapter
+- **Purpose:** MIDI I/O through JUCE (Transport Adapters).
+- **Responsibilities:** implement `EndpointDirectory`, `MidiSender`, `MidiReceiver`, `VirtualEndpointHost` with `juce::MidiInput`/`juce::MidiOutput`, `MidiDeviceListConnection` and the disconnection listener; pass raw bytes only.
+- **Must not:** decode or interpret MIDI (REQ-ARCH-009); include JUCE GUI modules; call `application`.
+- **Types:** `JuceMidiBackend` (implements the four ports).
+- **Depends on:** foundation, midi, routing; JUCE non-GUI modules (`juce_core`, `juce_events`, `juce_audio_basics`, `juce_audio_devices`).
+- **Brief §12:** Transport Adapters.
+- **Tests:** the four routing contract suites against the real backend on macOS; virtual-port loopback soak (REQ-QUAL-006, REQ-NFR-005).
+
+### 5.17 `platform_apple` — adapter
+- **Purpose:** Apple APIs JUCE does not cover (REQ-CONN-003, REQ-CONN-005, REQ-CONN-008, REQ-ARCH-022).
+- **Responsibilities:** `NetworkMidiSession` via `MIDINetworkSession`; `BluetoothPeripheral` (V1) via `CABTMIDILocalPeripheralViewController`.
+- **Must not:** use JUCE; contain logic beyond API translation.
+- **Types:** `AppleNetworkMidiSession`, `AppleBluetoothPeripheral`.
+- **Depends on:** foundation, application; Apple system frameworks (CoreMIDI, CoreAudioKit, UIKit/AppKit) through Objective-C++ `.mm` files.
+- **Brief §12:** Platform Abstraction, Transport Adapters.
+- **Tests:** contract suites `contract.NetworkMidiSession`, `contract.BluetoothPeripheral` where automatable on macOS; device scenarios otherwise (REQ-QUAL-011).
+
+### 5.18 `ui_juce` — adapter
+- **Purpose:** the JUCE user interface and JUCE-backed platform services.
+- **Responsibilities:** one generic `ControlView` (static layer cached as an image, dynamic layer repainted, forwards pointer events); `DrawListRenderer`; `MsLookAndFeel` built from tokens; screens as thin views over presentation models; `EditorOverlay`, `AppChrome`; per-frame tick via VBlank; implementations of `AppPaths`, `Scheduler`, `KeepAwake`, `FileExchangeUi` and `BluetoothMidiUi` (JUCE's BLE central pairing dialogue).
+- **Must not:** contain any per-control-type code (REQ-ARCH-006), any decision a presentation model can make, literal colours or sizes (DESIGN_SYSTEM P5).
+- **Types:** `ControlView`, `DrawListRenderer`, `MsLookAndFeel`, `EditorOverlay`, `AppChrome`, `MainWindow`, `LibraryView`, `EditorView`, `InspectorView`, `BindingEditorView`, `ConnectionsView`, `MonitorView`, `PerformanceView`, `JuceAppPaths`, `JuceScheduler`, `JuceKeepAwake`, `JuceFileExchangeUi`, `JuceBluetoothMidiUi`.
+- **Depends on:** presentation and public types of lower modules; JUCE GUI modules.
+- **Brief §12:** Surface Renderer and Surface Editor (views), Theme and Design System (LookAndFeel).
+- **Tests:** golden images through `DrawListRenderer` (REQ-QUAL-008); contract suites for its port implementations; frame-time harness for G2.
+
+### 5.19 `app` — composition
+- **Purpose:** build and start the application.
+- **Responsibilities:** `main` (JUCE application class), `CompositionRoot` that constructs every object and injects dependencies through constructors; bundle and plist configuration.
+- **Must not:** contain logic; create singletons, service locators or global mutable state.
+- **Types:** `MidiSurfaceApplication`, `CompositionRoot`.
+- **Depends on:** everything.
+- **Brief §12:** Application Core (composition).
+- **Tests:** a smoke test that constructs `CompositionRoot` with the macOS backends and shuts down cleanly (integration).
+
+---
+
+## 6. Dependency rules and enforcement
+
+### 6.1 Matrix
+
+A module may include public headers only of the modules listed; CMake links only these; anything else fails to build.
+
+| Module | Layer | May depend on |
+|---|---|---|
+| `foundation` | domain | — |
+| `midi` | domain | foundation |
+| `design` | domain | foundation |
+| `model` | domain | foundation, midi, design |
+| `registry` | domain | foundation, model |
+| `layout` | domain | foundation, model |
+| `mapping` | application logic | foundation, midi, model, registry |
+| `routing` | application logic | foundation, midi, model |
+| `control_engine` | application logic | foundation, midi, model, registry, mapping |
+| `controls` | application logic | foundation, model, registry, control_engine |
+| `editing` | application logic | foundation, model, registry, layout |
+| `storage` | application logic | foundation, midi, design, model, registry; third-party nlohmann/json (private) |
+| `diagnostics` | application logic | foundation, midi |
+| `application` | application logic | all domain modules and all application-logic modules above |
+| `presentation` | presentation | application and every module below it |
+| `midi_juce` | adapter | foundation, midi, routing; JUCE non-GUI modules |
+| `platform_apple` | adapter | foundation, application; Apple system frameworks |
+| `ui_juce` | adapter | presentation and public types of lower modules; JUCE GUI modules |
+| `app` | composition | everything |
+
+### 6.2 Rules
+
+1. Pure modules (domain, application logic, presentation) use ISO C++20 and the standard library only: no platform `#if`/`#ifdef`, no JUCE, no Objective-C, no OS headers (REQ-ARCH-001, REQ-QUAL-013).
+2. A module's public headers may include only its own headers, standard headers and public headers of its allowed dependencies. Third-party headers stay in `src/` (nlohmann/json in `storage`), except JUCE in adapter headers.
+3. No cycles. A module never includes another module's `src/` or `tests/`.
+4. Test targets may additionally link Catch2, `tests/contract/` suites and `ms_<name>_doubles` of the modules they are allowed to depend on.
+5. Changing the matrix requires an ADR and updates of §6.1 and `cmake/ModuleMatrix.cmake` in the same change.
+
+### 6.3 CMake helper
+
+The matrix has one machine-readable copy, `cmake/ModuleMatrix.cmake`, which mirrors §6.1:
+
+```cmake
+# cmake/ModuleMatrix.cmake  (one entry per module; order = layer order)
+ms_matrix_entry(foundation     LAYER domain            DEPENDS "")
+ms_matrix_entry(midi           LAYER domain            DEPENDS foundation)
+ms_matrix_entry(mapping        LAYER application_logic DEPENDS foundation midi model registry)
+ms_matrix_entry(storage        LAYER application_logic DEPENDS foundation midi design model registry
+                               THIRD_PARTY_PRIVATE nlohmann_json::nlohmann_json)
+ms_matrix_entry(midi_juce      LAYER adapter           DEPENDS foundation midi routing
+                               THIRD_PARTY juce::juce_audio_devices)
+# ... every row of §6.1
+```
+
+Each module's `CMakeLists.txt` declares itself with one call:
+
+```cmake
+ms_add_module(NAME mapping)                        # pure modules
+ms_add_module(NAME midi_juce OBJCXX OFF)           # adapters; OBJCXX ON only for platform_apple
+```
+
+`ms_add_module` (in `cmake/MsModule.cmake`):
+
+- creates `ms_<name>` and alias `ms::<name>`; `include/` PUBLIC, `src/` private;
+- links `ms_<dep>` PUBLIC and third-party as the matrix says; a module missing from the matrix is a configure error;
+- applies warnings (§15.2) and the preset's sanitizer and coverage flags; refuses `OBJCXX` and unlisted third-party libraries for pure layers;
+- builds `ms_<name>_doubles` from `tests/doubles/` and `ms_<name>_tests` from `tests/*.cpp` with `Catch2::Catch2WithMain`, registered by `catch_discover_tests` with labels `unit`, `contract`, `stress`, `integration`;
+- writes `<build>/ms_module_manifest.txt` (module, layer, allowed dependencies, source roots) for the architecture test.
+
+CMake alone cannot enforce the matrix: PUBLIC linkage is transitive, so `layout` (allowed: foundation, model) sees the include path of `midi` through `model`. The architecture test closes this gap.
+
+### 6.4 Architecture test
+
+`tests/architecture/` builds `tests_architecture`, a Catch2 program in C++20 (`std::filesystem`, `std::regex`; no extra tool dependency), run by CTest on every preset. It reads the manifest and scans `modules/`, `adapters/` and `app/`. Each failure names file, line and rule.
+
+| Rule | Check | Requirement |
+|---|---|---|
+| AR-1 | `#include <ms/X/...>` in module M only if X = M or X is an allowed dependency of M | REQ-ARCH-002 |
+| AR-2 | No `<juce_*` or `JuceHeader.h` include in pure modules | REQ-ARCH-001 |
+| AR-3 | JUCE GUI modules (`juce_graphics`, `juce_gui_basics`, `juce_gui_extra`, `juce_audio_utils`, `juce_opengl`) only in `ui_juce` and `app` | REQ-ARCH-020 |
+| AR-4 | No OS or Apple headers (`<CoreMIDI/`, `<Foundation/`, `<UIKit/`, `<AppKit/`, `<CoreAudioKit/`, `<windows.h>`, `<unistd.h>`, `<pthread.h>`, `<dispatch/`) in pure modules; CoreMIDI headers and `.mm` files only in `platform_apple` | REQ-ARCH-022, REQ-ARCH-024 |
+| AR-5 | `nlohmann/` only under `modules/storage/src/` | REQ-ARCH-023 |
+| AR-6 | No conditional compilation on `__APPLE__`, `_WIN32`, `_MSC_VER`, `__ANDROID__`, `__linux__`, `TARGET_OS_*`, `JUCE_*` in pure modules | REQ-QUAL-013 |
+| AR-7 | `midi`, `routing` and `midi_juce` have no path to `presentation` or `ui_juce` in the manifest graph | REQ-ARCH-008 |
+| AR-8 | The manifest graph is acyclic and every edge points to the same or an inner layer | REQ-ARCH-002 |
+| AR-9 | Every port listed in §7.2 has `tests/contract/<Port>Contract.h` | REQ-QUAL-005 |
+| AR-10 | Every module has a `tests/` folder with at least one test file | REQ-QUAL-001 |
+
+Self-test: `tests/architecture/fixtures/` holds a miniature tree with one deliberate violation per rule; the test asserts each is detected.
+
+---
+
+## 7. Ports catalogue
+
+### 7.1 Conventions
+
+- A port is an abstract class with a public virtual destructor, non-copyable, in its owner's public headers (`include/ms/<owner>/<Port>.h`). Implementations live in an outer module, except where a pure standard-library implementation exists (`SteadyClock`, `FileProjectRepository`, `FileRuntimeStateStore`, `FileSettingsStore`). The file stores receive their directories through their constructors; `app` takes them from `AppPaths`.
+- Fallible operations return `Result`; operations on the real-time path return a status enum and are `noexcept`.
+- Every operation has a thread annotation in its header comment: `// Thread: main`, `any`, `io-worker`, or `midi-input`.
+- Each port has one contract suite, `tests/contract/<Port>Contract.h`, exposing `template <class Factory> void run<Port>Contract(Factory makeSubject)`; Catch2 tags `[contract][<Port>]`; suite name `contract.<Port>`. Every implementation, real or double, instantiates it in its owner's test target (REQ-QUAL-005). Real adapters run their suites on macOS.
+
+### 7.2 Summary
+
+| Port | Owner | Purpose | Threading contract | Real implementation | Test double | Contract suite |
+|---|---|---|---|---|---|---|
+| `Clock` | foundation | Monotonic time | any thread incl. MIDI input; `noexcept`, no allocation | `foundation::SteadyClock` | `ManualClock` | `contract.Clock` |
+| `Logger` | foundation | Developer log | main and io-worker only; never MIDI input | `diagnostics::RingLogSink`, `diagnostics::StreamLogSink` | `RecordingLogger` | `contract.Logger` |
+| `EndpointDirectory` | routing | List endpoints, notify changes | main; listener invoked on main | `midi_juce::JuceMidiBackend` | `FakeEndpointDirectory` | `contract.EndpointDirectory` |
+| `MidiSender` | routing | Open outputs, send bytes | main (G3 fallback: one sender thread); never concurrently per handle | `midi_juce::JuceMidiBackend` | `RecordingMidiSender` | `contract.MidiSender` |
+| `MidiReceiver` | routing | Open inputs, deliver bytes | open/close on main; handler on backend thread, serialised per handle; no callback after `close` returns | `midi_juce::JuceMidiBackend` | `ScriptedMidiReceiver` | `contract.MidiReceiver` |
+| `VirtualEndpointHost` | routing | Publish the app's virtual source and destination | main | `midi_juce::JuceMidiBackend` | `FakeVirtualEndpointHost` | `contract.VirtualEndpointHost` |
+| `MidiEventSink` | control_engine | Outgoing typed events | main (G3 fallback: enqueue only); `noexcept` | `application::RouterSink` | `RecordingMidiEventSink` | `contract.MidiEventSink` |
+| `ProjectRepository` | storage | Project library persistence | io-worker only, never concurrent | `storage::FileProjectRepository` | `InMemoryProjectRepository` | `contract.ProjectRepository` |
+| `RuntimeStateStore` | storage | State file per project | io-worker only, never concurrent | `storage::FileRuntimeStateStore` | `InMemoryRuntimeStateStore` | `contract.RuntimeStateStore` |
+| `SettingsStore` | storage | Device settings file (`DATA_MODEL.md` §9.2) | io-worker only, never concurrent | `storage::FileSettingsStore` | `InMemorySettingsStore` | `contract.SettingsStore` |
+| `AppPaths` | application | Data directories | any; immutable after construction | `ui_juce::JuceAppPaths` | `TempDirAppPaths` | `contract.AppPaths` |
+| `Scheduler` | application | Main-thread dispatch, I/O worker, timers | `postToMain`, `runInBackground` from main or io-worker; never MIDI input | `ui_juce::JuceScheduler` | `ManualScheduler` | `contract.Scheduler` |
+| `KeepAwake` | application | Keep display awake (REQ-PERF-008) | main | `ui_juce::JuceKeepAwake` | `FakeKeepAwake` | `contract.KeepAwake` |
+| `BluetoothMidiUi` | application | BLE central pairing dialogue (MVP, REQ-CONN-004) | main; completion on main | `ui_juce::JuceBluetoothMidiUi` | `FakeBluetoothMidiUi` | `contract.BluetoothMidiUi` |
+| `BluetoothPeripheral` | application | Offer the app as a BLE MIDI peripheral (V1, REQ-CONN-005) | main; completion on main | `platform_apple::AppleBluetoothPeripheral` | `FakeBluetoothPeripheral` | `contract.BluetoothPeripheral` |
+| `NetworkMidiSession` | application | RTP-MIDI session control (REQ-CONN-003) | main; state changes reported on main | `platform_apple::AppleNetworkMidiSession` | `FakeNetworkMidiSession` | `contract.NetworkMidiSession` |
+| `FileExchangeUi` | application | Import picker, export/share | main; completion on main | `ui_juce::JuceFileExchangeUi` | `ScriptedFileExchangeUi` | `contract.FileExchangeUi` |
+
+### 7.3 Operations
+
+```cpp
+namespace ms::foundation {
+class Clock {
+public:
+    virtual ~Clock() = default;
+    [[nodiscard]] virtual TimePoint now() const noexcept = 0;          // Thread: any
+};
+enum class LogLevel { debug, info, warning, error };
+class Logger {
+public:
+    virtual ~Logger() = default;
+    virtual void log(LogLevel level, std::string_view message) = 0;  // Thread: main, io-worker
+};
+}
+
+namespace ms::routing {
+struct EndpointInfo { EndpointRef ref; Direction direction; bool ownVirtual; };
+class EndpointListener {                      // callback interface
+public:
+    virtual ~EndpointListener() = default;
+    virtual void endpointsChanged() = 0;      // Thread: main
+};
+class EndpointDirectory {
+public:
+    virtual ~EndpointDirectory() = default;
+    [[nodiscard]] virtual std::vector<EndpointInfo> list() const = 0;   // Thread: main
+    virtual void setListener(EndpointListener* listener) = 0;          // Thread: main
+};
+enum class SendStatus { ok, endpointGone, failed };
+class MidiSender {
+public:
+    virtual ~MidiSender() = default;
+    [[nodiscard]] virtual foundation::Result<OutputHandle> open(const EndpointRef&) = 0;     // main
+    virtual void close(OutputHandle) noexcept = 0;                                         // main
+    [[nodiscard]] virtual SendStatus send(OutputHandle, std::span<const std::uint8_t>) noexcept = 0;
+};
+class RawMidiHandler {                        // callback interface, implemented by InputPipeline
+public:
+    virtual ~RawMidiHandler() = default;
+    virtual void bytesReceived(std::span<const std::uint8_t>, foundation::TimePoint) noexcept = 0; // midi-input
+};
+class MidiReceiver {
+public:
+    virtual ~MidiReceiver() = default;
+    [[nodiscard]] virtual foundation::Result<InputHandle> open(const EndpointRef&, RawMidiHandler&) = 0; // main
+    virtual void close(InputHandle) noexcept = 0;   // main; returns only when no callback runs or will run
+};
+class VirtualEndpointHost {
+public:
+    virtual ~VirtualEndpointHost() = default;
+    [[nodiscard]] virtual foundation::Result<OutputHandle> createSource(std::string_view name) = 0;   // main
+    [[nodiscard]] virtual foundation::Result<InputHandle>  createDestination(std::string_view name,
+                                                                             RawMidiHandler&) = 0;  // main
+};   // handles are valid with MidiSender/MidiReceiver of the same backend object
+}
+
+namespace ms::control_engine {
+struct OutgoingMidi { model::LogicalPortId port; midi::MidiEvent event; foundation::TimePoint cause; };
+class MidiEventSink {
+public:
+    virtual ~MidiEventSink() = default;
+    virtual void send(const OutgoingMidi&) noexcept = 0;   // Thread: main; preserves call order
+};
+}
+
+namespace ms::storage {
+class ProjectRepository {
+public:
+    virtual ~ProjectRepository() = default;
+    [[nodiscard]] virtual foundation::Result<std::vector<ProjectSummary>> list() = 0;
+    [[nodiscard]] virtual foundation::Result<LoadedProject> load(model::ProjectId) = 0;   // project + warnings
+    [[nodiscard]] virtual foundation::Result<void> save(const model::Project&) = 0;    // atomic
+    [[nodiscard]] virtual foundation::Result<void> remove(model::ProjectId) = 0;
+};   // Thread: io-worker for all operations
+class RuntimeStateStore {
+public:
+    virtual ~RuntimeStateStore() = default;
+    [[nodiscard]] virtual foundation::Result<std::optional<RuntimeState>> load(model::ProjectId) = 0;
+    [[nodiscard]] virtual foundation::Result<void> save(model::ProjectId, const RuntimeState&) = 0; // atomic
+    [[nodiscard]] virtual foundation::Result<void> remove(model::ProjectId) = 0;
+};   // Thread: io-worker
+class SettingsStore {
+public:
+    virtual ~SettingsStore() = default;
+    [[nodiscard]] virtual foundation::Result<DeviceSettings> load() = 0;              // migrates old versions
+    [[nodiscard]] virtual foundation::Result<void> save(const DeviceSettings&) = 0;   // atomic
+};   // Thread: io-worker; DeviceSettings is plain data (endpoint references as strings)
+}
+
+namespace ms::application {
+class AppPaths {
+public:
+    virtual ~AppPaths() = default;
+    [[nodiscard]] virtual std::filesystem::path projectsDirectory() const = 0;
+    [[nodiscard]] virtual std::filesystem::path stateDirectory() const = 0;
+    [[nodiscard]] virtual std::filesystem::path settingsDirectory() const = 0;
+    [[nodiscard]] virtual std::filesystem::path logsDirectory() const = 0;
+};
+using Task = std::function<void()>;
+class Scheduler {
+public:
+    virtual ~Scheduler() = default;
+    virtual void postToMain(Task) = 0;                                    // FIFO
+    virtual void runInBackground(Task) = 0;                               // one serial io-worker, FIFO
+    virtual TimerId scheduleOnMain(std::chrono::milliseconds delay, Task) = 0;
+    virtual void cancel(TimerId) = 0;
+    [[nodiscard]] virtual bool waitForBackgroundIdle(std::chrono::milliseconds timeout) = 0; // main
+};
+class KeepAwake {
+public:
+    virtual ~KeepAwake() = default;
+    virtual void setKeepAwake(bool on) = 0;                                // main; idempotent
+};
+class BluetoothMidiUi {
+public:
+    virtual ~BluetoothMidiUi() = default;
+    [[nodiscard]] virtual bool centralPairingAvailable() const = 0;
+    virtual void openCentralPairing(std::function<void(bool paired)> done) = 0;
+};   // Thread: main
+class BluetoothPeripheral {                                                  // V1
+public:
+    virtual ~BluetoothPeripheral() = default;
+    [[nodiscard]] virtual bool available() const = 0;
+    virtual void openAdvertising(std::function<void()> done) = 0;
+};   // Thread: main
+class NetworkMidiSession {
+public:
+    virtual ~NetworkMidiSession() = default;
+    [[nodiscard]] virtual bool available() const = 0;
+    virtual void setEnabled(bool) = 0;
+    [[nodiscard]] virtual NetworkSessionState state() const = 0;      // enabled, session name, connections
+    [[nodiscard]] virtual foundation::Result<void> connect(const NetworkPeer&) = 0;
+    virtual void disconnect(const NetworkPeer&) = 0;
+    virtual void setListener(std::function<void()> stateChanged) = 0; // invoked on main
+};   // Thread: main
+class FileExchangeUi {
+public:
+    virtual ~FileExchangeUi() = default;
+    virtual void chooseImportFile(std::function<void(foundation::Result<ImportedFile>)> done) = 0;
+    virtual void exportFile(std::string suggestedName, std::string bytes,
+                            std::function<void(foundation::Result<void>)> done) = 0;
+};   // Thread: main; completions on main; cancellation is an Error with code "user.cancelled"
+}
+```
+
+### 7.4 Callback and extension interfaces (not ports)
+
+| Interface | Owner | Implemented by | Purpose |
+|---|---|---|---|
+| `RawMidiHandler` | routing | `routing::InputPipeline` | Bytes from `MidiReceiver` (midi-input thread) |
+| `RoutedMidiHandler` | routing | `application::InboundDispatcher` | Decoded, tagged inbound events (midi-input thread, `noexcept`, real-time safe) |
+| `EndpointListener` | routing | `routing::Router` | Endpoint list changed (main) |
+| `ControlBehavior` | control_engine | `controls::<Type>Behavior` | Gestures → value changes and events |
+| `EditCommand` | editing | `editing::<Name>Command` | Document → new document |
+| `ValueTransform` | mapping | curve, step, invert transforms | Normalised value shaping, forward and inverse |
+| `RelativeEncoding` | mapping | one class per relative mode (V1) | Delta ↔ MIDI value |
+| `FitStrategy` | layout | `ContainFit`, `StretchFit` | Variant canvas → viewport |
+| `MidiCodec` | midi | `Midi1Codec` (MIDI 2.0 later) | Protocol encoding (ADR-09) |
+| `Migration` | storage (private) | one class per schema step | JSON N → N+1 |
+| `ControlPainter` | presentation | one per control type | (inputs) → static and dynamic `DrawList` |
+
+```cpp
+namespace ms::control_engine {
+class ControlBehavior {
+public:
+    virtual ~ControlBehavior() = default;
+    // Stateless; per-pointer state lives in PointerState owned by the Engine. Thread: main.
+    [[nodiscard]] virtual BehaviorOutput onPointer(const PointerEvent&, const BehaviorContext&,
+                                                   PointerState&) const = 0;
+    virtual void onCancel(const BehaviorContext&, PointerState&, BehaviorOutput&) const = 0;
+};
+}
+namespace ms::editing {
+class EditCommand {
+public:
+    virtual ~EditCommand() = default;
+    [[nodiscard]] virtual foundation::Result<model::Project> apply(const model::Project&) const = 0;
+    [[nodiscard]] virtual std::string_view name() const noexcept = 0;   // for undo menu text keys
+};
+}
+namespace ms::presentation {
+struct ControlPainter {               // pure functions; no allocation beyond DrawList capacity growth
+    void (*paintStatic)(const StaticPaintInput&, DrawList& out);
+    void (*paintDynamic)(const DynamicPaintInput&, DrawList& out);
+};
+}
+```
+
+`DrawCommand` is a closed `std::variant` of: `Rectangle{Rect, Paint}`, `RoundedRectangle{Rect, float radius, Paint}`, `Ellipse{Rect, Paint}`, `Arc{Point centre, float radius, float startRadians, float endRadians, Stroke}`, `Line{Point, Point, Stroke}`, `Path{PathData, Paint}`, `Text{Rect, std::string, FontSpec, design::Rgba, Justification}`, `Icon{Rect, IconId, design::Rgba}`; `Paint` is `Fill{Rgba}` or `Stroke{Rgba, float width}`. Colours and fonts are resolved values. Which commands are allowed in the dynamic layer is governed by `DESIGN_SYSTEM.md` §2 (R4, R5) and checked by a unit test per painter.
+
+---
+
+## 8. Runtime behaviour
+
+Thread in brackets. All flows are covered by scenario tests in `application` with port doubles; the device-dependent parts by gates.
+
+### (a) Touch → MIDI out (REQ-PERF-003, REQ-MAP-006, REQ-MAP-008, REQ-NFR-002)
+
+1. [main] JUCE delivers a touch (each touch is its own `MouseInputSource`) to the `ControlView` under it, which converts it to `PointerEvent{pointerId, phase, position (control-local points), controlSize, timestamp, kind}` and calls `PerformanceSurfaceModel::pointer(controlId, event)` → `AppFacade::pointer` → `Engine::pointer`.
+2. [main] `Engine` finds the control in its current `EngineSnapshot` and calls its `ControlBehavior::onPointer` with the pointer's `PointerState`. Output: value-channel changes and discrete events (note on/off, trigger).
+3. [main] On `down`/`up` the engine sets/clears the channel's touched flag (touch priority). Each change is written with `ValueStore::set(channel, value, ValueOrigin::gesture)`.
+4. [main] For every outgoing binding of the channel: `TransformChain::forward`, scale to the binding's MIDI range and resolution, skip if equal to the binding's last sent value (REQ-MAP-008), apply the V1 rate limiter, call `MidiEventSink::send`.
+5. [main] `RouterSink` calls `Router::send(port, event)`: per open output of the logical port, `Midi1Codec` encodes into `EncodedBytes` and `MidiSender::send` hands them to JUCE (`sendMessageNow`). `RouterSink` records a `MonitorEntry` in the main-thread producer slot.
+6. [main, next display frame] The frame pull (flow b, step 5) repaints the control's dynamic layer (REQ-PERF-004).
+
+Steps 1–5 are synchronous; nothing waits for a frame. Gate G3 measures them. Fallback (ADR-08): step 5 moves to a sender thread fed by an SPSC queue.
+
+### (b) MIDI in → screen (REQ-MAP-002 to REQ-MAP-004, REQ-ARCH-012, REQ-ARCH-013)
+
+1. [midi-input] The backend calls `JuceMidiBackend`'s input callback, which passes the raw bytes and a `Clock` timestamp to the endpoint's `RawMidiHandler` (no interpretation, REQ-ARCH-009).
+2. [midi-input] The endpoint's `InputPipeline` (owned by `Router`, preallocated at open) decodes with running status and SysEx reassembly into a fixed buffer, runs the 14-bit CC and NRPN/RPN assemblers, and tags each `MidiEvent` as `RoutedMidiEvent{logical ports, endpoint index, producer slot, echo flag}`. The echo flag marks a message that matches one just sent on the paired output (rules in `MIDI_SPEC.md`).
+3. [midi-input] `InboundDispatcher` records a `MonitorEntry` in the endpoint's producer slot and calls `Engine::applyIncoming(InboundEvent)`.
+4. [midi-input] `Engine` acquires the current snapshot from its `SnapshotSlot`, looks up matching bindings in the incoming table (port, kind, channel, number). If learn is armed, the event goes to `LearnDetector` and a `LearnCandidate` is pushed to the producer's UI-event queue. Otherwise, per match: drop if echo-flagged or the channel is touched (REQ-MAP-004); else inverse-transform, `ValueStore::set(channel, value, ValueOrigin::inbound(binding))` and record the binding's last received value so it is never sent back (REQ-MAP-003). Note events for display go to the UI-event queue. The snapshot reference is released; the reader is never the last owner (§9.3).
+5. [main, once per display frame] `PerformanceView` (or `EditorView`) receives the VBlank tick and calls its presentation model's `onFrame()`, which calls `AppFacade::pullFrame()`. `Engine::pullFrame` drains dirty flags and UI-event queues into `FrameChanges`, runs `SnapshotSlot::collect`, and reports drop and error counters; `MidiMonitor` is drained for the monitor screen. The model regenerates dynamic `DrawList`s for changed controls only; `ControlView` repaints only its dynamic bounds (DESIGN_SYSTEM R7, R8).
+6. [main] If `MIDI_SPEC.md` requires a feedback value to be re-sent through the channel's other bindings, the engine does it here, never through the origin binding and never from the MIDI thread.
+
+### (c) Edit command → new document → UI and autosave (REQ-EDIT-014, REQ-DATA-014)
+
+1. [main] `EditorOverlay` forwards pointer events to `EditorCanvasModel`, whose gesture state machine (idle → pressing → dragging/resizing/marquee) produces a command, e.g. `MoveControlsCommand` with a `CoalesceKey` for the gesture.
+2. [main] `AppFacade::execute(command, key)` → `DocumentHistory::apply`: `command.apply(current)` builds the new `Project` through the `model` factories and runs `registry::validate`; any error-severity issue returns an `Error` carrying the issues and the history is unchanged. A command of the same `CoalesceKey` replaces the top history entry instead of pushing.
+3. [main] On success: `mapping::compile(project, registry)` → new `CompiledSurface`; the `ValueStore` is reused if the channel layout is unchanged, otherwise a new one is built and values are copied by (control id, channel); `Engine::publish(EngineSnapshot)`.
+4. [main] `AppFacade` emits `changed(ChangeSet)`. Presentation models refresh; `ControlView`s whose static-cache key changed re-render their static layer.
+5. [main] `Autosaver` marks the document dirty and, if no save is pending, schedules one with `Scheduler::scheduleOnMain(2 s)` from the first unsaved edit (not sliding).
+6. [io-worker] The task saves the captured `shared_ptr<const Project>` with `ProjectRepository::save` (atomic, REQ-DATA-015); the result is posted to main, a failure becomes a `UserNotice`. A failed command (step 2) changes nothing; its `Error` is shown by the presentation model.
+
+### (d) Project load (REQ-DATA-022 to REQ-DATA-026)
+
+1. [main] `LibraryModel` calls `AppFacade::openProject(id)`; the state machine enters a loading sub-state of `LibraryMode`.
+2. [io-worker] `ProjectRepository::load(id)`: read bytes → `ProjectCodec::decode`: parse (nlohmann exceptions caught, converted to `Error{validation}`) → read schema version; newer than `kCurrentSchemaVersion` → `Error{unsupported}`, file untouched (REQ-DATA-023) → `Migrator` applies migrations in order on the JSON → structural validation on the JSON (including `E_MESSAGE_NOT_SUPPORTED` for message types this build's `model` does not implement) → decode into model values through the `model` factories (registry-independent rules) → `registry::validate` (registry-dependent rules). All issues up to 100 are collected (`DATA_MODEL.md` §11.1); any error-severity issue → `Error{validation}` carrying the full `ValidationIssue` list, nothing loaded (REQ-DATA-026); warnings travel with the result in `LoadedProject`. Then `RuntimeStateStore::load(id)`.
+3. [main] Result posted to main. On error: `UserNotice` listing the issues, stay in the library. On success (warnings shown as a notice): new `ProjectSession` with `DocumentHistory` rooted at the project; `mapping::compile`; `ValueStore` initialised from runtime state, else from control defaults (REQ-CFG-011); `Engine::publish`.
+4. [main] `application` builds a `routing::PortMap` from the project's entry in `storage::DeviceSettings` (or the default endpoints for unmapped ports) and calls `Router::applyPortMap`; endpoints opened (flow e, step 2).
+5. [main] State machine → `EditMode` or `PerformanceMode` as requested; `changed` emitted. Whether a migrated file is written back, and when, is defined in `DATA_MODEL.md`.
+
+### (e) Device hot-plug and reconnect (REQ-CONN-015 to REQ-CONN-017, REQ-NFR-003)
+
+1. [main] JUCE's `MidiDeviceListConnection` callback (message thread) reaches `JuceMidiBackend`, which calls `EndpointListener::endpointsChanged()`. Disconnection-listener callbacks are marshalled to main by the adapter, because their thread is not documented.
+2. [main] `Router::reconcile()`: `EndpointDirectory::list()`. Open handles whose endpoint is gone are closed (`close` guarantees no further callback) and the logical port becomes `Missing`. For every `Missing` port, a listed endpoint matching the stored `EndpointRef` by identifier, else by name, is opened and the port becomes `Connected`. Unmapped ports are `Unmapped`.
+3. [main] `Router::statusChanged` → `AppFacade` → `ConnectionsModel` and the disconnected badge (REQ-CONN-017).
+4. [main → io-worker] If a port reconnected by name to a new identifier, `application` updates its `storage::DeviceSettings` copy and saves it through `storage::SettingsStore`.
+5. Gate G5 checks the 3 s target. Fallback: a manual "reconnect" action that calls `Router::refresh()`.
+
+### (f) Switching Edit Mode ↔ Performance Mode (REQ-EDIT-020, REQ-PERF-001, REQ-PERF-002, REQ-PERF-007, REQ-PERF-008)
+
+1. [main] `AppFacade::enterPerformance()`: the state machine leaves `EditMode` (its `Selection` and learn state are discarded with it), closes the open coalescing group, triggers a pending autosave immediately, calls `KeepAwake::setKeepAwake(true)` and enters `PerformanceMode`, which offers no editing operation (REQ-PERF-002).
+2. [main] The engine is unaffected: incoming MIDI updates values in both modes.
+3. [main] Presentation switches to `PerformanceSurfaceModel`, which uses the same painters as the editor (REQ-ARCH-015); mode is a static-cache key input, so each control re-renders its static layer once. `ui_juce` removes `EditorOverlay` and chrome; `ControlView`s start receiving pointer events.
+4. [main] Leaving requires the exit gesture of `UI_UX_SPEC.md`, recognised in `PerformanceSurfaceModel`. `AppFacade::enterEdit()` cancels active pointers (`Engine::cancelAllPointers`: behaviours emit their cancel output, e.g. a held momentary button sends its off value), sets `KeepAwake` off and enters `EditMode`.
+
+### (g) Sleep and resume (REQ-DATA-014, REQ-NFR-004)
+
+1. [main] `JUCEApplication::suspended()` → `CompositionRoot` → `AppFacade::suspend()`: save the document if dirty and the runtime state (values, current page); `Scheduler::waitForBackgroundIdle(timeout)`; `KeepAwake` off. MIDI handles are not closed.
+2. [main] `resumed()` → `AppFacade::resume()`: `NetworkMidiSession::setEnabled(true)` re-asserted; `Router::refresh()` re-enumerates and reopens every mapped port whose handle reports gone or failed; `KeepAwake` restored in Performance Mode; status emitted.
+3. If the process was terminated while suspended, the next launch restores values from the state file (REQ-DATA-024).
+4. Gate G5 checks the 3 s target; MIDI behaviour while backgrounded is unverified (G5, G6). Fallback: close and reopen all ports on resume.
+
+---
+
+## 9. Threading model
+
+### 9.1 Threads
+
+| Thread | Created by | Runs |
+|---|---|---|
+| main (message) | JUCE | UI, presentation, application, editing, engine gestures, sends, router open/close, frame pull, snapshot publication |
+| midi-input (one or more) | OS / MIDI backend | `RawMidiHandler` → `InputPipeline` → `InboundDispatcher` → `Engine::applyIncoming`, `MidiMonitor` record |
+| io-worker (exactly one) | `Scheduler` implementation | `ProjectRepository`, `RuntimeStateStore`, `SettingsStore`, codec encode/decode, export serialisation |
+| sender (only if G3 fails) | `application` | Drains the outgoing SPSC queue into `Router::send` |
+
+### 9.2 What each thread may touch
+
+| Object | main | midi-input | io-worker |
+|---|---|---|---|
+| `Project`, `CompiledSurface` snapshots | create, publish, read | read via `SnapshotSlot::acquire` | read (captured `shared_ptr<const>`) |
+| `ValueStore` values and touched flags | read, write | read, write (atomics) | — |
+| `ValueStore` dirty flags | drain | set | — |
+| `InputPipeline` state | create, destroy after `close` | its own endpoint only | — |
+| SPSC queues (monitor, UI events) | consumer; producer of its own slot | producer of its slot | — |
+| `DocumentHistory`, `Selection`, `AppMode`, in-use `DeviceSettings` copy | yes | — | save snapshot copy |
+| Ports | all except io-worker-only | none (only `Clock::now`) | repositories, stores |
+| `Logger` | yes | **no** (counters instead) | yes |
+| JUCE components | yes | — | — |
+
+### 9.3 Rules
+
+- **MIDI input callback:** no allocation, no lock other than the snapshot hand-off, no logging, no UI calls, no `Scheduler` calls, never the last owner of a snapshot (REQ-ARCH-012). Failures (decode errors, queue overflow) increment atomic counters reported by the frame pull.
+- **Snapshot hand-off:** `foundation::SnapshotSlot<T>`: `publish(std::shared_ptr<const T>)` [main] replaces the current snapshot and moves the previous one to a retired list; `acquire()` [any] copies the `shared_ptr` under a spin lock held only for that copy (no allocation); `collect()` [main, every frame] destroys retired snapshots whose `use_count()` is 1. A retired snapshot can no longer be acquired, so a reader holding it keeps the count above 1 and the main thread destroys it after the reader releases.
+- **Values:** `ValueStore` holds `std::atomic<double>` per channel (a `static_assert` requires `is_always_lock_free`), atomic touched flags, and dirty bits in `std::atomic<std::uint64_t>` words. The UI pulls dirty values once per display refresh (REQ-ARCH-013).
+- **Queues:** `foundation::SpscQueue<T, N>`: fixed capacity, lock-free, one producer and one consumer. One producer slot per open input endpoint (assigned by `Router` at open) plus one for main; capacity constants are defined in `MIDI_SPEC.md`. Overflow drops the newest entry and counts it.
+- **SysEx:** `MidiEvent` is trivially copyable; its SysEx payload is a view valid only during the delivering call. Consumers that keep SysEx copy a bounded prefix into fixed storage.
+- **Main-thread-only APIs** are annotated; debug builds assert the calling thread through an id captured at construction.
+- **Verification:** the whole suite runs in a ThreadSanitizer build (REQ-QUAL-010). Stress tests (label `stress`) cover `SnapshotSlot` (readers acquiring while main publishes and collects), `ValueStore` (concurrent gesture and inbound writers), `SpscQueue` and `MidiMonitor`.
+
+---
+
+## 10. State management
+
+| State | Type | Owner | Writers | Readers | Lifetime | Persistence |
+|---|---|---|---|---|---|---|
+| Document | `std::shared_ptr<const model::Project>` | `application::ProjectSession` | `DocumentHistory` (main) | presentation, engine snapshot, io-worker save | open project | project file through `ProjectRepository`, autosave |
+| History | `editing::DocumentHistory` | `ProjectSession` | main | presentation (`canUndo`, `canRedo`) | open project | none |
+| Selection, learn target | `editing::Selection`, learn state | `EditMode` alternative of `AppMode` | main | presentation | Edit Mode | none |
+| Clipboard | `editing::Clipboard` | `AppFacade` | main | main | app run (crosses projects) | none |
+| Compiled surface | `std::shared_ptr<const mapping::CompiledSurface>` | `Engine` (`SnapshotSlot`) | main (publish) | main, midi-input | until collected | derived, never stored |
+| Runtime values | `control_engine::ValueStore` | `EngineSnapshot` | main, midi-input | main | open project | `RuntimeState` through `RuntimeStateStore` on autosave and suspend |
+| Current page | `PageId` | `ProjectSession` | main | presentation | open project | `RuntimeState` |
+| Connection status | `routing::PortStatus` | `Router` | main | presentation | app run | none |
+| Device settings | `storage::DeviceSettings` (endpoint references per project and logical port, default endpoints, preferences) | `AppFacade` | main | `application` (builds `routing::PortMap` for `Router`), presentation | app run | `storage::SettingsStore` (`settings.json`, `DATA_MODEL.md` §9.2) |
+| Monitor log | `diagnostics::MidiMonitor` | `AppFacade` | main, midi-input | `MonitorModel` | app run, bounded | none |
+| Presets (V1) | part of `model::Project` | document | commands | engine on recall | document | project file |
+
+Presets are recalled by writing their values into `ValueStore` with `ValueOrigin::preset`, which sends through bindings like a gesture (rules in `MIDI_SPEC.md`).
+
+---
+
+## 11. Error handling
+
+- **Type.** `foundation::Result<T, E = Error>` (C++20 has no `std::expected`), `[[nodiscard]]`, with `ok()`, `value()`, `error()`, `map`, `andThen`, and `Result<void>`.
+- **Error.** `struct Error { ErrorCategory category; std::string code; std::string message; std::string path; std::vector<ValidationIssue> issues; };` Categories: `validation` (bad input or document, invalid command), `io` (file system), `midi` (endpoint and transport failures), `unsupported` (newer schema, unavailable platform feature). `code` is a stable dotted id (e.g. `storage.schema.newer`); `message` is developer English; `path` is a JSON Pointer or other locator. Validation failures additionally carry `std::vector<ValidationIssue> issues` (severity, code, path, message; up to 100, `DATA_MODEL.md` §11.1); warning-severity issues never block loading and are returned with the successful result.
+- **Boundaries.** Every public function of a module that can fail returns `Result`. No exception crosses a module boundary. nlohmann/json exceptions are caught inside `storage`; JUCE and Objective-C exceptions are caught at the adapter boundary and converted.
+- **Real-time path.** No `Error` is created on the MIDI input thread or in `MidiSender::send`; status enums and atomic counters are used instead.
+- **Validation is implemented once.** Registry-independent rules live in the `model` factories, registry-dependent rules in `registry::validate`; `storage` (load) and `editing` (commands) both call them, so a document that loads is exactly a document an edit can produce. Only the read and structural JSON stages are specific to `storage`.
+- **Programming errors** (violated preconditions, wrong thread) are not `Error`s: they `assert` in debug builds and are covered by tests. Allocation failure terminates.
+- **User-facing errors.** `application` turns failures into `UserNotice{severity, code, parameters}`; presentation models map `code` to user text (`UI_UX_SPEC.md`). Views only display them.
+
+---
+
+## 12. SOLID in this codebase
+
+### 12.1 Single responsibility (REQ-QUAL-018)
+- Each module has the one responsibility stated in §5 and one reason to change; e.g. `midi` changes only when MIDI encoding changes, `storage` only when the file format does.
+- Views draw and forward input; logic is in presentation models. `ControlView` contains no control-type code.
+- Semantic validation has one home per kind of rule (`model` factories, `registry::validate`), shared by `storage` and `editing`.
+- A class with "And" in a truthful description is split (e.g. `Router` routes; decoding state lives in `InputPipeline`; persistence lives in `storage`).
+
+### 12.2 Open/closed (REQ-ARCH-006, REQ-ARCH-007)
+- New control types, painters, curves, relative encodings, fit modes, migrations and codecs are added by new classes and one registration line (§14). No `switch` over control type ids exists outside registries.
+- Closed sets are deliberate where the domain is closed: `MessageKind` (MIDI 1.0), `DrawCommand` (rendering budget), `ErrorCategory`. Extending them is a reviewed change caught by exhaustive `std::visit`/`switch` with `-Wswitch` as error.
+
+### 12.3 Liskov substitution (REQ-QUAL-005)
+- Every implementation of a port, real or double, passes the same contract suite. A double that cannot pass the suite is wrong, not the suite.
+- Behaviours honour the `ControlBehavior` contract: stateless, outputs only channels the definition declares (a contract test runs over every registered behaviour).
+
+### 12.4 Interface segregation (REQ-QUAL-019)
+- 17 narrow ports instead of one `Platform`: e.g. `MidiSender` and `MidiReceiver` are separate even though `JuceMidiBackend` implements both; BLE central pairing (`BluetoothMidiUi`) and BLE peripheral (`BluetoothPeripheral`) are separate because different adapters implement them.
+- `presentation` sees one facade, but screens use only the part they need, and tests drive the real facade with port doubles instead of mocking it.
+
+### 12.5 Dependency inversion (REQ-QUAL-020)
+- Inner modules own the abstractions they need (`routing` owns `MidiSender`, `control_engine` owns `MidiEventSink`, `application` owns `Scheduler`). JUCE, CoreMIDI and the file system are details behind them.
+- Constructors take dependencies as references to interfaces; only `app` names concrete adapter classes (REQ-ARCH-016).
+
+---
+
+## 13. Design patterns catalogue (REQ-QUAL-021)
+
+| Pattern | Problem solved here | Where used | Must not be used |
+|---|---|---|---|
+| Ports and Adapters | Portable core, replaceable UI and transports | All ports (§7); adapters `midi_juce`, `platform_apple`, `ui_juce` | For abstractions with no outside dependency (no interface around pure functions) |
+| Command + Memento | Named operations over an immutable document; undo without inverse operations | `editing::EditCommand`, `DocumentHistory` (snapshots are the mementos) | For runtime value changes or MIDI events (not undoable, REQ-PERF-002) |
+| Observer | UI reacts without the core knowing the UI | `foundation::Signal` on `AppFacade` (`changed`, `modeChanged`, `notice`), `Router::statusChanged` | For values at MIDI rate (pull per frame instead, REQ-ARCH-013); on any thread other than main |
+| Strategy | Swap behaviour without branching | `layout::FitStrategy`, `mapping::ValueTransform`, `mapping::RelativeEncoding`, `midi::MidiCodec`, `control_engine::ControlBehavior` | Where only one variant can exist |
+| Registry + Factory | Extension by registration | `ControlTypeRegistry`, `BehaviorRegistry`, `PainterRegistry`, `TransformRegistry`, `RelativeEncodingRegistry`, migration list | As a service locator; registries are filled in `app` and then read-only |
+| Adapter | Translate a port to JUCE or Apple APIs | `JuceMidiBackend`, `Juce*` port implementations, `AppleNetworkMidiSession` | Inside pure modules |
+| Facade | One entry point for presentation | `application::AppFacade` | As a second facade over ports |
+| State | Readable transitions instead of flags | `AppMode` variant (library, Edit, Performance); learn (idle → armed → captured); editor gesture state machine; `PointerPhase` | For two-state booleans |
+| Composite | Treat a control and a container alike | `model::Control` children (group), `layout` and `presentation` recursion | Pages (pages are not controls) |
+| Repository | Separate model from files | `ProjectRepository`, `RuntimeStateStore` | For in-memory state |
+| Presentation Model | UI logic testable without GUI | every `*Model` in `presentation` | In adapters |
+| Display list | Pure, snapshot-testable control visuals; renderer replaceable | `presentation::DrawList` → `ui_juce::DrawListRenderer` | For chrome widgets that JUCE draws via `MsLookAndFeel` |
+
+---
+
+## 14. Extension recipes
+
+### 14.1 Add a control type (REQ-ARCH-006)
+1. `docs`: add the type to `DATA_MODEL.md`, `docs/schema/project.schema.json`, `UI_UX_SPEC.md` and the anatomy in `DESIGN_SYSTEM.md` §11.
+2. `controls`: new files `<Type>Definition.cpp` (definition: id, category, value channels, property descriptors, sizes, capabilities) and `<Type>Behavior.{h,cpp}`; one line in `registerBuiltinControls`.
+3. `presentation`: new file `<Type>Painter.cpp` with `paintStatic`/`paintDynamic`; one line in `registerBuiltinPainters`.
+4. Tests first: definition and gesture tables in `controls`; display-list snapshots for every visual state in `presentation`; golden images in `tests/golden/` (REQ-QUAL-008).
+No existing class changes; nothing in `ui_juce`, `storage` and `editing` (`registry::validate` reads descriptors), `mapping` or the inspector (driven by descriptors).
+
+### 14.2 Add a MIDI message kind
+Message kinds are a **closed set**, not an extension point. REQ-ARCH-007 asks for extension by registration of a MIDI *wire encoding* (a protocol codec such as Universal MIDI Packet, `MidiCodec`, ADR-09), a value curve, a relative mode or a transport; a new message *kind* is a reviewed change to existing modules, made safe by exhaustive `switch`/`std::visit` with `-Wswitch-enum` as error (§12.2). A new kind touches:
+1. `docs`: `MIDI_SPEC.md`, `DATA_MODEL.md`, `docs/schema/project.schema.json` (format change with a schema version bump, §14.5).
+2. `midi`: `MessageKind`, `MidiEvent` value semantics, `Midi1Codec` encode and decode, an assembler if the kind spans several messages.
+3. `model`: binding message definition and its invariants.
+4. `mapping`: compile rules, incoming match keys, `LearnDetector`.
+5. `control_engine`: building the outgoing event and applying the incoming one, if the kind has new value semantics.
+6. `routing`: `InputPipeline` decode state and echo tagging, if the kind spans several messages.
+7. `storage`: codec, validation codes, migration.
+8. `presentation`: binding editor fields, monitor formatting.
+Each step starts with tests from the `MIDI_SPEC.md` tables. `diagnostics`, `editing`, adapters and `app` do not change.
+
+### 14.3 Add a value curve or relative mode (REQ-ARCH-007)
+1. `mapping`: new class implementing `ValueTransform` (`forward`, `inverse`) or `RelativeEncoding` (`encode`, `decode`); one line in `registerBuiltinTransforms` or `registerBuiltinRelativeEncodings`.
+2. Tests: forward/inverse round trip, monotonicity, end points, `MIDI_SPEC.md` tables.
+3. Add the id to `DATA_MODEL.md` and the schema enum.
+
+### 14.4 Add a transport or platform adapter
+- **Transport the OS exposes as endpoints** (IDAM, USB, a session's endpoint): no code; it appears in `EndpointDirectory`.
+- **Transport needing native control** (as the network session): if a new user-facing operation is needed, a new narrow port in `application`; implementation in the platform adapter; wiring in `app`; contract suite in `tests/contract/`.
+- **MIDI wire encoding** (e.g. Universal MIDI Packet, `FUT`): a new `MidiCodec` implementation in `midi`, selected per endpoint by `Router`; mapping, model and storage are unchanged (ADR-09).
+- **New platform** (`FUT`): pure modules already build there (core-only presets). Add a platform adapter module via an ADR (matrix row, layer adapter), reuse `midi_juce`/`ui_juce` where JUCE supports the platform, add a preset and a CI job. No pure module changes (REQ-ARCH-004).
+
+### 14.5 Add a schema migration (REQ-DATA-022)
+1. `DATA_MODEL.md`: the change and the migration rule.
+2. `storage/src/migrations/MigrationN.cpp` implementing `Migration` (version N → N+1); append to the ordered list; bump `kCurrentSchemaVersion`; update the schema and examples.
+3. Tests first: fixture of version N → expected JSON of N+1; a chain test from the oldest fixture to current.
+
+### 14.6 Replace the UI adapter (gate G2 fallback)
+- **Rung 1:** optimise inside `ui_juce` (cache strategy, Metal layer macro).
+- **Rung 2:** a GPU-backed `DrawListRenderer` inside `ui_juce`; display lists, painters and presentation models unchanged.
+- **Rung 3:** native Swift UI: a new adapter that renders the same display lists and drives the same presentation models through Swift–C++ interop, and re-implements the small port implementations `ui_juce` provides (`AppPaths`, `Scheduler`, `KeepAwake`, `FileExchangeUi`, `BluetoothMidiUi`) in the platform adapter. Recorded by an ADR with a matrix change. Every pure module survives.
+
+---
+
+## 15. Build and quality infrastructure
+
+Commands below are the intended interface; exact commands are confirmed by gate G1 and then recorded in `AGENTS.md`.
+
+### 15.0 Repository layout
+
+```
+CMakeLists.txt  CMakePresets.json
+cmake/                 helper functions (ModuleMatrix.cmake, MsModule.cmake, warnings, sanitizers, coverage)
+modules/<name>/        pure C++20 modules: CMakeLists.txt, include/ms/<name>/, src/, tests/ (tests/doubles/)
+adapters/<name>/       midi_juce, platform_apple, ui_juce (same inner layout)
+app/                   composition root, GUI application target
+tests/                 cross-module suites: contract/, integration/, architecture/, golden/
+tools/                 developer scripts (coverage report) and two tool targets:
+  gate_bench/          GUI benchmark application `gate_bench` (gates G2, G3)
+  midi_peer/           command-line MIDI peer `midi_peer` (gates G4, G5, G7; REQ-NFR-005)
+external/              JUCE (git submodule, pinned tag), Catch2, nlohmann_json (pinned)
+docs/                  this documentation
+  gates/               one record per gate run (§16.0)
+  device-tests/        recorded device-scenario results (REQ-QUAL-011, REQ-DEV-008)
+.github/workflows/     CI
+```
+
+`gate_bench` and `midi_peer` are executables, not modules: they have no row in the matrix, no `ms_` prefix, and may link any module like `app`. `gate_bench` is composed from the real modules and adapters (same wiring as `CompositionRoot`) with a synthetic surface (64 knobs, 16 meters, 8 XY pads) and an internal MIDI generator, and records frame times and touch-to-send latency. `midi_peer` sends N messages per second to an endpoint, echoes what it receives, and measures round-trip time, loss and reordering. Both build with the macOS presets (`gate_bench` also for iOS); their procedures are in `TESTING.md`.
+
+### 15.1 Compilers and standard
+- C++20 (`CMAKE_CXX_STANDARD 20`, `CMAKE_CXX_EXTENSIONS OFF`); Objective-C++ only in `platform_apple`.
+- AppleClang from Xcode 26 (required for App Store uploads), GCC and MSVC for pure modules; minimum GCC and MSVC versions are fixed by the CI images chosen at G1. Only C++20 features available on all three are used.
+- CMake 3.25 or later (presets schema 6); Ninja for macOS, Linux and Windows builds; Xcode generator for iOS.
+
+### 15.2 Warnings (own targets only; third-party headers are `SYSTEM`)
+- Clang/AppleClang: `-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wnon-virtual-dtor -Wold-style-cast -Woverloaded-virtual -Wnull-dereference -Wdouble-promotion -Wimplicit-fallthrough -Wswitch-enum -Werror`.
+- GCC: the same plus `-Wduplicated-cond -Wlogical-op -Wuseless-cast`.
+- MSVC: `/W4 /WX /permissive- /utf-8 /Zc:__cplusplus /EHsc`.
+
+### 15.3 Formatter and linter (REQ-QUAL-016)
+- `.clang-format` at the root (LLVM base, 4-space indent, 100 columns, include blocks sorted: own module, `ms/`, third-party, standard). CTest test `format_check` runs `clang-format --dry-run --Werror` over sources.
+- `.clang-tidy` at the root: `bugprone-*`, `cert-*`, `concurrency-*`, `cppcoreguidelines-*`, `misc-*`, `modernize-*`, `performance-*`, `readability-*` with a short documented exclusion list; `WarningsAsErrors: '*'`; enabled through `CMAKE_CXX_CLANG_TIDY` in `macos-debug` and the CI lint job; `.mm` files excluded. `cppcoreguidelines-avoid-non-const-global-variables` backs REQ-ARCH-016.
+- A lint check rejects hex colour literals in `ui_juce` drawing code (DESIGN_SYSTEM P5).
+
+### 15.4 Presets (`CMakePresets.json`)
+
+| Preset | Platform | Builds | Notes |
+|---|---|---|---|
+| `macos-debug` | macOS | everything, all tests | default developer preset; clang-tidy on |
+| `macos-release` | macOS | app | |
+| `macos-asan` | macOS | everything | AddressSanitizer + UndefinedBehaviorSanitizer |
+| `macos-tsan` | macOS | everything | ThreadSanitizer (REQ-QUAL-010) |
+| `macos-coverage` | macOS | pure modules and their tests | `-fprofile-instr-generate -fcoverage-mapping`; CTest test `coverage_gate` |
+| `ios-sim` | iOS simulator | app | Xcode generator, `-DCMAKE_SYSTEM_NAME=iOS`, `-sdk iphonesimulator`, no signing |
+| `ios-device` | iPadOS/iOS device | app | signing team from an uncommitted `CMakeUserPresets.json` |
+| `core-linux-gcc` | Linux | pure modules, their tests, architecture test | `MS_CORE_ONLY=ON` (no JUCE, no adapters, no `app`) |
+| `core-windows-msvc` | Windows | same as above | `MS_CORE_ONLY=ON` |
+
+Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-debug`, `ctest --preset macos-debug` (all unit, contract, stress, integration, architecture and golden tests with one command, REQ-QUAL-022); iOS: `cmake --preset ios-sim` then `cmake --build --preset ios-sim -- -sdk iphonesimulator`.
+
+### 15.5 Coverage (REQ-QUAL-002 to REQ-QUAL-004)
+`tools/coverage_report.sh` merges profiles with `llvm-profdata` and reports with `llvm-cov`. Thresholds apply **per pure module**: lines ≥ 90 %, branches ≥ 80 %. Test code and doubles are excluded. `coverage_gate` fails the build below threshold. Adapters are covered by integration and golden tests, not by thresholds.
+
+### 15.6 Test layout
+- `modules/<name>/tests/` → `ms_<name>_tests` (labels `unit`, `contract`, `stress`).
+- `tests/contract/` → header-only contract suites, instantiated by implementers' test targets.
+- `tests/integration/` → `tests_integration`: MIDI loopback through virtual ports on macOS (REQ-QUAL-006, REQ-NFR-005), atomic file writes, composition-root smoke test.
+- `tests/architecture/` → `tests_architecture` (§6.4).
+- `tests/golden/` → `tests_golden` (macOS): every control type in every visual state through `DrawListRenderer` with JUCE's software renderer, plus whole screens; matrix and tolerance in `TESTING.md` (REQ-QUAL-008).
+- Device scenarios (REQ-QUAL-011) and gate procedures are in `TESTING.md`; results are recorded in `docs/device-tests/` and `docs/gates/`.
+
+### 15.7 CI matrix (GitHub Actions)
+
+| Job | Runner | Preset | Runs |
+|---|---|---|---|
+| macOS full | macOS | `macos-debug` | build, all tests, clang-tidy |
+| macOS ASan/UBSan | macOS | `macos-asan` | all tests |
+| macOS TSan | macOS | `macos-tsan` | all tests |
+| macOS coverage | macOS | `macos-coverage` | pure tests + `coverage_gate` |
+| iOS simulator | macOS | `ios-sim` | build |
+| Linux GCC | Ubuntu | `core-linux-gcc` | pure build + tests + architecture test |
+| Windows MSVC | Windows | `core-windows-msvc` | pure build + tests + architecture test |
+| Format | any | — | `format_check` |
+| Tools | macOS | `macos-release` | build `gate_bench` and `midi_peer` (no gate run in CI) |
+
+`ios-device` builds and device scenarios run locally on the owner's Mac (REQ-DEV-004).
+
+---
+
+## 16. Architecture decision records
+
+### 16.0 Gate outcome log (REQ-DEV-013)
+
+Each gate run is recorded in `docs/gates/` (one record per run: date, build, devices, measurements, verdict). The table below holds the latest verdict per gate and links its record.
+
+| Gate | Affects | Outcome (record in `docs/gates/`) | Resulting change |
+|---|---|---|---|
+| G1 Build | §15, ADR-07 | pending | — |
+| G2 Rendering | ADR-01, ADR-12, ADR-19 | pending | — |
+| G3 Latency | ADR-08 send path | pending | — |
+| G4 Transports | `PLATFORM_SUPPORT.md` | pending | — |
+| G5 Reconnect, resume | §8e, §8g | pending | — |
+| G6 Free account | `PLATFORM_SUPPORT.md` | pending | — |
+| G7 Feedback | ADR-14 | pending | — |
+
+### ADR-01 — Framework: JUCE 9 in adapters only
+- **Status:** Provisional → G2.
+- **Context:** Brief §3 prefers JUCE 8; JUCE 9.0.7 is current. JUCE renders on the CPU through CoreGraphics on iOS; 120 Hz behaviour is unverified. The independent evaluation ranked native Swift first and JUCE second, conditional on its renderer (§3.2).
+- **Decision:** JUCE 9.0.x pinned, used only in `midi_juce`, `ui_juce` and `app` (REQ-ARCH-019, REQ-ARCH-020).
+- **Alternatives:** native Swift UI over the C++ core (fallback rung 3); Flutter, Qt, Compose Multiplatform, Slint (§3.2).
+- **Consequences:** about 90 % shared code; a CPU renderer risk contained in one module. Fallback ladder: optimise caching and the Metal layer → GPU-backed display-list renderer inside JUCE → native Swift UI (§14.6). If the last rung is taken, the small JUCE-backed service implementations in `ui_juce` (`AppPaths`, `Scheduler`, `KeepAwake`, `FileExchangeUi`, `BluetoothMidiUi`) are re-implemented in the platform adapter; storage, including settings, is unaffected.
+- **Related:** REQ-ARCH-019, REQ-ARCH-020, REQ-NFR-001, REQ-DEV-011.
+
+### ADR-02 — Ports-and-adapters with a pure C++20 core
+- **Status:** Accepted.
+- **Context:** Brief §2 requires porting without rewriting the core; the owner requires strict module separation.
+- **Decision:** 15 pure modules in three layers, 3 adapters, 1 composition module; ports owned by inner modules; matrix enforced by CMake and the architecture test (§6).
+- **Alternatives:** four coarse targets (rejected: boundaries not enforceable); JUCE throughout (rejected: no portable core, G2 failure would mean a rewrite).
+- **Consequences:** more targets and interfaces; every dependency is visible and tested; pure modules build on three compilers.
+- **Related:** REQ-ARCH-001 to REQ-ARCH-005, REQ-QUAL-009, REQ-QUAL-012, REQ-QUAL-013, REQ-QUAL-020.
+
+### ADR-03 — Typed immutable document instead of `juce::ValueTree`
+- **Status:** Accepted.
+- **Context:** Brief §3 offers `ValueTree` or an alternative; the core must be JUCE-free and thread-safe.
+- **Decision:** `model` is an immutable typed value with invariants checked on construction and structural sharing.
+- **Alternatives:** `juce::ValueTree` (JUCE in the core, dynamic typing, no official JSON); a mutable object graph with locks.
+- **Consequences:** compile-time checking; snapshots shareable across threads; cheap undo; edits allocate new nodes on the main thread.
+- **Related:** REQ-ARCH-011, REQ-ARCH-021, REQ-DATA-027.
+
+### ADR-04 — Undo/redo by commands over document snapshots
+- **Status:** Accepted.
+- **Context:** Every document change must be undoable, at least 100 steps; a drag produces many changes.
+- **Decision:** `EditCommand::apply` returns a new `Project`; `DocumentHistory` stores snapshots with gesture coalescing; runtime values are not in history.
+- **Alternatives:** inverse operations per command (more code, more error-prone).
+- **Consequences:** pure, testable commands; memory bounded by structural sharing.
+- **Related:** REQ-EDIT-014, REQ-PERF-002.
+
+### ADR-05 — JSON with nlohmann/json confined to `storage`
+- **Status:** Accepted.
+- **Context:** The file format must be documented JSON, validated with precise errors and migrated before load.
+- **Decision:** nlohmann/json, private to `storage/src`; parse → migrate on JSON → structural check → build model through its factories → `registry::validate`; exceptions caught inside.
+- **Alternatives:** `juce::JSON` (JUCE in the core); a hand-written parser (more code to test).
+- **Consequences:** one header-only dependency; no JSON type in any public header.
+- **Related:** REQ-ARCH-023, REQ-DATA-020 to REQ-DATA-026.
+
+### ADR-06 — Catch2 and per-module test executables
+- **Status:** Accepted.
+- **Context:** TDD with fast, local feedback for agents; tests must not link the GUI app.
+- **Decision:** Catch2 v3; one `ms_<name>_tests` per module registered with CTest; cross-module suites in `tests/`; contract suites as templates.
+- **Alternatives:** `juce::UnitTest` (weaker diagnostics, JUCE in pure tests).
+- **Consequences:** a failure names its module; pure tests run on Linux and Windows.
+- **Related:** REQ-QUAL-001, REQ-QUAL-005, REQ-QUAL-022.
+
+### ADR-07 — Dependencies pinned in `external/`
+- **Status:** Accepted.
+- **Context:** Reproducible, offline builds with minimal dependencies.
+- **Decision:** JUCE, Catch2 and nlohmann/json as git submodules in `external/`, each pinned to a release tag (versions recorded here at G1). No package manager, no download at configure time. Adding a dependency requires an ADR.
+- **Alternatives:** CMake `FetchContent` (network at configure); system packages (not reproducible).
+- **Consequences:** builds work offline; updates are explicit commits. Licence texts of Catch2 and nlohmann/json are checked before adding them (`PLATFORM_SUPPORT.md` §8.7).
+- **Related:** REQ-DEV-004, REQ-DEV-006, REQ-DEV-007, REQ-DEV-011.
+
+### ADR-08 — Threading model and snapshot publication
+- **Status:** Accepted; send path Provisional → G3.
+- **Context:** Low latency, no glitches from MIDI bursts, safe sharing.
+- **Decision:** threads and rules of §9: immutable snapshots via `SnapshotSlot`, atomic `ValueStore`, SPSC queues, per-frame pull, real-time-safe input path. Outgoing MIDI is sent synchronously on the main thread with dedup.
+- **Alternatives:** a sender thread from the start (extra hop and queue); locks around shared state (priority inversion on the input thread).
+- **Consequences:** shortest send path; main-thread stalls delay sends. G3 fallback: sender thread with an SPSC queue and per-frame coalescing of feedback; changes only `application` (`RouterSink`) and `Router` threading.
+- **Related:** REQ-ARCH-011 to REQ-ARCH-013, REQ-NFR-002, REQ-QUAL-010.
+
+### ADR-09 — Typed `MidiEvent`, MIDI 1.0 codec in the core, MIDI 2.0 as a later codec
+- **Status:** Accepted.
+- **Context:** MIDI 1.0 now; MIDI 2.0 must stay possible.
+- **Decision:** `MidiEvent` carries kind, channel, index, value and bit width; `Midi1Codec` implements `MidiCodec` in `midi`; adapters pass bytes only.
+- **Alternatives:** raw bytes through the app; JUCE `MidiMessage` in the core.
+- **Consequences:** mapping and storage are independent of the wire protocol; a UMP codec can be added later (REQ-MIDI-015, `FUT`).
+- **Related:** REQ-MIDI-001, REQ-ARCH-009, REQ-ARCH-010.
+
+### ADR-10 — Logical ports mapped per device
+- **Status:** Accepted.
+- **Context:** Projects must be shareable; endpoints differ per device.
+- **Decision:** projects declare logical ports; device settings (`storage::DeviceSettings`, persisted by `storage::SettingsStore`) store endpoint references per logical port, and `application` turns them into a `routing::PortMap`; reconnect matches by identifier, then name. The architecture supports any number of logical ports and open endpoints from the first release; the MVP UI exposes one logical port with one input and one output endpoint (REQ-CONN-013, REQ-CONN-014 are `V1`).
+- **Alternatives:** device names in the project (breaks sharing).
+- **Consequences:** an opened foreign project shows unmapped ports to map (REQ-CONN-017).
+- **Related:** REQ-CONN-011 to REQ-CONN-017, REQ-DATA-011, REQ-DATA-019.
+
+### ADR-11 — Layout variants; fixed first, adaptive in V1, responsive containers later
+- **Status:** Accepted.
+- **Context:** Responsive reflow conflicts with WYSIWYG (PRD §10, conflict 2).
+- **Decision:** variants with their own canvas; MVP one variant with `contain`/`stretch`; V1 several variants sharing controls and bindings; responsive containers `FUT`.
+- **Alternatives:** automatic reflow from the start.
+- **Consequences:** placements live outside controls; `layout` stays pure geometry.
+- **Related:** REQ-LAYOUT-004, -005, -013, -014, -015, -016.
+
+### ADR-12 — Display lists and the static/dynamic layer rule
+- **Status:** Accepted.
+- **Context:** CPU rendering budget (G2); WYSIWYG; renderer replaceability.
+- **Decision:** each control type's painter produces a static and a dynamic `DrawList` from a closed primitive set; `ControlView` caches the static layer and repaints the dynamic one (DESIGN_SYSTEM §2).
+- **Alternatives:** per-type JUCE components (logic in the adapter, untestable without GUI, lost on G2 fallback).
+- **Consequences:** visuals are text-snapshot tested on every compiler; a new type adds no `ui_juce` code; a renderer swap keeps all painters.
+- **Related:** REQ-ARCH-006, REQ-ARCH-014, REQ-ARCH-015, REQ-QUAL-007, REQ-QUAL-008, REQ-NFR-001.
+
+### ADR-13 — UI refresh by per-frame pull
+- **Status:** Accepted.
+- **Context:** Up to 1,000 incoming messages per second must not cause 1,000 repaints.
+- **Decision:** MIDI threads set dirty flags; the UI pulls once per VBlank and repaints only changed dynamic bounds.
+- **Alternatives:** push notification per message (`callAsync` per event).
+- **Consequences:** bounded UI work; at most one frame of visual delay.
+- **Related:** REQ-ARCH-013, REQ-PERF-004, REQ-NFR-001.
+
+### ADR-14 — Feedback and loop-prevention rules
+- **Status:** Provisional → G7.
+- **Context:** Feedback is MVP; echo and touch fights must not occur.
+- **Decision:** a value received through a binding is never sent back through that binding; incoming values do not change a touched channel; `routing` tags inbound echoes; any re-send happens on the main thread during the frame pull. Exact rules in `MIDI_SPEC.md`.
+- **Alternatives:** global "ignore input while sending" windows.
+- **Consequences:** rules are unit-testable in `control_engine`. G7 fallback: adjust the K9 rules in `MIDI_SPEC.md`; module structure unchanged.
+- **Related:** REQ-MAP-002, REQ-MAP-003, REQ-MAP-004.
+
+### ADR-15 — `Result`-based error handling
+- **Status:** Accepted.
+- **Context:** Explicit errors across modules; three compilers; real-time paths.
+- **Decision:** §11: `Result<T, Error>`, four categories, no exceptions across module boundaries, status enums on the real-time path.
+- **Alternatives:** exceptions (hidden control flow, cost on real-time paths); error codes without payload (no JSON paths).
+- **Consequences:** every failure is visible in signatures and testable.
+- **Related:** REQ-QUAL-015, REQ-DATA-026.
+
+### ADR-16 — Composition root, constructor injection, no global state
+- **Status:** Accepted.
+- **Context:** Testability and replaceable adapters.
+- **Decision:** `app::CompositionRoot` constructs every object in dependency order and passes references through constructors; registries are filled there and then read-only. No singletons, service locators or global mutable state in our code (JUCE's internal singletons are outside it).
+- **Alternatives:** singletons; a service locator.
+- **Consequences:** any object can be built in a test with doubles; wiring is in one file.
+- **Related:** REQ-ARCH-016.
+
+### ADR-17 — Quality gates: warnings as errors, clang-format, clang-tidy, sanitizers, coverage thresholds, three-compiler CI
+- **Status:** Accepted.
+- **Context:** Agents need automatic, objective feedback.
+- **Decision:** §15: warnings as errors, format and lint checks, ASan/UBSan and TSan builds, per-module coverage thresholds, AppleClang/GCC/MSVC CI.
+- **Alternatives:** review-only quality control.
+- **Consequences:** slower CI; regressions fail early.
+- **Related:** REQ-QUAL-002 to REQ-QUAL-004, REQ-QUAL-010, REQ-QUAL-012, REQ-QUAL-014, REQ-QUAL-016.
+
+### ADR-18 — Licensing path
+- **Status:** Accepted; the licence of the own code is an owner decision (pending).
+- **Context:** Open-source project, App Store distribution later.
+- **Decision:** own code under a permissive licence (Apache-2.0 or MIT recommended); JUCE under the free Starter licence (revenue cap USD 20k); AGPLv3 JUCE not used.
+- **Alternatives:** AGPLv3 JUCE (doubtful on the App Store); paid JUCE tiers (needed above the cap).
+- **Consequences:** whether Starter permits publishing the app's own source is unverified and must be settled before Stage 0 code is published (PRD §10, conflict 9); contributor seats per JUCE clause 1.7.
+- **Related:** REQ-DEV-010, REQ-DEV-011.
+
+### ADR-19 — Minimum OS versions
+- **Status:** Provisional → G2.
+- **Context:** Older iPads may not meet G2; Xcode 26 targets iOS/iPadOS 15 and macOS 11 at the lowest.
+- **Decision:** iPadOS 16, iOS 16, macOS 12.
+- **Alternatives:** iPadOS 15 (more devices, older hardware); iPadOS 17 or later (fewer devices).
+- **Consequences:** G2 measurements may raise the values; final values are recorded in `PLATFORM_SUPPORT.md`.
+- **Related:** REQ-PLAT-006.
+
+---
+
+## 17. Open architectural questions
+
+Details and risk ratings are in `RISKS.md`.
+
+| # | Question | Current position | Settled by |
+|---|---|---|---|
+| 1 | Is a spin-locked `shared_ptr` copy in `SnapshotSlot` fast enough on the input path, or should `std::atomic<std::shared_ptr>` be used where all three standard libraries provide it lock-free? | Spin lock (portable, bounded) | Stress test + G3 |
+| 2 | Does JUCE's `MidiInput::stop`/destruction guarantee no callback after return, as `MidiReceiver::close` requires? | Assumed; verified by integration test | Stage 0 integration test |
+| 3 | On which thread do JUCE 9 disconnection-listener callbacks run? | Adapter marshals to main regardless | G5 |
+| 4 | Is `MidiOutput::sendMessageNow` cheap enough on the main thread under G2 load (its CoreMIDI path takes a lock)? | Synchronous send | G3 |
+| 5 | Does any MIDI work continue while the app is backgrounded or the screen locked? | No teardown on suspend, refresh on resume | G5, G6 |
+| 6 | If rung 3 of the G2 ladder is taken, the JUCE-backed implementations of `AppPaths`, `Scheduler`, `KeepAwake`, `FileExchangeUi` and `BluetoothMidiUi` go with `ui_juce` and are re-implemented in the platform adapter (ADR-01); Swift–C++ interop for presentation models is unverified. | Keep presentation APIs to plain structs, `std::string`, `std::vector`, `std::span` | G2 outcome |
+| 7 | Licence of the own code and Starter's permission to publish it. | ADR-18 | Owner |
