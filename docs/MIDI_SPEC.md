@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Defines the MIDI behaviour of MidiSurface: the typed event model, the MIDI 1.0 wire encoding of every message kind, the 14-bit and NRPN/RPN assemblers, the value pipeline in both directions, relative encoder modes, control-type behaviour, feedback and loop prevention, flow control, MIDI learn, routing and reconnection, lifecycle, the monitor, the threading and timing contract, and the path to MIDI 2.0. Coding agents implement `midi`, `mapping`, `routing`, `control_engine`, `diagnostics` and `midi_juce` test-first from this document; every table marked *normative* is a test table. |
 | Status | Draft 1 |
-| Related documents | `PRD.md` (requirements, glossary, releases), `ARCHITECTURE.md` (modules, ports, threads, ADR-08, ADR-09, ADR-14), `DATA_MODEL.md` (binding and message JSON, curves, value channels), `PLATFORM_SUPPORT.md` (transports per platform), `UI_UX_SPEC.md` (screens that expose these functions), `TESTING.md` (gate procedures G3, G4, G5, G7), `BRIEF.md` (§7, §8) |
+| Related documents | `PRD.md` (requirements, glossary, releases), `ARCHITECTURE.md` (modules, ports, threads, ADR-08, ADR-09, ADR-14), `DATA_MODEL.md` (binding and message JSON, value channels), `PLATFORM_SUPPORT.md` (transports per platform), `UI_UX_SPEC.md` (screens that expose these functions), `TESTING.md` (gate procedures G3, G4, G5, G7), `BRIEF.md` (§7, §8) |
 
 **Conventions.** "shall" is mandatory. Release labels `MVP`, `V1`, `FUT` as in PRD.md §6. Hex bytes are written `B0 07 64`. MIDI channels are 1–16 everywhere in this document; the wire nibble is `channel − 1`. Note 60 is named C3 (DATA_MODEL.md §4.8). JSON field names are those of DATA_MODEL.md §5 and are written in code font (`range.min`, `message.controller`). Constants are named `kName` and collected in §15.3. Test vector ids (`ENC-…`, `DEC-…`, `ASM-…`, `VAL-…`, `REL-…`, `CTL-…`, `FB-…`, `RL-…`, `LRN-…`, `RT-…`) are stable; tests cite them.
 
@@ -25,7 +25,7 @@
 | Polyphonic Pressure (`polyPressure`) | yes | yes | `V1` | REQ-MIDI-008 |
 | NRPN (`nrpn`) | yes | yes | `V1` | REQ-MIDI-009 |
 | RPN (`rpn`) | yes | yes | `V1` | REQ-MIDI-010 |
-| System Exclusive (`sysex`) | yes (templates) | monitor; template match | `V1` | REQ-MIDI-011, REQ-MIDI-012 |
+| System Exclusive (`sysex`) | yes (templates) | monitor only | `V1` | REQ-MIDI-011, REQ-MIDI-012 |
 | Real-time Start, Continue, Stop (`realtime`) | yes, from a control | decoded, not bindable | `V1` | REQ-MIDI-013 |
 | Real-time Clock, Active Sensing, Reset; system common | never sent | decoded and discarded safely | `MVP` | REQ-MIDI-001, REQ-ARCH-009 |
 | MIDI 2.0 (UMP) | — | — | `FUT` | REQ-MIDI-015, REQ-ARCH-010 |
@@ -40,7 +40,6 @@
 | Relative encoder modes | §7 | `V1` | REQ-MAP-005 |
 | Several messages from one control | §6, §10 | `MVP` | REQ-MAP-006 |
 | Value range mapping | §6 | `MVP` | REQ-MAP-007 |
-| Binding curve (`transform.curve`) | §6 | `V1` | REQ-CFG-015 |
 | Deduplication | §10 | `MVP` | REQ-MAP-008 |
 | Rate limiting (`maxRate`) | §10 | `V1` | REQ-MAP-009 |
 | Routing to different logical ports | §12 | `V1` (engine from `MVP`) | REQ-CONN-013, REQ-CFG-023, REQ-CFG-024 |
@@ -216,14 +215,12 @@ Parameter select: NRPN `Bn 63 pMSB`, `Bn 62 pLSB`; RPN `Bn 65 pMSB`, `Bn 64 pLSB
 
 ### 4.11 System Exclusive — `V1`
 
-Encoding: `F0`, the template bytes of `message.data` with placeholders replaced, `F7` (`SysExTemplate`). `"value"` is replaced by the raw value (0–127); `"valueMsb"` by `raw >> 7` and `"valueLsb"` by `raw & 7F` (0–16383). Decoding: D4–D10; a received SysEx is shown in the monitor (§14) and matched against `sysex` bindings with direction `in`/`inout` that contain placeholders: it matches when its length equals the template length and every fixed byte is equal; the placeholder bytes give the raw value. A `truncated` SysEx never matches.
+Encoding: `F0`, the template bytes of `message.data` with placeholders replaced, `F7` (`SysExTemplate`). `"value"` is replaced by the raw value (0–127); `"valueMsb"` by `raw >> 7` and `"valueLsb"` by `raw & 7F` (0–16383). Decoding: D4–D10. A received SysEx is shown in the monitor only (§14, REQ-MIDI-012); it never changes a value. `sysex` bindings have `direction: "out"` only (DATA_MODEL.md §5.3).
 
 | Id | Event / input | Bytes / result |
 |---|---|---|
 | ENC-30 | template `[67, 16, 76, 2, 1, 0, "value"]`, raw 100 | `F0 43 10 4C 02 01 00 64 F7` |
 | ENC-31 | template `[125, 1, "valueMsb", "valueLsb"]`, raw 300 | `F0 7D 01 02 2C F7` |
-| DEC-03 | `F0 7D 01 02 2C F7` with the ENC-31 template bound `in` | raw 300 |
-| DEC-04 | `F0 7D 02 02 2C F7` with the same template | no match (fixed byte differs) |
 
 ### 4.12 System real-time — `V1` send, `MVP` decode
 
@@ -259,7 +256,7 @@ Assemblers run in the `InputPipeline` after the decoder, on the midi-input threa
 
 ### 5.1 14-bit CC — `Cc14Assembler`
 
-Active only for pairs `(channel, n)` that some `cc14` binding with direction `in`/`inout` declares on a logical port mapped to this endpoint; the set is rebuilt on every `CompiledSurface` publication and port map change (main thread builds it; the pipeline reads it through the snapshot). State per declared pair: `msb` (unset or 0–127).
+Active only for pairs `(channel, n)` that some `cc14` binding with direction `in`/`inout` declares on a logical port mapped to this endpoint; the set is a `routing` value type that `application` hands to `Router` after every compile and every port-map change, and the pipeline reads it without locks through `routing`'s own snapshot (type and operation names: ARCHITECTURE.md §5.8). State per declared pair: `msb` (unset or 0–127).
 
 | Input on channel c | Condition | Action |
 |---|---|---|
@@ -317,47 +314,38 @@ A binding with `resolution: 7` takes `raw = value >> 7` from an assembled event;
 
 ## 6. Value pipeline
 
-DATA_MODEL.md §2.1 owns gesture → channel value `v` (control `invert`, `curve`, `steps`). This section starts at `v`. `mapping` implements each stage as a `ValueTransform` strategy (`TransformChain`); `control_engine` runs it.
+DATA_MODEL.md §2.1 owns gesture → channel value `v` (control `invert`, `curve`, `steps`). This section starts at `v`. `mapping` implements the stages; `control_engine` runs them.
 
 ### 6.1 Outgoing (value messages)
 
 | Stage | Formula | Notes |
 |---|---|---|
-| 1 Binding curve (`V1`) | `w = Ct(v)`; `Ct` = `transform.curve`, identity when absent | Curves of DATA_MODEL.md §4.0 |
-| 2 Range | `x = min + w · (max − min)` with `min = range.min`, `max = range.max` (defaults: message full range, DATA_MODEL.md §5.3) | `min > max` reverses; `min = max` is constant |
-| 3 Round | `raw = clamp(floor(x + 0.5), lo, hi)`, `lo = min(min, max)`, `hi = max(min, max)`, in `double` | Round half up; resolution is that of the message type |
-| 4 Deduplicate | skip if `raw = lastRaw(binding)` (§10.1) | Always on (REQ-MAP-008) |
-| 5 Rate limit (`V1`) | §10.2 | Only with `maxRate` |
-| 6 Encode, send | build `MidiEvent`, `MidiEventSink::send` | §4 |
+| 1 Range | `x = min + v · (max − min)` with `min = range.min`, `max = range.max` (defaults: message full range, DATA_MODEL.md §5.3) | `min > max` reverses; `min = max` is constant |
+| 2 Round | `raw = clamp(floor(x + 0.5), lo, hi)`, `lo = min(min, max)`, `hi = max(min, max)`, in `double` | Round half up; resolution is that of the message type |
+| 3 Deduplicate | skip if `raw = lastRaw(binding)` (§10.1) | Always on (REQ-MAP-008) |
+| 4 Rate limit (`V1`) | §10.2 | Only with `maxRate` |
+| 5 Encode, send | build `MidiEvent`, `MidiEventSink::send` | §4 |
 
-Curve inverses used by §6.2 (each exact; `cbrt` is `std::cbrt`):
-
-| Curve | `C(x)` | `C⁻¹(y)` |
-|---|---|---|
-| `linear` | `x` | `y` |
-| `exponential` | `x³` | `cbrt(y)` |
-| `logarithmic` | `1 − (1 − x)³` | `1 − cbrt(1 − y)` |
-| `sCurve` | `3x² − 2x³` | `1/2 − sin(asin(1 − 2y) / 3)` |
+The control's curve, inversion and steps are already part of `v` (DATA_MODEL.md §2.1); a binding has no curve of its own.
 
 Message-specific rules (DATA_MODEL.md §5.3):
 
-- **`note`.** `raw` is the velocity. The binding sends only on transitions of its note state: `raw > 0` while off → note on with velocity `raw`; `raw = 0` while on → note off; other changes send nothing (velocity is latched at note on). Dedup is implied by the state.
+- **`note`.** The binding follows the source value `v`, not `raw`: when `v` leaves 0 (note off) it sends note on with velocity `max(raw, 1)`; when `v` returns to 0 it sends note off (`8n kk 40`), whatever `range` says; other changes send nothing (velocity is latched at note on). `range` maps velocity only; a reversed range reverses the velocity mapping. Every note on is therefore followed by a note off; cancel, release and every lifecycle event that sets `v` to 0 (§13) send it through this rule. Dedup is implied by the note state.
 - **`programChange` without `program`.** `raw` is the program number.
-- **Event messages** (`programChange` with `program`, `sysex` without placeholders, `realtime`): sent once when `v` changes from 0 to a value above 0 (press); never on release; no range, dedup or rate limit.
+- **Event messages** (`programChange` with `program`, `sysex` without placeholders, `realtime`): sent once when `v` changes from 0 to a value above 0 (press); never on release; no range and no dedup; `maxRate` cannot be set on them (DATA_MODEL.md §5.1).
 - **`sysex` with placeholders**: `raw` fills the template (§4.11).
-- **`relative`**: §7 replaces stages 1–4.
+- **`relative`**: §7 replaces stages 1–3.
 
 ### 6.2 Incoming (inverse)
 
 | Stage | Formula |
 |---|---|
-| 1 Raw | from the event per message type: velocity (`noteOn`; `noteOff` gives 0), `value` (cc, pressure, pitch bend), `index` (program change), `value` or `value >> 7` (nrpn/rpn by `resolution`), placeholder bytes (sysex) |
-| 2 Range inverse | `w = clamp((raw − min) / (max − min), 0, 1)`; if `min = max`: `w = 1` when `raw = min`, else `w = 0` |
-| 3 Curve inverse | `v = Ct⁻¹(w)` |
-| 4 Channel kind | `continuous`: `v := Q(v)` (control `steps`, DATA_MODEL.md §2.1); `binary`: `v := (v > 0) ? 1 : 0`; `gate`: `v` as is |
-| 5 Store | `ValueStore::set(channel, v, ValueOrigin::inbound(binding))`; `lastRaw(binding) := raw` |
+| 1 Raw | from the event per message type: velocity (`noteOn`), `value` (cc, pressure, pitch bend), `index` (program change), `value` or `value >> 7` (nrpn/rpn by `resolution`) |
+| 2 Range inverse | `v = clamp((raw − min) / (max − min), 0, 1)`; if `min = max`: `v = 1` when `raw = min`, else `v = 0`. `note`: a `noteOff` (any release velocity, or note on with velocity 0) sets `v = 0` directly; a note on with velocity above 0 sets the inverse-mapped value |
+| 3 Channel kind | `continuous`: `v := Q(v)` (control `steps`, DATA_MODEL.md §2.1); `binary`: `v := (v > 0) ? 1 : 0`; `gate`: `v` as is |
+| 4 Store | `ValueStore::set(channel, v, ValueOrigin::inbound(binding))`; `lastRaw(binding) := raw` |
 
-Round-trip property (unit test over every raw value of the ranges 0–127, 127–0, 0–16383, 16383–0, 5–9 and every curve): `forward(inverse(raw)) = raw`. This guarantees that a received value, if ever re-evaluated for its own binding, reproduces the same raw and is deduplicated.
+Round-trip property (unit test over every raw value of the ranges 0–127, 127–0, 0–16383, 16383–0 and 5–9): `forward(inverse(raw)) = raw`. This guarantees that a received value, if ever re-evaluated for its own binding, reproduces the same raw and is deduplicated.
 
 ### 6.3 Test vectors (normative)
 
@@ -370,17 +358,12 @@ Round-trip property (unit test over every raw value of the ranges 0–127, 127�
 | VAL-05 | `cc`, range 20–100 | v 0.5 | 60 |
 | VAL-06 | `pitchBend`, default 0–16383 | v 0.5 / 1 | 8192 / 16383 |
 | VAL-07 | `cc14`, default | v 0.3 | 4915 |
-| VAL-08 | `cc`, `transform.curve` `exponential` | v 0.5 | 16 |
-| VAL-09 | `cc`, `logarithmic` | v 0.5 | 111 |
-| VAL-10 | `cc`, `sCurve` | v 0.25 / 0.5 | 20 / 64 |
-| VAL-11 | `nrpn` 14-bit, `exponential` | v 0.9 | 11943 |
 | VAL-12 | `note`, range 0–100 (drum pad) | v 1, then v 0 | note on vel 100, then note off |
 | VAL-13 | `cc`, range 0–1 | v 0.2 | 0 |
 | VAL-14 | inverse, `cc` 0–127 | raw 64 | v 0.503937 (forward → 64) |
 | VAL-15 | inverse, `cc` 127–0 | raw 64 | v 0.496063 |
 | VAL-16 | inverse, `cc` 20–100 | raw 10 | v 0 (clamped) |
 | VAL-17 | inverse, `pitchBend` | raw 8192 | v 0.500031 |
-| VAL-18 | inverse, `exponential` 0–127 | raw 16 | v 0.501309 (forward → 16) |
 | VAL-19 | inverse, `note` 0–100, gate channel | vel 127 / 50 / note off | v 1 / 0.5 / 0 |
 | VAL-20 | inverse, `cc` 0–127, binary channel | raw 0 / 1 / 127 | v 0 / 1 / 1 |
 | VAL-21 | inverse, `cc` 127–0, binary channel | raw 127 / 0 | v 0 / 1 |
@@ -479,6 +462,8 @@ Every note off the app sends is `8n kk 40` (§4.1).
 | CTL-07 | keyboard ch 1, default range | key 60 down, slide to 62, up | `90 3C 7F`, `80 3C 40 90 3E 7F`, `80 3E 40` |
 | CTL-08 | button, `realtime` `start` | down / up | `FA` / nothing |
 | CTL-09 | knob with `cc` 7 and `cc14` 1, ch 1 | v → 0.5 | `B0 07 40`, then `B0 01 40 B0 21 00` |
+| CTL-10 | drumPad, `note` 36 ch 10, range 20–100 | down / up | `99 24 64` / `89 24 40` |
+| CTL-11 | drumPad, `note` 36 ch 10, range 100–0 | down / up | `99 24 01` (raw 0, velocity at least 1) / `89 24 40` |
 
 ---
 
@@ -486,7 +471,7 @@ Every note off the app sends is `8n kk 40` (§4.1).
 
 ### 9.1 Rules (REQ-MAP-002 to REQ-MAP-004, ADR-14)
 
-1. **Matching.** An inbound event matches a binding when the binding's direction is `in` or `inout`, its effective input port is among the event's logical ports, and channel, kind family and index are equal. Kind family: `note` matches `noteOn` and `noteOff`; `programChange` without `program` matches any program; `cc14`, `nrpn`, `rpn` match assembled events; `sysex` matches by template (§4.11). The compiled incoming table (`IncomingMatch`) is a sorted array searched without allocation.
+1. **Matching.** An inbound event matches a binding when the binding's direction is `in` or `inout`, its effective input port is among the event's logical ports, and channel, kind family and index are equal. Kind family: `note` matches `noteOn` and `noteOff`; `programChange` without `program` matches any program; `cc14`, `nrpn`, `rpn` match assembled events; received SysEx matches nothing. The compiled incoming table (`IncomingMatch`) is a sorted array searched without allocation.
 2. **Learn first.** While learn is armed (§11), inbound events go only to learn and are not applied.
 3. **Touch priority.** "Touched" is per control: from the first pointer down on the control until its last pointer is up or cancelled, every value channel of the control is touched (both axes of an `xyPad`; an encoder or knob during a relative drag). Events for a touched channel are dropped and discarded (`touchDropped`+1); nothing is applied on release. Display-only controls are never touched; keyboard notes are display events and are not affected.
 4. **Apply.** Otherwise the inverse pipeline (§6.2) runs and stores `v` with `ValueOrigin::inbound(binding)`; `lastRaw(binding) := raw`. Several matching bindings are applied in compiled order; for one channel the last applied wins.
@@ -506,7 +491,7 @@ Per binding, `control_engine` keeps `lastRaw` (`std::atomic<std::int32_t>`, −1
 
 ### 9.3 Late echoes and the G7 fallback
 
-A target that echoes every value it receives can deliver echoes after the control is released; they are applied in order (FB-01), so the control may step back briefly to values it already passed. Gate G7 measures whether this is visible. The predefined G7 fallback, implemented only if the gate fails, is a release hold-off: for `kReleaseHold` after the last pointer leaves, the control still counts as touched for rule 3, and the latest inbound value dropped during the hold is applied when it ends.
+A target that echoes every value it receives can deliver echoes after the control is released; they are applied in order (FB-01), so the control may step back briefly to values it already passed. Gate G7 measures whether this is visible. The predefined G7 fallback, implemented only if the gate fails, is a release hold-off: for `kReleaseHold` after the last pointer leaves, the control still counts as touched for rule 3, and the latest inbound value dropped during the hold is applied when it ends. Wheel input does not set the touched flag; if G7 adopts the hold-off, it also starts after the last wheel event.
 
 ### 9.4 Scenarios (normative)
 
@@ -523,6 +508,7 @@ A target that echoes every value it receives can deliver echoes after the contro
 | FB-09 | knob on a page that is not shown, `cc` 7 `in` | receive `B0 07 64` | v := 100/127 |
 | FB-10 | learn armed on another binding | `B0 07 64` arrives | goes to learn only; no value changes |
 | FB-11 | fader, `cc` 7 `inout`, touched, last gesture value g = 64/127 | an inbound `B0 07 14` is written to the store after its touched check passed (race) | next `Engine::pullFrame`: stored value is g again, before dirty values are collected; nothing sent; `lastRaw` = 20 |
+| FB-12 | fader A (`cc` 7 `out`) touched at gesture value g; knob B (`cc` 8 `out`); preset P covers A and B | user recalls P while holding A | B := preset value and sends its `cc` 8; A keeps g and sends nothing |
 
 ---
 
@@ -534,11 +520,11 @@ Always on (REQ-MAP-008). A value message is not sent when its `raw` equals the b
 
 ### 10.2 Rate limiting — `V1`
 
-Applies to bindings with `maxRate` = R. `maxRate` cannot be set on `note` bindings (DATA_MODEL.md §5.1), so notes are never delayed or merged. Interval `T = ceil(10⁹ / R)` ns. State: `nextAllowed` (initially 0), `pending` (empty or a raw value; for relative bindings a summed delta).
+Applies to bindings with `maxRate` = R. `maxRate` cannot be set on `note` bindings or event messages (DATA_MODEL.md §5.1), so notes and events are never delayed or merged. Interval `T = ceil(10⁹ / R)` ns. State: `nextAllowed` (initially 0), `pending` (empty or a raw value; for relative bindings a summed delta).
 
 | Event at time t | Condition | Action |
 |---|---|---|
-| new `raw` r (after stages 1–3) | `pending` empty, `r = lastRaw` | nothing (dedup) |
+| new `raw` r (after stages 1–2) | `pending` empty, `r = lastRaw` | nothing (dedup) |
 | new `raw` r | `pending` empty, `t ≥ nextAllowed`, `r ≠ lastRaw` | send r now; `lastRaw := r`; `nextAllowed := t + T` |
 | new `raw` r | otherwise | `pending := r` (latest wins) |
 | tick (every `Engine::pullFrame` and every gesture event) | `pending` set, `t ≥ nextAllowed` | if `pending ≠ lastRaw`: send, `lastRaw := pending`, `nextAllowed := t + T`; clear `pending` |
@@ -577,7 +563,7 @@ For a relative binding `pending` sums deltas, "equal to `lastRaw`" reads "summed
 | settling | `kLearnSettle` elapsed after an NRPN/RPN selection and CC 6 | idle | apply the 7-bit NRPN/RPN result |
 | settling | `kLearnSettle` elapsed | idle | apply result of the first candidate |
 | armed, settling | non-qualifying candidate | unchanged | — |
-| armed | `kLearnTimeout` elapsed | idle | notice "nothing received" |
+| armed | `kLearnTimeout` elapsed | idle | `UserNotice` with code `learnTimedOut` (text: UI_UX_SPEC.md §11.6) |
 | any | cancel, re-arm another binding, leave Edit Mode, project close, B or its control deleted | idle | discard |
 
 In an `MVP` build no candidate can start a sequence; every qualifying CC is applied at once.
@@ -596,7 +582,7 @@ In an `MVP` build no candidate can start a sequence; every qualifying CC is appl
 | CC n+32, then CC n | — | `cc14` with `controller` n |
 | CC 99/98 (or 101/100), selection completed, then CC 6 within `kLearnSettle` (`V1`) | — | `nrpn` (`rpn`) with `parameter`; `resolution` 14 if CC 38 follows before the window ends, else 7 |
 
-The channel of the result is written to `message.channel`. Ports: if the project declares more than one logical port, the binding's `inputPort` (directions `in`, `inout`) and `outputPort` (`out`, `inout`) are set to the event's logical port; if the event carries several, the binding's current port is kept when it is one of them, else the first in project order. The result is applied with one `SetBindingCommand` (undoable). It removes `range` if it exceeds the new resolution, `relative` if the type is no longer `cc`, and `range` and `transform` for event messages; other fields are kept.
+The channel of the result is written to `message.channel`. Ports (`V1` build only; an `MVP` build never writes port fields): if the project declares more than one logical port, the binding's `inputPort` (directions `in`, `inout`) and `outputPort` (`out`, `inout`) are set to the event's logical port; if the event carries several, the binding's current port is kept when it is one of them, else the first in project order. The result is applied with one `SetBindingCommand` (undoable). It removes `range` if it exceeds the new resolution, `relative` if the type is no longer `cc`, and `range` for event messages; other fields are kept.
 
 ### 11.3 Test vectors (normative)
 
@@ -610,7 +596,7 @@ The channel of the result is written to `message.channel`. Ports: if the project
 | LRN-06 | `V1` | `B0 63 08 B0 62 05 B0 06 46 B0 26 28` | `nrpn`, parameter 1029, `resolution` 14 |
 | LRN-07 | `V1` | `B0 63 08 B0 62 05 B0 06 46`, then nothing | `nrpn` 1029, `resolution` 7 |
 | LRN-08 | `MVP` | `C0 05` for a button binding | `programChange`, `program` 5, `direction` `out` |
-| LRN-09 | `MVP` | none for 30 s | idle, notice |
+| LRN-09 | `MVP` | none for 30 s | idle, `learnTimedOut` |
 | LRN-10 | `V1`, ports main and synth | `B0 07 10` on synth for an `inout` binding | `cc` 7; `inputPort` and `outputPort` `synth` |
 
 ---
@@ -624,7 +610,7 @@ A logical port is a named pair of one input and one output endpoint (REQ-CONN-01
 ### 12.2 Endpoints
 
 - An endpoint mapped to several logical ports is opened once. Its `InputPipeline` tags each event with the set of logical ports (a 16-bit mask; at most 16 ports) and the endpoint index.
-- `MidiReceiver::open` allocates the pipeline (decoder buffers, assembler states, producer slot) on main; the input thread never allocates.
+- `Router` allocates the `InputPipeline` (decoder buffers, assembler states, producer slot) on main before it calls `MidiReceiver::open`; the input thread never allocates.
 - **Own virtual ports** (`MVP`, REQ-CONN-006): at start-up `application` asks `VirtualEndpointHost` for one source and one destination, both named `MidiSurface`. They are listed with `ownVirtual = true`: the destination is offered as an input choice, the source as an output choice. The app never opens its own source as an input or its own destination as an output (no self-loop). If creation fails (iOS without the audio background mode, PLATFORM_SUPPORT.md §3.1), the port is listed as unavailable and a `UserNotice` explains it.
 
 ### 12.3 Status and reconnection
@@ -670,7 +656,7 @@ Values are sent only by gestures and by preset recall; no lifecycle event re-sen
 | Event | Pointers and notes | Pending rate-limited values | Values re-sent | Other |
 |---|---|---|---|---|
 | Project open | none held | — | no | `lastRaw` unknown; values from runtime state |
-| Project close | `Engine::cancelAllPointers`; then note off for every `note` binding whose state is on (toggles included) | flushed first | no | learn cancelled |
+| Project close | `Engine::cancelAllPointers`; then note off for every `note` binding whose note is on (toggles included; values are kept) | flushed first | no | learn cancelled |
 | Edit → Performance | — | — | no | learn cancelled |
 | Performance → Edit | `cancelAllPointers` (ARCHITECTURE.md §8f) | flushed | no | |
 | Page switch | pointers on controls of the old page cancelled | flushed | no | values and toggle notes persist; hidden controls keep receiving |
@@ -678,9 +664,9 @@ Values are sent only by gestures and by preset recall; no lifecycle event re-sen
 | Return to foreground | — | — | no | `Router::refresh()`, 3 s target (REQ-NFR-004) |
 | Endpoint disappears | note states of bindings on that port set off without sending; trigger pulses end | discarded | — | `Missing` |
 | Endpoint reconnects | — | — | no | `lastRaw` reset (§12.3 step 4) |
-| Preset recall (`V1`) | — | — | covered channels sent as gestures (`ValueOrigin::preset`, dedup applies) | touched channels are overwritten too |
+| Preset recall (`V1`) | — | — | covered channels sent as gestures (`ValueOrigin::preset`, dedup applies) | touched channels are skipped: neither applied nor sent (FB-12) |
 
-Cancel output per type is §8.2 and §8.3: momentary buttons and pads go to 0, keyboard keys send note off, trigger pulses end.
+Cancel output per type is §8.2 and §8.3: momentary buttons and pads go to 0, keyboard keys send note off, trigger pulses end. A `note` binding whose source returns to 0 sends note off by §6.1, whatever its `range`.
 
 ---
 
@@ -699,7 +685,7 @@ Cancel output per type is §8.2 and §8.3: momentary buttons and pads go to 0, k
 | `event` | `MidiEvent` without SysEx view |
 | `bytes`, `byteCount` | first `kMonitorInlineBytes` wire bytes; `byteCount` is the full length |
 | `flags` | dropped (touch, no port), assembled, truncated |
-| `binding` | control id and binding id of the outgoing binding or the first inbound match, if any |
+| `binding`, `generation` | compiled binding index (an integer) of the outgoing binding or the first inbound match, if any, and the generation of the `CompiledSurface` it belongs to (who writes them: ARCHITECTURE.md §5.13). No `model` ids. |
 
 ### 14.2 Recording
 
@@ -799,13 +785,13 @@ MIDI 2.0 is not implemented (REQ-MIDI-015). The design does not prevent it:
 |---|---|---|
 | 1 | `MidiEvent` factories reject every invariant violation of §3 | unit, §3 table |
 | 2 | Encoder produces ENC-01 to ENC-32 byte for byte, never with running status | §4.3–§4.12 |
-| 3 | Decoder handles running status, real-time anywhere, SysEx abort and overflow, orphan data, split input | DEC-01 to DEC-17 |
+| 3 | Decoder handles running status, real-time anywhere, SysEx abort and overflow, orphan data, split input | DEC-01 to DEC-17 (DEC-03, DEC-04 removed) |
 | 4 | 14-bit assembly only for declared pairs; lone MSB emitted with `lsbPending` | ASM-01 to ASM-06 |
 | 5 | NRPN/RPN state machine with interleaving, increments, null and recovery | ASM-07 to ASM-16 |
-| 6 | Value pipeline rounding, reversed ranges, curves, inverse and round-trip property | VAL-01 to VAL-24, §6.2 property test |
+| 6 | Value pipeline rounding, reversed ranges, inverse and round-trip property | VAL-01 to VAL-24 (VAL-08 to VAL-11 and VAL-18 removed), §6.2 property test |
 | 7 | Relative encodings and accumulator | REL-01 to REL-08 |
-| 8 | Button, pad and keyboard behaviours; trigger pulse | CTL-01 to CTL-09 |
-| 9 | Feedback rules 1–9, touch priority for multi-channel controls, touch-race rewrite in `pullFrame`, no forwarding | FB-01 to FB-11 |
+| 8 | Button, pad and keyboard behaviours; trigger pulse | CTL-01 to CTL-11 |
+| 9 | Feedback rules 1–9, touch priority for multi-channel controls, touch-race rewrite in `pullFrame`, no forwarding | FB-01 to FB-12 |
 | 10 | Dedup always on; `lastRaw` updated by inbound and reset on connect | §10.1, §12.3, FB-08 |
 | 11 | Rate limiter never delays the first message after idle; latest wins; no `maxRate` on note bindings | RL-01 to RL-06 |
 | 12 | Multi-message sequences are one `send` call | §10.3, ENC-11, ENC-24 |

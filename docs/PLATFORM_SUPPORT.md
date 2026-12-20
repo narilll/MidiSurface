@@ -63,7 +63,7 @@ The minimum OS values are the owner's proposal (K12). They stay provisional unti
 | Item | Decision | Status |
 |---|---|---|
 | Framework | JUCE 9.0.x, pinned to a tag as a git submodule at `external/JUCE`. Latest stable at the evidence date: 9.0.7 (2026-12-07). | `Verified (docs)` |
-| Use of JUCE | Only in adapter modules (`ms_midi_juce`, `ms_ui_juce`). The pure C++20 core has no JUCE dependency. | Plan decision |
+| Use of JUCE | Only in the adapters `ms_midi_juce` and `ms_ui_juce` and the composition root `app`. The pure C++20 core has no JUCE dependency. | Plan decision |
 | Language and build | C++20, CMake. | `Verified (docs)` |
 | iOS generator | Xcode generator. | `Verified (docs)` |
 | App Store uploads | Since 2026-04-28 they require Xcode 26 or later with the iOS/iPadOS 26 SDK. | `Verified (docs)` |
@@ -304,7 +304,7 @@ Only permissively licensed dependencies are allowed. Exactly three are planned, 
 
 | Dependency | Used for | Used in |
 |---|---|---|
-| JUCE | UI and MIDI device access | Adapters only (`ms_midi_juce`, `ms_ui_juce`) |
+| JUCE | UI and MIDI device access | The adapters `ms_midi_juce` and `ms_ui_juce` and the composition root `app` |
 | Catch2 (v3) | Tests | Test targets |
 | nlohmann/json | JSON storage | `ms_storage` only |
 

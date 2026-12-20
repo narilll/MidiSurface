@@ -6,17 +6,31 @@
     "name": "Minimal"
   },
   "ports": [
-    { "id": "main", "name": "Main" }
+    {
+      "id": "main",
+      "name": "Main"
+    }
   ],
   "defaults": {
     "port": "main",
     "channel": 1
   },
+  "theme": {
+    "baseTheme": "builtin.dark"
+  },
   "layoutVariants": [
     {
       "id": "default",
       "name": "Default",
-      "canvas": { "width": 1024, "height": 768 }
+      "canvas": {
+        "width": 1024,
+        "height": 768
+      },
+      "fit": "contain",
+      "grid": {
+        "size": 8,
+        "snap": true
+      }
     }
   ],
   "pages": [
@@ -28,12 +42,17 @@
           "id": "cutoff",
           "type": "knob",
           "name": "Cutoff",
+          "props": {},
+          "style": {},
           "bindings": [
             {
               "id": "cc74",
               "source": "value",
               "direction": "out",
-              "message": { "type": "cc", "controller": 74 }
+              "message": {
+                "type": "cc",
+                "controller": 74
+              }
             }
           ]
         }
@@ -41,10 +60,16 @@
       "layouts": {
         "default": {
           "placements": {
-            "cutoff": { "x": 64, "y": 64, "width": 88, "height": 106 }
+            "cutoff": {
+              "x": 64,
+              "y": 64,
+              "width": 88,
+              "height": 106
+            }
           }
         }
       }
     }
-  ]
+  ],
+  "presets": []
 }

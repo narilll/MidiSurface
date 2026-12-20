@@ -22,7 +22,7 @@ Each principle is tied to a line of brief §10 and has a consequence a reviewer 
 | P3 | **Dark, quiet, legible.** Neutral dark surfaces carry colour only where it means something. | "Moderní dark mode." / "Vysoká čitelnost." | Surfaces are neutral greys with no hue. Text contrast guarantees in §5.4 are tested. Minimum on-surface text is 11 pt. |
 | P4 | **The finger wins.** What is under a finger follows it on the next frame; nothing is eased, delayed or smoothed. | "Dobrá ergonomie při živém ovládání." / "Plynulé animace." | Values are never tweened (§9). MIDI output never waits for a frame or an animation. Minimum touch target 44 × 44 pt for interactive controls (§7.5). |
 | P5 | **One system, tokens only.** Every colour, size, duration and font size comes from a named token. | "Konzistentní design system." / "Uživatelsky konfigurovatelné barvy." / "Vlastní vizuální témata." | No literal colour or dimension in `ms_ui_juce` drawing code; a lint rule (`AGENTS.md`) greps for hex literals and fails. Per-control colour is a palette slot reference. Themes change colours, never geometry. |
-| P6 | **Space belongs to the performer.** | "Maximální využití dostupného prostoru." / "Čisté a minimalistické rozhraní." | Performance Mode chrome is one strip of 36 pt or less. Control bodies have at most 8 pt inner padding; labels sit in a single 18 pt row. No ornamental frames around the canvas. |
+| P6 | **Space belongs to the performer.** | "Maximální využití dostupného prostoru." / "Čisté a minimalistické rozhraní." | Performance Mode chrome is one strip of 44 pt, the minimum touch target (§7.5). Control bodies have at most 8 pt inner padding; labels sit in a single 18 pt row. No ornamental frames around the canvas. |
 | P7 | **Smooth by budget, not by effects.** Smoothness comes from holding 60 fps (120 fps on ProMotion), not from animation. | "Plynulé animace." | The rendering rules in §2 apply to every control and are checked in review and by the G2 benchmark. |
 
 ---
@@ -82,7 +82,7 @@ The JSON keys are owned by `DATA_MODEL.md`; the referenced values are defined he
 | `showValue` | `true` / `false` (brief §6 "Zobrazení aktuální hodnoty") | per control, §11 | MVP |
 | `variant` | Control-specific variant id listed in §11 | first listed variant | V1 (MVP uses the default variant only, except `button.behavior`-driven looks) |
 | `icon` | Icon id from §10.3 | none | V1 |
-| `font` | `type.size.*` step and `type.weight.*` for label/value text | per control | V1 |
+| `font` | `type.size.*` step and `type.weight.*` for label/value text | per control | V1; for the `label` control type size, weight and alignment are MVP (REQ-CFG-025) |
 
 New controls get `palette.amber`. Warm controls on cool cyan editor tooling keep content and tooling apart at a glance.
 
@@ -214,7 +214,7 @@ Implemented once in `ms_design`; used for the built-in slots (the table above is
 | Body text and values (`text.primary`, `text.secondary`) on any surface | 4.5:1 (`text.primary` reaches 7:1 everywhere) |
 | `text.tertiary` on base, chrome, raised, overlay | 4.5:1 |
 | Palette base vs raised surface and vs track | 3:1 |
-| Palette base vs its dim (on/off, pressed/idle) | 3.5:1 |
+| Palette base vs its dim (on/off, pressed/idle) | 3.7:1 |
 | `onColor` text on every built-in palette base | 4.5:1 |
 | Interactive boundaries (`border.control`) on base, chrome, raised | 3:1 |
 | Disabled content | none (WCAG exemption) |
@@ -246,7 +246,7 @@ Every state differs from its neighbour by at least one non-hue cue: luminance st
 ### 6.1 Typeface strategy
 
 - **Default: the platform system UI typeface** — SF Pro on iPadOS, iOS and macOS (Segoe UI on Windows and Roboto on Android, FUT). It is tuned for small sizes on these screens, has optical sizes, costs no bundle size or licence, and matches the platform chrome.
-- `ms_ui_juce` obtains it through JUCE's default sans-serif typeface. PoC check (task in `BACKLOG.md`): the resolved family is SF Pro, not Helvetica. Fallback if it is not: bundle **Inter 4** (SIL Open Font License) and use it on all platforms.
+- `ms_ui_juce` obtains it through JUCE's default sans-serif typeface. PoC check (task in `BACKLOG.md`): the resolved family is SF Pro, not Helvetica. If it is not, bundling a typeface would be a fourth external dependency and needs an ADR and the owner's approval (candidate: Inter 4, SIL Open Font License).
 - **Tabular figures without font features.** Values must not jitter as digits change. `ms_ui_juce` draws value strings with a fixed digit cell: each digit 0–9 is centred in a cell as wide as the widest digit of that font and size (measured once per font). This works with any typeface, including custom fonts in V1.
 - Per-control font choice (family from the system list, size, weight) is V1. Custom theme typeface is V1.
 
@@ -418,7 +418,7 @@ On the canvas: controls sit on `surface.base` or on a group's `surface.chrome` f
 
 ### 9.4 Reduced motion
 
-When the OS "Reduce Motion" setting is on (read by `platform_apple`): every duration except `holdConfirm` and `feedbackHold` becomes 0 ms; chrome elements appear and disappear without movement; the learn pulse is replaced by a static 2 pt dashed outline; the drum-pad decay becomes an instant return to dim on release. Information is unchanged.
+Following the operating system's "Reduce Motion" setting is `FUT (owner decision)`: no requirement asks for it and no port carries the setting (RISKS.md section 6, question 13). Until then every duration is the token value of §9.1.
 
 ---
 
@@ -665,12 +665,12 @@ Chrome uses the app theme (`builtin.dark`), never the project theme (§13).
 | 12.2 | Control palette | Side panel 280 pt wide (iPad, macOS); bottom sheet at 50 % height on iPhone (V1). Tiles 76 × 76 pt in a grid, gap `space.2`; `ctl.*` icon 28 pt `text.secondary`, caption `2xs` `text.secondary`; pressed tile `surface.pressed`. Drag preview: the control at default size with a 2 pt `state.selected` outline (editor chrome, outside the §2 budget) |
 | 12.3 | Inspector | Side panel 320 pt (iPad, macOS), sheet on iPhone (V1). Section header `sm` semibold caps `text.secondary`, 32 pt tall. Rows 44 pt: field label `sm` `text.secondary`, value `md` `text.primary`. Inputs: `surface.sunken`, 1 pt `border.default`, `radius.md`, height 36 pt; focus 2 pt `accent.default` ring. Invalid input: 1 pt `state.error` border plus `error` icon and message `2xs` `state.error` below |
 | 12.4 | Colour picker (in inspector) | 14 palette swatches, 32 pt circles in 44 pt cells, 7 per row. Selected: 2 pt `text.primary` ring with 2 pt gap and a `check` icon in `onColor`; slot name shown as text below the grid. V1: "Custom" cell opening a hex field and HSV picker |
-| 12.5 | Page tabs | Height 40 pt (Edit), 36 pt (Performance strip). Tab min width 88 pt, padding `space.3`. Inactive `sm` medium `text.secondary`; active `sm` semibold `text.primary` with 2 pt `accent.default` underline. `pageAdd` button at the end (Edit only) |
+| 12.5 | Page tabs | Height 44 pt in Edit Mode and in the Performance strip (§7.5). Tab min width 88 pt, padding `space.3`. Inactive `sm` medium `text.secondary`; active `sm` semibold `text.primary` with 2 pt `accent.default` underline. `pageAdd` button at the end (Edit only) |
 | 12.6 | Canvas overlay | Grid: minor 1 pt `editor.gridMinor` lines, major 1 pt `editor.gridMajor`; Edit Mode only. Selection, handles, hover: §11.0. Alignment guides: 1 pt `editor.guide` lines extended across the canvas; distance labels `2xs` semibold `text.onColor` on `editor.guide`, `radius.full`, height 16 pt. Marquee selection: 1 pt `state.selected` border with fill `#38C8F01F`. Guides appear and disappear instantly |
 | 12.7 | Dialogs, popovers, menus | Dialog: width 480 pt (iPad, macOS), screen width − 32 pt on iPhone; `surface.overlay`, 1 pt `border.default`, `radius.lg`, padding `space.6`; title `lg` semibold; body `md` `text.secondary`; buttons 44 pt tall, `radius.md`: primary `accent.default` + `text.onColor`, secondary `surface.pressed` + `text.primary`, destructive `state.error` + `text.onColor`; scrim behind. Popover/menu: max width 360 pt, `surface.overlay`, 1 pt `border.strong`, `radius.lg`, rows 44 pt, no arrow. Enter `chrome` 160 ms (opacity 0 → 1 and 8 pt slide), exit `chromeExit` 120 ms |
 | 12.8 | Toasts | Bottom centre, 16 pt above the safe area; min height 44, max width 480 pt; `surface.overlay`, 1 pt `border.default`, `radius.md`, padding `space.3`; icon 18 pt in the state colour (`info` `text.secondary`, `warning`, `error`, `check` `state.success`) plus `md` `text.primary`. Never cover the canvas in Performance Mode: they appear only in Edit Mode or inside the Performance strip as a status line |
-| 12.9 | Connection status indicator | 8 pt symbol + `sm` medium text (logical port summary, e.g. "main → IAC Bus 1"). Connected: filled circle `state.success`. Partial (some logical ports unmapped): half-filled circle `state.warning`. Disconnected: hollow 1.5 pt ring with a diagonal slash `state.error`. None configured: hollow ring `text.tertiary`. MIDI activity: two 6 pt triangles (in ▼, out ▲) in `text.secondary`, lit `text.primary` for `activity` 100 ms. In Edit Mode a tap opens the MIDI connection screen; in Performance Mode the indicator is display-only (`UI_UX_SPEC.md`) |
-| 12.10 | Performance strip | Optional top strip, 36 pt, `surface.chrome`, 1 pt `border.subtle` below, inside the safe area. Contains page tabs, connection indicator and the `lock` exit button; the exit button shows a 2 pt `accent.default` progress ring filling over `holdConfirm`. Whether it is shown, hidden or collapsible is `UI_UX_SPEC.md`'s decision |
+| 12.9 | Connection status indicator | 8 pt symbol + `sm` medium text (logical port summary, e.g. "main → IAC Bus 1"). Connected: filled circle `state.success`. Partial (some logical ports unmapped): half-filled circle `state.warning`. Disconnected: hollow 1.5 pt ring with a diagonal slash `state.disconnected`. None configured: hollow ring `text.tertiary`. MIDI activity: two 6 pt triangles (in ▼, out ▲) in `text.secondary`, lit `text.primary` for `activity` 100 ms. In Edit Mode a tap opens the MIDI connection screen; in Performance Mode the indicator is display-only (`UI_UX_SPEC.md`) |
+| 12.10 | Performance strip | Top strip, 44 pt (§7.5), `surface.chrome`, 1 pt `border.subtle` below, inside the safe area. Contains page tabs, connection indicator and the `lock` exit button; the exit button shows a 2 pt `accent.default` progress ring filling over `holdConfirm`. Whether it is shown, hidden or collapsible is `UI_UX_SPEC.md`'s decision |
 
 ---
 

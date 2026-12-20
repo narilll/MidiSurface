@@ -203,7 +203,7 @@ The plan implements vertical and horizontal fader as one control type with an or
 | REQ-CFG-004 | The user shall be able to set a control's position and size as numbers. | MVP | §6 | unit |
 | REQ-CFG-005 | The user shall be able to set a control's colour. | MVP | §6, §10 | unit + golden |
 | REQ-CFG-006 | The user shall be able to choose a control's visual style from the styles the theme provides. | V1 | §6 | unit + golden |
-| REQ-CFG-007 | The user shall be able to set a control's font from the fonts the design system provides. | V1 | §6 | unit + golden |
+| REQ-CFG-007 | The user shall be able to set a control's font from the fonts the design system provides (text size and weight of a label are covered by REQ-CFG-025). | V1 | §6 | unit + golden |
 | REQ-CFG-008 | The user shall be able to set a control's icon from the icon set the design system provides. | V1 | §6 | unit + golden |
 | REQ-CFG-009 | The user shall be able to show or hide the current value on a control. | MVP | §6 | unit + golden |
 | REQ-CFG-010 | The user shall be able to set the minimum and maximum of a control's displayed value. | MVP | §6 | unit |
@@ -221,6 +221,7 @@ The plan implements vertical and horizontal fader as one control type with an or
 | REQ-CFG-022 | Every value channel shall accept zero or more bindings. | MVP | §6 | unit |
 | REQ-CFG-023 | The user shall be able to set the input logical port of each binding. | V1 | §6, §8 | unit |
 | REQ-CFG-024 | The user shall be able to set the output logical port of each binding. | V1 | §6, §8 | unit |
+| REQ-CFG-025 | The user shall be able to set the text size, weight and alignment of a label. | MVP | §6 | unit + golden |
 
 ### 7.6 MIDI — MIDI message types
 
@@ -330,7 +331,7 @@ The plan implements vertical and horizontal fader as one control type with an or
 | REQ-DATA-011 | A project shall contain its MIDI routing configuration as logical port declarations. | MVP | §11, derived (K4) | unit |
 | REQ-DATA-012 | The app shall provide a project library that lists, creates, opens, renames and deletes projects. | MVP | §11, derived (K11) | unit + device |
 | REQ-DATA-013 | The app shall store projects in local device storage. | MVP | §11 | integration |
-| REQ-DATA-014 | The app shall save changes automatically, no later than 2 seconds after an edit and before the app is suspended or closed. | MVP | §11 | unit + device |
+| REQ-DATA-014 | The app shall save changes automatically: a save starts no later than 2 seconds after an edit, and a pending save completes before the app is suspended or closed. | MVP | §11 | unit + device |
 | REQ-DATA-015 | The app shall write project and state files atomically, so an interrupted write never leaves a partially written file. | MVP | §11 | integration |
 | REQ-DATA-016 | The app shall import a project file chosen by the user. | MVP | §11 | integration + device |
 | REQ-DATA-017 | The app shall export a project as a file to a location the user chooses. | MVP | §11 | integration + device |
@@ -354,7 +355,7 @@ The plan implements vertical and horizontal fader as one control type with an or
 | REQ-ARCH-003 | The codebase shall place all platform-specific code in adapter modules. | MVP | §2, §4, §12 | inspection + unit (architecture test) |
 | REQ-ARCH-004 | The codebase shall allow porting to a new platform by adding or changing adapter modules and the composition root only, without changing domain, application or presentation modules. | MVP | §2 | inspection |
 | REQ-ARCH-005 | The codebase shall assign every responsibility named in brief §12 to at least one module; the mapping is recorded in ARCHITECTURE.md. | MVP | §12 | inspection |
-| REQ-ARCH-006 | The codebase shall allow adding a control type by adding new code and registering it, without changing existing modules other than the registration point. | MVP | §4, §6, §12 | inspection + unit |
+| REQ-ARCH-006 | The codebase shall allow adding a control type by adding new code and registering it, without changing existing modules other than the registration point. The one exception is the file-format step of DATA_MODEL.md section 10.3 (schema file, format version, migration entry). | MVP | §4, §6, §12 | inspection + unit |
 | REQ-ARCH-007 | The codebase shall allow adding a MIDI wire encoding (a protocol codec, for example Universal MIDI Packet), a value curve, a relative mode or a transport the same way as a control type (REQ-ARCH-006): by adding new code and registering it. | MVP | §4, §7 | inspection + unit |
 | REQ-ARCH-008 | The codebase shall keep MIDI processing independent of UI modules; MIDI modules shall not depend on any UI module. | MVP | §7, §12 | unit (architecture test) |
 | REQ-ARCH-009 | The codebase shall encode and decode MIDI in platform-independent code; adapters shall only pass raw bytes. | MVP | §7, derived (K7) | unit + inspection |
@@ -367,8 +368,8 @@ The plan implements vertical and horizontal fader as one control type with an or
 | REQ-ARCH-016 | The codebase shall assemble all objects in one composition root and shall contain no singletons or global mutable state. | MVP | §12, derived (Engineering principles) | inspection |
 | REQ-ARCH-017 | The codebase shall contain no code specific to any particular target software, device or vendor. | MVP | §4, §13 | inspection |
 | REQ-ARCH-018 | The codebase shall not depend on any distribution channel. | MVP | §15 | inspection |
-| REQ-ARCH-019 | The codebase shall use JUCE 9.0.x, pinned to a release tag, and only in adapter modules (replaces "JUCE 8" of brief §3). | MVP | §3 | inspection |
-| REQ-ARCH-020 | The codebase shall use JUCE GUI classes (components with custom drawing and LookAndFeel) only in the UI adapter, so that the gate G2 fallback replaces that module alone. | MVP | §3, derived (G2) | unit (architecture test) |
+| REQ-ARCH-019 | The codebase shall use JUCE 9.0.x, pinned to a release tag, and only in the adapter modules `midi_juce` and `ui_juce` and the composition root `app` (replaces "JUCE 8" of brief §3). | MVP | §3 | inspection |
+| REQ-ARCH-020 | The codebase shall use JUCE GUI classes (components with custom drawing and LookAndFeel) only in the UI adapter and, for the application entry point, the composition root `app`, so that the gate G2 fallback replaces the UI adapter alone. | MVP | §3, derived (G2) | unit (architecture test) |
 | REQ-ARCH-021 | The codebase shall implement the project model as its own typed C++20 model, not as `juce::ValueTree` (replaces the ValueTree preference of brief §3). | MVP | §3 | inspection |
 | REQ-ARCH-022 | The codebase shall confine CoreMIDI and Objective-C++ to the Apple platform adapter. | MVP | §3 | unit (architecture test) |
 | REQ-ARCH-023 | The codebase shall confine the third-party JSON library to project storage. | MVP | §3 | unit (architecture test) |
@@ -472,6 +473,7 @@ Assignments made by this document where K11 does not name the item, following K1
 | Keep display awake | REQ-PERF-008 | MVP | An auto-locked screen leaves Performance Mode unintentionally, which brief §5 asks to prevent; the cost is one system call. |
 | Name, label, position, size, colour, show value, min/max, default, sensitivity, inversion, linear curve | REQ-CFG-002 to -005, -009 to -014 | MVP | Needed to make MVP control types usable; inspector is MVP. |
 | Visual style, font, icon | REQ-CFG-006 to -008 | V1 | Depend on themes and design-system assets, which K11 places in V1. |
+| Label text size, weight and alignment | REQ-CFG-025 | MVP | The label is an MVP control type (K11) and cannot serve as a heading or a caption with a single fixed text style. |
 | Non-linear curves, stepping | REQ-CFG-015, REQ-CFG-016 | V1 | Refinements not required by any MVP control type. |
 | Absolute and relative touch modes | REQ-CFG-017, REQ-CFG-018 | MVP | Basic fader and knob interaction; distinct from MIDI relative modes (V1). |
 | Per-binding input and output port | REQ-CFG-023, REQ-CFG-024 | V1 | Requires several logical ports, which K11 places in V1. |
@@ -599,7 +601,7 @@ Every bullet-list item of brief sections 2–16, in order, with obligation-carry
 | §6 | Název a popisek. | REQ-CFG-002, REQ-CFG-003 |
 | §6 | Pozici a velikost. | REQ-CFG-004 |
 | §6 | Barvu a vizuální styl. | REQ-CFG-005, REQ-CFG-006 |
-| §6 | Font a ikonu. | REQ-CFG-007, REQ-CFG-008 |
+| §6 | Font a ikonu. | REQ-CFG-007, REQ-CFG-008, REQ-CFG-025 |
 | §6 | Zobrazení aktuální hodnoty. | REQ-CFG-009 |
 | §6 | Minimální a maximální hodnotu. | REQ-CFG-010 |
 | §6 | Výchozí hodnotu. | REQ-CFG-011 |

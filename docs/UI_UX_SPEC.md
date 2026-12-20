@@ -43,7 +43,6 @@ All timing and distance thresholds live in one constants header of `presentation
 | `kFineFactor` | 0.1 | Fine adjustment |
 | `kKnobDragDistance` | 200 screen pt | Knob and encoder relative drag (DATA_MODEL.md §4.0 `D`) |
 | `kWheelStep` | 0.01 of range per wheel line | Mouse wheel |
-| `kWheelTouchedHold` | 300 ms after the last wheel event | Touch priority for wheel input |
 | `kBusyIndicatorDelay` | 300 ms | Progress indicators |
 | `kDeviceToastCoalesce` | 1000 ms | Device arrival toasts |
 
@@ -90,8 +89,8 @@ The top-level state is `application::AppMode` (`LibraryMode`, `EditMode`, `Perfo
 
 | # | From | Trigger | To | Effects |
 |---|---|---|---|---|
-| UX-APP-01 | launch | app start | Library | The card of `preferences.lastProjectId` is scrolled into view and highlighted (`color.accent.dim`). |
-| UX-APP-02 | Library | tap/click a card | Edit Mode | Project loads (ARCHITECTURE.md §8d); opens on the runtime state's current page, else the first page; editor zoom Fit. `lastProjectId` written. |
+| UX-APP-01 | launch | app start | Library | The Library shows the top of the card grid (UX-LIB-01); no card is highlighted. |
+| UX-APP-02 | Library | tap/click a card | Edit Mode | Project loads (ARCHITECTURE.md §8d); opens on the runtime state's current page, else the first page; editor zoom Fit. |
 | UX-APP-03 | Library | "Perform" button on a card | Performance Mode | Same load; enters Performance Mode directly. |
 | UX-APP-04 | Edit Mode | Perform button, ⌘E | Performance Mode | ARCHITECTURE.md §8f: selection and learn state discarded, pending autosave flushed, keep-awake on. Current page kept. |
 | UX-APP-05 | Performance Mode | exit hold (section 6.3) | Edit Mode | Active pointers cancelled, keep-awake off. Current page kept; editor zoom and scroll restored to the values before UX-APP-04. |
@@ -340,7 +339,7 @@ Owner: `EditorCanvasModel` using `layout::snapToGrid`. All values are computed i
 
 ### 5.7 Pages
 
-Owner: `EditorCanvasModel`. Page tabs follow DESIGN_SYSTEM.md §12.5 (REQ-EDIT-018, REQ-EDIT-019).
+Owner: `EditorCanvasModel`. Page tabs follow DESIGN_SYSTEM.md §12.5 and are 44 pt high (REQ-EDIT-018, REQ-EDIT-019).
 
 | Rule | Statement |
 |---|---|
@@ -376,8 +375,8 @@ The inspector is generated from the control type's `PropertyDescriptor`s and `St
 | Appearance | Colour | `style.color` | all except divider, group | colour picker (DESIGN_SYSTEM.md §12.4) | MVP (custom V1) |
 | Appearance | Show value | `style.showValue` | per DATA_MODEL.md §7.2 | switch | MVP |
 | Appearance | Decimals, Unit | `props.decimals`, `props.unit` | per §4.1 | numeric, text | MVP |
-| Appearance | Font | `style.font` (size, weight; family V1) | label MVP; others V1 | menus | MVP / V1 |
-| Appearance | Align | `style.align` | label (MVP), valueDisplay (V1) | segmented | MVP / V1 |
+| Appearance | Font | `style.font` (size, weight; family V1) | label MVP (REQ-CFG-025); others V1 | menus | MVP / V1 |
+| Appearance | Align | `style.align` | label (MVP, REQ-CFG-025), valueDisplay (V1) | segmented | MVP / V1 |
 | Appearance | Style | `style.variant` | group `filled` MVP; fader, button, led, meter, divider, other group values V1 | segmented or menu | MVP / V1 |
 | Appearance | Fill origin, Colour mode, Dimmable | `style.fillOrigin`, `style.colorMode`, `style.dimmable` | knob, meter, led | segmented, switch | V1 |
 | Appearance | Icon | `style.icon` | button, drumPad | icon menu | V1 |
@@ -428,9 +427,9 @@ The inspector is generated from the control type's `PropertyDescriptor`s and `St
 | UX-BIND-02 | Tapping a row pushes the binding editor into the inspector panel; "‹ Bindings" returns. Each committed field is one `SetBindingCommand` (one undo step). |
 | UX-BIND-03 | **Add** creates a binding (id per DATA_MODEL.md's id generation rule) with: source = the first value channel; direction `in` for display-only types, else `inout`; message `cc` with the lowest controller in 1–119 not used by any `cc` binding with the same effective channel and port in the project (1 if all are used); for `drumPad` and `keyboard` message `note` instead (drumPad: lowest unused note from 36; keyboard: the keyboard form); range absent. The new binding's editor opens. |
 | UX-BIND-04 | Message types offered: MVP `note`, `cc`, `programChange`, `pitchBend`, `channelPressure`; V1 adds `cc14`, `polyPressure`, `nrpn`, `rpn`, `sysex`, `realtime`. Only types compatible with the source kind are offered (`E_MESSAGE_INCOMPATIBLE`). Changing the type keeps `channel` and resets the type's other fields to: note 60, controller per UX-BIND-03, program absent ("Value from control"), parameter 0, resolution 14, range absent. |
-| UX-BIND-05 | Direction is fixed to "In" for display-only types and to "Out" for event messages (`programChange` with a program, `realtime`, `sysex` without placeholders); the segmented control then shows only the allowed value. |
+| UX-BIND-05 | Direction is fixed to "In" for display-only types and to "Out" for event messages (`programChange` with a program, `realtime`, `sysex`); the segmented control then shows only the allowed value. Received SysEx appears in the monitor only (REQ-MIDI-012). |
 | UX-BIND-06 | Channel menu: "Default (N)" (omits `message.channel`) and 1–16. Number fields accept 0–127 (note, controller, program, poly note), 0–31 (`cc14`), 0–16383 (NRPN/RPN parameter). Range fields accept the message resolution (`E_RANGE_RESOLUTION`) and are hidden for event messages and relative bindings. |
-| UX-BIND-07 | V1 fields: output and input port menus ("Default (<port name>)" plus declared ports; hidden for the direction that does not apply), transform curve, relative mode (Off, Two's complement, Sign magnitude, Binary offset) with steps per range 1–16384, max rate 1–1000 messages/s (empty = unlimited), SysEx data as space-separated tokens: decimal 0–127, hex `0x00`–`0x7F`, or `value`, `valueMsb`, `valueLsb`; errors per `E_SYSEX_TEMPLATE`. |
+| UX-BIND-07 | V1 fields: output and input port menus ("Default (<port name>)" plus declared ports; hidden for the direction that does not apply), relative mode (Off, Two's complement, Sign magnitude, Binary offset) with steps per range 1–16384, max rate 1–1000 messages/s (empty = unlimited), SysEx data as space-separated tokens: decimal 0–127, hex `0x00`–`0x7F`, or `value`, `valueMsb`, `valueLsb`; errors per `E_SYSEX_TEMPLATE`. |
 | UX-BIND-08 | "Delete binding" removes the binding without confirmation (one undo step) and returns to the list. |
 
 ### 5.11 MIDI Learn — `BindingEditorModel` (REQ-MAP-001)
@@ -474,8 +473,8 @@ The lock glyph stands for the `lock` icon.
 | Rule | Statement |
 |---|---|
 | UX-PERF-01 | The surface occupies the safe area minus the strip (the Performance area, section 10.3), fitted by the variant's `fit` (REQ-PERF-001, REQ-LAYOUT-004, REQ-LAYOUT-005); unused area is `color.surface.base`. On iPadOS and iOS the status bar is hidden, the home indicator auto-hides and system edge gestures are deferred on all four edges where the platform allows. These three are the responsibility of the `ui_juce` adapter while `PerformanceView` is shown (no port; device scenario DT-19). On macOS the surface fills the window content area; the window keeps its size and title bar. |
-| UX-PERF-02 | The Performance strip (DESIGN_SYSTEM.md §12.10) is always present and always the same height, so the surface never re-fits because of chrome. Contents left to right: page tabs (only when the project has two or more pages and no page contains a `pageSelector` control), the connection status area, the exit control (`lock`) at the right end. |
-| UX-PERF-03 | **Auto-hide.** The strip has two states of equal height. Expanded: tabs, connection symbol with port summary text (DESIGN_SYSTEM.md §12.9), activity triangles, status messages, exit control with the text "Hold to exit". Collapsed: tabs, connection symbol only, exit icon only. The strip is expanded on entering Performance Mode, on a tap on the status area, on a port status change and on any status message; it collapses `kStripCollapse` after the last of these. Page tabs work in both states. |
+| UX-PERF-02 | The Performance strip (DESIGN_SYSTEM.md §12.10) is always present and always 44 pt high, so the surface never re-fits because of chrome. Contents left to right: page tabs (only when the project has two or more pages and no page contains a `pageSelector` control), the connection status area, the exit control (`lock`) at the right end. |
+| UX-PERF-03 | **Collapse.** The strip has two states of equal height. Expanded: tabs, connection symbol with port summary text (DESIGN_SYSTEM.md §12.9), activity triangles, status messages, exit control with the text "Hold to exit". Collapsed: tabs, connection symbol only, exit icon only. The strip is expanded on entering Performance Mode, on a tap on the status area, on a port status change and on any status message; it collapses `kStripCollapse` after the last of these. Page tabs work in both states. |
 | UX-PERF-04 | No editing gesture exists: no selection, handles, context menu, drag of controls, keyboard editing shortcut or undo (REQ-PERF-002). The only shortcut is the exit hold (UX-PERF-08). Touches and clicks on the strip never reach controls; touches on the surface never reach the strip. |
 | UX-PERF-05 | Toasts never appear in Performance Mode (DESIGN_SYSTEM.md §12.8); notices of any severity are shown as status messages in the strip's status area for `motion.duration.toast` of their severity (errors 5000 ms here, because nothing may need dismissing during play) and leave the connection symbol in its current state. |
 | UX-PERF-06 | Keep-awake: `KeepAwake::setKeepAwake(true)` on entering, `false` on leaving, on suspend and on project close; restored on resume while in Performance Mode (REQ-PERF-008). |
@@ -484,7 +483,7 @@ The lock glyph stands for the `lock` icon.
 
 | Rule | Statement |
 |---|---|
-| UX-PERF-07 | The exit control is the `lock` button at the right end of the strip, in the top-right corner of the safe area; its hit area is the strip height × 44 pt. |
+| UX-PERF-07 | The exit control is the `lock` button at the right end of the strip, in the top-right corner of the safe area; its hit area is 44 × 44 pt. |
 | UX-PERF-08 | Touch-down (or mouse-down) on the exit control starts the hold: the progress ring fills linearly over `kExitHold` (`motion.easing.linear`). The hold completes when the same touch stays down for `kExitHold` and never moves farther than `kExitCancelMargin` outside the hit area. Keyboard: ⌘E held for `kExitHold` (auto-repeat ignored; key-up cancels). |
 | UX-PERF-09 | Release, cancel or leaving the margin before completion removes the ring on the next frame and does nothing else. A release within `kExitHold` additionally shows "Hold to exit" in the strip for 2000 ms. A second touch on the exit control while one is holding is ignored. Touches on controls during the hold are unaffected. |
 | UX-PERF-10 | On completion, MVP: the app enters Edit Mode immediately (UX-APP-05); the holding touch is consumed until it lifts. V1: the Performance menu opens instead (UX-PERF-14). |
@@ -522,8 +521,8 @@ Gesture-to-value logic lives in each control's `ControlBehavior` (`controls`), d
 | UX-CTL-04 | **Fine adjustment.** Touch: in relative mode, a touch that stays within 4 pt for `kFineHold` before moving uses `kFineFactor`; the value text, when shown, is drawn for the duration (even if `showValue` is false). Pointer: holding Shift during a drag or wheel uses `kFineFactor` and turns an absolute drag into a relative one from the current value. |
 | UX-CTL-05 | **Steps** (V1, REQ-CFG-016): relative gestures accumulate an unquantised `p` in `PointerState`, so slow drags still pass step boundaries; only `v` is quantised and the control is drawn at the quantised position. |
 | UX-CTL-06 | **Invert** (REQ-CFG-013): the drawn position follows the finger; the value runs the other way. **Curve** (V1): the drawn position follows the finger linearly; the value follows the curve. |
-| UX-CTL-07 | **Wheel** (pointer, continuous controls): a wheel line changes `p` by `kWheelStep × sensitivity`, or by one step when `steps` ≥ 2; continuous trackpad scrolling changes `p` by `Δpt × sensitivity ÷ kKnobDragDistance`. Vertical scroll up increases; horizontal scroll right increases (`xyPad`: horizontal scroll drives X). The channel counts as touched while wheel events arrive and for `kWheelTouchedHold` after the last. |
-| UX-CTL-08 | **Reset to default**: double-tap (`kDoubleTap`) or ⌥-click sets `v` to `defaultValue` (`defaultX`, `defaultY`) and sends it like a gesture. Double-tap reset applies to knob, encoder and xyPad; faders reset only with ⌥-click (a double-tap on a fader in a live set must not silence a channel). In absolute mode the first tap's jump has already been sent; the reset follows it. |
+| UX-CTL-07 | **Wheel** (pointer, continuous controls): a wheel line changes `p` by `kWheelStep × sensitivity`, or by one step when `steps` ≥ 2; continuous trackpad scrolling changes `p` by `Δpt × sensitivity ÷ kKnobDragDistance`. Vertical scroll up increases; horizontal scroll right increases (`xyPad`: horizontal scroll drives X). |
+| UX-CTL-08 | **Reset to default**: double-tap (`kDoubleTap`; the engine in `control_engine` keeps each control's last tap and tells the behaviour when a tap is the second of a double-tap) or ⌥-click sets `v` to `defaultValue` (`defaultX`, `defaultY`) and sends it like a gesture. Double-tap reset applies to knob, encoder and xyPad; faders reset only with ⌥-click (a double-tap on a fader in a live set must not silence a channel). In absolute mode the first tap's jump has already been sent; the reset follows it. |
 | UX-CTL-09 | **Feedback display** (REQ-MAP-002, REQ-MAP-004; which values apply: MIDI_SPEC.md §9): an applied incoming value is drawn on the next frame with the feedback tick (DESIGN_SYSTEM.md §9.3); a touched control shows no tick and keeps following its touch. |
 | UX-CTL-10 | **Touched visual** appears on the first frame after touch-down and is removed on the first frame after release (DESIGN_SYSTEM.md §11.0); MIDI is sent before the frame is drawn (UX-TOUCH-06). |
 | UX-CTL-11 | **Cancel** (system gesture, call, app suspension, page switch, mode exit): the control's `onCancel` runs (outputs per MIDI_SPEC.md §8 and §13); the touched visual is removed on the next frame. |
@@ -663,7 +662,7 @@ Global panels open modally over the Library or Edit Mode with the dialog contain
 
 | Rule | Statement |
 |---|---|
-| UX-CONN-01 | **This project** (shown only when a project is open): one row per logical port (MVP: one, REQ-CONN-013 is V1) with the port name, its status symbol (DESIGN_SYSTEM.md §12.9) and Input and Output endpoint menus. |
+| UX-CONN-01 | **This project** (shown only when a project is open): one row per logical port (MVP: one row, the project's default port; other declared ports stay in the file and are shown from V1, REQ-CONN-013) with the port name, its status symbol (DESIGN_SYSTEM.md §12.9) and Input and Output endpoint menus. |
 | UX-CONN-02 | Endpoint menu items: "None", then every endpoint of that direction from `EndpointDirectory::list()` sorted by name; the app's own virtual destination (Input menu) and source (Output menu) appear as "MidiSurface (this app)" (MIDI_SPEC.md §12.2). A mapped endpoint that is missing stays listed first as "<name> (not connected)" and selected. Choosing an item writes the device settings immediately and applies the port map; one input and one output endpoint per port (REQ-CONN-014 is V1). |
 | UX-CONN-03 | Status text under each menu: "Connected", "Not connected" (mapped, endpoint missing) or "Not set". The list and statuses update live on hot-plug (REQ-CONN-015) without closing menus that are not open. |
 | UX-CONN-04 | **Bluetooth MIDI**: shown when `BluetoothMidiUi::centralPairingAvailable()`; the button opens the system pairing dialogue (`openCentralPairing`); a paired device then appears as endpoints through hot-plug. |
@@ -721,7 +720,6 @@ Global panels open modally over the Library or Edit Mode with the dialog contain
 
 | Key | Type | Default | Meaning | Written | Rel. |
 |---|---|---|---|---|---|
-| `lastProjectId` | id or `null` | `null` | Last opened project; highlighted at launch (UX-APP-01). Existing key. | On every project open | MVP |
 | `networkSessionEnabled` | boolean | `false` | The network session is enabled at launch and re-asserted on resume (ARCHITECTURE.md §8g). Ignored where `NetworkMidiSession::available()` is false. | UX-CONN-05 | MVP |
 
 ---
@@ -756,7 +754,7 @@ Classes are chosen from the current window width, re-evaluated on every resize a
 
 ### 10.3 Performance area
 
-The Performance area is the safe area of the window minus the Performance strip. It is the viewport for Performance Mode fitting (UX-PERF-01), the reference for the editor's 100 % zoom (UX-CANVAS-01) and the default canvas size of a new project (UX-LIB-05).
+The Performance area is the safe area of the window minus the 44 pt Performance strip. It is the viewport for Performance Mode fitting (UX-PERF-01), the reference for the editor's 100 % zoom (UX-CANVAS-01) and the default canvas size of a new project (UX-LIB-05).
 
 ### 10.4 Layout variant selection (K5)
 
@@ -790,7 +788,7 @@ Banners sit under the Edit Mode toolbar or the Library header, full width, `colo
 |---|---|
 | UX-NOTE-04 | `portUnmapped` and `portMissing` (REQ-CONN-017, RISK-14) are re-evaluated on every port status change and disappear when the port connects. |
 | UX-NOTE-05 | `saveFailed` disappears after the next successful save. |
-| UX-NOTE-06 | `projectWarnings` is raised when a project opens with warning issues (e.g. `W_FEATURE_NOT_SUPPORTED`); `settingsReset` at start-up when the settings file was replaced (DATA_MODEL.md §9.2). |
+| UX-NOTE-06 | `projectWarnings` is raised when a project opens with warning issues (e.g. `W_PLACEMENT_BELOW_MINIMUM`); `settingsReset` at start-up when the settings file was replaced (DATA_MODEL.md §9.2). |
 
 ### 11.3 Validation errors
 
@@ -902,7 +900,7 @@ Pointer behaviour (macOS, iPadOS with a pointer): the hover outline (`color.edit
 | Edit Mode on iPad and Mac: add, select, marquee, move, resize, snap, nudge, clipboard, delete, arrange, undo/redo, pages, drag into/out of groups | MVP | REQ-EDIT-001 to -007, -010, -011, -013, -014, -018, -019, REQ-CTRL-015, REQ-LAYOUT-007 to -009, -012 |
 | Group/ungroup commands; align and distribute | V1 | REQ-EDIT-008, -009, -012 |
 | Edit Mode compact layout (iPhone) | V1 | REQ-LAYOUT-002 |
-| Inspector (MVP keys), binding editor, MIDI Learn, preview by mode switch | MVP | REQ-EDIT-015 to -017, -020, REQ-CFG-001 to -005, -009 to -014, -017 to -022, REQ-MAP-001 |
+| Inspector (MVP keys), binding editor, MIDI Learn, preview by mode switch | MVP | REQ-EDIT-015 to -017, -020, REQ-CFG-001 to -005, -009 to -014, -017 to -022, -025, REQ-MAP-001 |
 | Inspector and binding V1 keys (style, font, icon, curve, steps, ports, relative, max rate, SysEx) | V1 | REQ-CFG-006 to -008, -015, -016, -023, -024, REQ-MAP-005, REQ-MAP-009 |
 | Performance Mode: strip, exit hold, keep-awake, page tabs, multitouch | MVP | REQ-PERF-001 to -005, -007, -008, REQ-MAP-004 |
 | Performance menu and project switching | V1 | REQ-PERF-006 |
@@ -920,7 +918,7 @@ Pointer behaviour (macOS, iPadOS with a pointer): the hover outline (`color.edit
 
 | # | Question | Proposal in this draft |
 |---|---|---|
-| UQ1 | The brief asks for Performance Mode chrome that auto-hides. Fully hiding the strip would either re-fit the surface under the fingers or cover controls, and would make page switching take two taps (REQ-PERF-005). Is a strip that stays in place and collapses to tabs, a status dot and the lock icon acceptable as "auto-hide"? | Yes (UX-PERF-02, UX-PERF-03). |
+| UQ1 | The brief asks Performance Mode to make maximum use of the display area (REQ-PERF-001). Fully hiding the strip would either re-fit the surface under the fingers or cover controls, and would make page switching take two taps (REQ-PERF-005). Does a strip that stays in place and collapses to tabs, a status dot and the lock icon satisfy REQ-PERF-001? | Yes (UX-PERF-02, UX-PERF-03). |
 | UQ2 | Is a 1000 ms hold on the corner lock control enough protection, or should it be longer (for example 2000 ms) or user-configurable? | 1000 ms, fixed (`motion.duration.holdConfirm`). |
 | UQ3 | Should double-tap reset faders as it does knobs and XY pads? A stray double-tap on a fader would jump a volume to its default. | No; faders reset with ⌥-click only (UX-CTL-08). |
 | UQ4 | Should Performance Mode lock the screen orientation on iPad and iPhone to the orientation in which it was entered, so that a turned device does not re-fit the surface during a set? | No lock; both orientations work (REQ-LAYOUT-003). |

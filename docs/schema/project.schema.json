@@ -869,24 +869,6 @@
       ],
       "description": "Relative encoder mode (V1)."
     },
-    "transform": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "curve": {
-          "enum": [
-            "linear",
-            "exponential",
-            "logarithmic",
-            "sCurve"
-          ]
-        }
-      },
-      "required": [
-        "curve"
-      ],
-      "description": "Per-binding curve (V1)."
-    },
     "binding": {
       "type": "object",
       "additionalProperties": false,
@@ -917,9 +899,6 @@
         },
         "range": {
           "$ref": "#/$defs/range"
-        },
-        "transform": {
-          "$ref": "#/$defs/transform"
         },
         "relative": {
           "$ref": "#/$defs/relative"
@@ -1074,6 +1053,126 @@
                 },
                 "required": [
                   "type"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "maxRate"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "realtime"
+                    ]
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "maxRate"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "object",
+                "required": [
+                  "program"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "maxRate"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "sysex"
+                    ]
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          "then": {
+            "properties": {
+              "direction": {
+                "const": "out"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "sysex"
+                  },
+                  "data": {
+                    "type": "array",
+                    "not": {
+                      "contains": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "type",
+                  "data"
                 ]
               }
             },
@@ -2185,13 +2284,6 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "label": {
-              "type": "string",
-              "minLength": 0,
-              "maxLength": 64,
-              "default": "",
-              "description": "Caption drawn on the surface (REQ-CFG-003). Empty string hides the label row."
-            },
             "lowNote": {
               "type": "integer",
               "minimum": 0,
@@ -2600,7 +2692,8 @@
           "additionalProperties": false,
           "properties": {
             "color": {
-              "$ref": "#/$defs/colorRef"
+              "$ref": "#/$defs/colorRef",
+              "default": "color.text.primary"
             },
             "font": {
               "$ref": "#/$defs/font"

@@ -50,7 +50,7 @@ Catch2 naming for every kind: the test case name is `<Subject> <behaviour>[ when
 - **Runs:** like unit tests, on all CI jobs.
 
 ### 3.4 Adapter integration
-- **Purpose:** prove `midi_juce` (and the automatable parts of `platform_apple` and `ui_juce`) against real CoreMIDI and JUCE: the four routing contract suites against `JuceMidiBackend`, virtual-port loopback, hot-plug of virtual endpoints, `close` without late callbacks (`ARCHITECTURE.md` §17 question 2), atomic file writes, composition-root smoke test.
+- **Purpose:** prove `midi_juce` (and the automatable parts of `platform_apple` and `ui_juce`) against real CoreMIDI and JUCE: the four routing contract suites against `JuceMidiBackend`, virtual-port loopback, hot-plug of virtual endpoints, `close` without late callbacks (`ARCHITECTURE.md` §17 question 2), atomic file writes, composition-root smoke test, and `SchemaMatchesRegistry` (for every type registered by `controls`, `docs/schema/project.schema.json` defines the same `props` keys, value types, defaults and constraints, `style` keys and binding sources; the schema may define types and keys the build does not register).
 - **Location:** `tests/integration/` → `tests_integration`; adapter contract instantiations in `adapters/<name>/tests/`.
 - **May touch:** CoreMIDI virtual endpoints created by the test, temporary directories, JUCE message loop. **Must not:** depend on hardware devices or on endpoints it did not create.
 - **Example:** `"midi_juce loopback: 60 s at 1000 msg/s through virtual ports loses and reorders nothing"`, tags `[integration][adapter]`.
@@ -221,12 +221,12 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 ### 8.4 `model`
 - **Behaviours:** every registry-independent invariant has a passing and a failing construction test asserting code and JSON Pointer path (`DATA_MODEL.md` §11.2 codes with stage 2a); several violations in one document are all reported; with-copies leave the original unchanged and share untouched parts (pointer equality); `Binding::valueKind()`; warnings `W_THEME_UNKNOWN_TOKEN`, `W_PAGE_LAYOUT_MISSING`, `W_CONTROL_UNPLACED` returned beside a successful value.
 - **Kinds:** unit.
-- **Edge cases:** nesting depth exactly 8 and 9; 1000 and 1001 controls on a page; duplicate id across pages; placement exactly on the canvas edge; issue count capped at 100.
+- **Edge cases:** nesting depth exactly 8 and 9; 1000 and 1001 controls on a page; duplicate id across pages; placement exactly on the canvas edge; issue count capped at 100; a curve id is a validated string, not an enumeration (registration is checked in `registry`).
 
 ### 8.5 `registry`
-- **Behaviours:** registration, duplicate-id rejection, lookup; `effectiveProperty`, `isPersistent`; `validate` with one fixture per stage-2b code of `DATA_MODEL.md` §11.2, including `E_TYPE_NOT_SUPPORTED`, `E_FEATURE_NOT_SUPPORTED` and `E_MESSAGE_INCOMPATIBLE`.
-- **Kinds:** unit.
-- **Edge cases:** `children` on a non-container (`E_UNKNOWN_KEY` at `…/children`); `W_PLACEMENT_BELOW_MINIMUM` at exactly the minimum; button `value` persistence by `behavior`.
+- **Behaviours:** registration, duplicate-id rejection, lookup; `effectiveProperty`, `isPersistent`; `validate` owns every per-type rule (`DATA_MODEL.md` §11.1 stage 2b) and has one fixture per code that §11.2 assigns to stage 2b, asserting code and path: `E_TYPE_NOT_SUPPORTED` (a type the format defines but the build does not register, and an unknown type name), `E_UNKNOWN_KEY`, `E_TYPE`, `E_ENUM` (including an unregistered curve id), `E_RANGE`, `E_PATTERN`, `E_LENGTH` for `props` and `style`, `E_PROP_CONSTRAINT`, `E_SOURCE_UNKNOWN`, `E_DIRECTION_INVALID`, `E_MESSAGE_INCOMPATIBLE`, `E_RELATIVE_INVALID`, `E_PRESET_SOURCE`, `E_PRESET_VALUE`, `W_PLACEMENT_BELOW_MINIMUM`.
+- **Kinds:** unit; `SchemaMatchesRegistry` is an integration test in `tests/integration/` (section 3.4).
+- **Edge cases:** a misspelt `props` key and a key of a later release give the same `E_UNKNOWN_KEY`; `bindings` on a type without value channels and `children` on a non-container (`E_UNKNOWN_KEY` at `…/bindings`, `…/children`); `W_PLACEMENT_BELOW_MINIMUM` at exactly the minimum; button `value` persistence by `behavior`.
 
 ### 8.6 `layout`
 - **Behaviours:** `resolvePage` with `ContainFit` (aspect ratio preserved, letterbox centred) and `StretchFit` (full coverage); `selectVariant` by device class and orientation (V1); `snapToGrid`, `align`, `distribute` tables; `hitTest` topmost order with groups and non-interactive controls (`UI_UX_SPEC.md` hit-testing section, `UX-HIT-*`).
@@ -234,23 +234,23 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 - **Edge cases:** viewport smaller than the canvas; zero-area viewport; distribute with fewer than three controls; child placement relative to its group.
 
 ### 8.7 `mapping`
-- **Behaviours:** `compile` of both `docs/examples/` files; dense channel index; outgoing and incoming tables; value pipeline in both directions (`VAL-` family), including the round-trip property of `MIDI_SPEC.md` §6.2 over every listed range and curve; curves and steps (V1); relative encodings and accumulator (`REL-` family, V1); `LearnDetector` state machine and qualification (`LRN-` family) driven by `ManualClock`.
+- **Behaviours:** `compile` of both `docs/examples/` files; dense channel index and `BindingIndex`; outgoing and incoming tables; `cc14Pairs()` (V1); `generation` increases with every compile; each control's `TransformChain` from its `props` (curve, steps, invert; there is no per-binding transform) followed by the binding's range and resolution; value pipeline in both directions (`VAL-` family), including the round-trip property of `MIDI_SPEC.md` §6.2; `CurveRegistry` and `registerBuiltinCurves` (curves V1); relative encodings and accumulator (`REL-` family, V1); `LearnDetector` state machine and qualification (`LRN-` family) driven by `ManualClock`, writing `inputPort`/`outputPort` only in a V1 build.
 - **Kinds:** unit, property.
-- **Edge cases:** `min = max` ranges; reversed ranges; event messages bypassing range; learn timeout and settle windows at exactly the boundary.
+- **Edge cases:** `min = max` ranges; reversed ranges; event messages bypassing range; `sysex` bindings are send-only (received SysEx reaches the monitor only); learn timeout and settle windows at exactly the boundary.
 
 ### 8.8 `routing`
-- **Behaviours:** `PortMap` building; `Router::reconcile` matching by identifier, then unique name (`RT-` family); status transitions `Unmapped`/`Connected`/`Missing`/`Failed`; `InputPipeline` decode and source tagging with port masks; unresolved-port drop without queueing (`MIDI_SPEC.md` §12.4); own virtual ports never opened as a self-loop (§12.2); handle closed before an endpoint is reported gone.
+- **Behaviours:** `PortMap` building; `Router::reconcile` matching by identifier, then unique name (`RT-` family); status transitions `Unmapped`/`Connected`/`Missing`/`Failed`; `InputPipeline` decode and source tagging with port masks; unresolved-port drop without queueing (`MIDI_SPEC.md` §12.4); own virtual ports never opened as a self-loop (§12.2); `Router` allocates the `InputPipeline` before `MidiReceiver::open`; `Cc14Declarations` replaced by `Router::setCc14Declarations` and read by the pipeline through routing's `SnapshotSlot` (V1; `ASM-` 14-bit rows); handle closed before an endpoint is reported gone.
 - **Kinds:** unit with `FakeEndpointDirectory`, `ScriptedMidiReceiver`, `RecordingMidiSender`; contract suites for its four ports; stress (section 9).
 - **Edge cases:** two endpoints with the same name; endpoint renamed while open; endpoint mapped to several logical ports opened once; reconnect during an inbound burst.
 
 ### 8.9 `control_engine`
-- **Behaviours:** gesture → `OutgoingMidi` with a `RecordingMidiEventSink`; one message per binding (REQ-MAP-006); dedup (REQ-MAP-008); feedback rules of `MIDI_SPEC.md` §9 (`FB-` family): no send-back, touch priority with dropped values discarded, no forwarding, late echoes applied in order; rate limiting (`RL-` family, V1); preset recall as gestures (V1); `pullFrame` delivers each changed channel once per frame (REQ-ARCH-013); `cancelAllPointers` outputs; `lastRaw` reset on connect; counters for drops.
+- **Behaviours:** gesture → `OutgoingMidi` with a `RecordingMidiEventSink`; one message per binding (REQ-MAP-006); dedup (REQ-MAP-008); feedback rules of `MIDI_SPEC.md` §9 (`FB-` family): no send-back, touch priority with dropped values discarded, no forwarding, late echoes applied in order; rate limiting (`RL-` family, V1); preset recall as gestures that skips touched channels (FB-12, V1); wheel input does not set the touched flag; `BehaviorContext::doubleTap` set on the second down within the double-tap window (the engine keeps the last tap per control); `KeyEvent` routed to `ControlBehavior::onKey` without setting the touched flag (V1); `applyIncoming` returns the first matched binding for the monitor entry; `pullFrame` delivers each changed channel once per frame (REQ-ARCH-013); `cancelAllPointers` outputs; `lastRaw` reset on connect; counters for drops.
 - **Kinds:** unit, stress.
-- **Touch versus inbound race** (`ARCHITECTURE.md` threading section, `MIDI_SPEC.md` §9): (a) deterministic unit test: touch a control at gesture value g, write an inbound value straight into the `ValueStore` to simulate an inbound event already past its touched check, call `pullFrame`; assert the stored value is g, nothing was sent and the frame's changes report g. (b) ThreadSanitizer stress test (section 9).
+- **Touch versus inbound race** (`ARCHITECTURE.md` threading section, `MIDI_SPEC.md` §9, FB-11): (a) deterministic unit test: touch a control at gesture value g, write an inbound value straight into the `ValueStore` to simulate an inbound event already past its touched check, call `pullFrame`; assert the stored value is g, nothing was sent and the frame's changes report g. (b) ThreadSanitizer stress test (section 9).
 - **Edge cases:** an inbound value equal to the next gesture value (FB-08); multi-channel control touched on one axis; snapshot publication while an inbound event is applied; `kReleaseHold` is not implemented unless G7 fails (a test asserts the MVP behaviour of §9.3).
 
 ### 8.10 `controls`
-- **Behaviours:** per type: definition invariants (channels, descriptors, sizes, capabilities); behaviour gesture tables (`CTL-` family): absolute and relative touch, sensitivity, fine adjustment, momentary/toggle/trigger, drum pad note on/off, multi-pointer rules of `UI_UX_SPEC.md` multitouch section (`UX-TOUCH-*`) and control interaction reference (`UX-CTL-*`); `ControlBehavior` contract over every registered behaviour (stateless, outputs only declared channels).
+- **Behaviours:** per type: definition invariants (channels, descriptors, sizes, capabilities); behaviour gesture tables (`CTL-` family): absolute and relative touch, sensitivity, fine adjustment, momentary/toggle/trigger, drum pad note on/off with note off regardless of range (CTL-10, CTL-11), `onKey` behaviour per type (V1), multi-pointer rules of `UI_UX_SPEC.md` multitouch section (`UX-TOUCH-*`) and control interaction reference (`UX-CTL-*`); `ControlBehavior` contract over every registered behaviour (stateless, outputs only declared channels).
 - **Kinds:** unit.
 - **Edge cases:** a second touch on a held continuous control is ignored; last-up semantics on buttons with several touches; trigger pulse end with `ManualClock`; cancel during a drag.
 
@@ -260,22 +260,22 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 - **Edge cases:** paste producing a placement out of bounds; deleting a group with nested children; undo across a page deletion; the 101st undo step drops the oldest.
 
 ### 8.12 `storage`
-- **Behaviours:** round trip of every example (`decode(encode(p)) == p`; `encode(decode(f)) == f` for canonical files, byte for byte); one fixture per stage-0 and stage-1 code of `DATA_MODEL.md` §11.2 and end-to-end fixtures showing that model and registry issues surface with their paths (REQ-DATA-026); `E_MESSAGE_NOT_SUPPORTED` and `E_FEATURE_NOT_SUPPORTED` for V1 content in an MVP build; warnings do not block loading; newer version refused and file untouched (REQ-DATA-023); one fixture per migration and the chain from the oldest version, through `ProjectCodec` (public API), with `.bak` copy (REQ-DATA-022); `SchemaMatchesRegistry`; runtime state file rules (discard on any problem, clamping); settings file round trip, migration and invalid-file rename; atomic writes (interrupted write leaves the old file intact, REQ-DATA-015); contract suites for its three ports against the file implementations.
+- **Behaviours:** byte-identical round trip of both example files, `encode(decode(f)) == f`, and `decode(encode(p)) == p` for generated projects; stage 0 and the type-independent stage 1 only (`DATA_MODEL.md` §11.1): one fixture per code that §11.2 assigns to stages 0 and 1, including `E_UNKNOWN_KEY` for a `style` key outside the closed set of `model::Style`; `storage` has no table of control types and never judges `props` content (a test loads a file with an unknown type and arbitrary `props` and expects only the stage-2b issues from `registry`); end-to-end fixtures showing that model and registry issues surface with their paths (REQ-DATA-026); `E_MESSAGE_NOT_SUPPORTED` and `E_FEATURE_NOT_SUPPORTED` (binding fields `outputPort`, `inputPort`, `relative`, `maxRate`) for V1 content in an MVP build; every refusal is an `Error` of category `validation` carrying the `E_*` issues, a newer file the single issue `E_VERSION_NEWER`, file untouched (REQ-DATA-023); warnings do not block loading; one fixture per migration and the chain from the oldest version, through `ProjectCodec` (public API), with `.bak` copy (REQ-DATA-022); runtime state file rules (discard on any problem, clamping); settings file round trip, migration and invalid-file rename; atomic writes (interrupted write leaves the old file intact, REQ-DATA-015); contract suites for its three ports against the file implementations.
 - **Kinds:** unit, snapshot, contract; atomic-write crash simulation in adapter integration.
 - **Edge cases:** BOM accepted on read; duplicate keys; 16 MiB + 1 byte; `7.0` in an integer field; issue cap at 100; nlohmann exceptions never escape (fuzz-style table of truncated inputs).
 
 ### 8.13 `diagnostics`
-- **Behaviours:** `MidiMonitor` per-producer order, bounded rings, drop counters, merge by time; real-time filter flag; log sinks implement `Logger`; no allocation on `record`.
+- **Behaviours:** `MidiMonitor` per-producer order, bounded rings, drop counters, merge by time; real-time filter flag; `MonitorEntry` trivially copyable, carrying the compiled binding index and `CompiledSurface` generation and no `model` ids; log sinks implement `Logger`; no allocation on `record`.
 - **Kinds:** unit, contract (`Logger` for both sinks), stress.
 - **Edge cases:** all slots full; merge with equal timestamps (stable by slot index).
 
 ### 8.14 `application`
-- **Behaviours:** `AppMode` transitions (`UI_UX_SPEC.md` application map, `UX-APP-*`); project lifecycle, autosave 2 s after the first unsaved edit and before suspend (REQ-DATA-014) with `ManualScheduler`; runtime state save and restore; port map from `DeviceSettings`, default endpoints for unmapped ports; hot-plug and resume flows (`ARCHITECTURE.md` §8e, §8g); lifecycle table of `MIDI_SPEC.md` §13; `KeepAwake` on in Performance Mode only (REQ-PERF-008); `UserNotice` for every failure path; Performance Mode offers no editing (REQ-PERF-002).
+- **Behaviours:** `AppMode` transitions (`UI_UX_SPEC.md` application map, `UX-APP-*`); project lifecycle, a save started no later than 2 s after an edit and before suspend (REQ-DATA-014) with `ManualScheduler`; `Router::setCc14Declarations` called after every compile and port-map change (V1); `InboundDispatcher` and `RouterSink` write binding index and generation into monitor entries; an MVP build shows and maps only `defaults.port`, other declared ports are preserved; runtime state save and restore; port map from `DeviceSettings`, default endpoints for unmapped ports; hot-plug and resume flows (`ARCHITECTURE.md` §8e, §8g); lifecycle table of `MIDI_SPEC.md` §13; `KeepAwake` on in Performance Mode only (REQ-PERF-008); `UserNotice` for every failure path; Performance Mode offers no editing (REQ-PERF-002).
 - **Kinds:** headless integration (scenarios through `AppFacade`), contract suites for its seven ports' doubles.
 - **Edge cases:** save failure then retry; suspend during a pending save; project closed with a held drum pad (note off sent); virtual port creation failure notice.
 
 ### 8.15 `presentation`
-- **Behaviours:** every screen model (`LibraryModel`, `EditorCanvasModel`, `InspectorModel`, `BindingEditorModel`, `ConnectionsModel`, `MonitorModel`, `SettingsModel`, `PerformanceSurfaceModel`, `NoticeModel`) asserts the rules of its `UI_UX_SPEC.md` section (REQ-QUAL-007); editor gesture state machine; exit gesture (`UX-PERF-*`, exit protection section) with `ManualClock`; network session join from discovered peers in `ConnectionsModel` (REQ-CONN-003); monitor formatting (`MIDI_SPEC.md` §14.3); painters: display-list snapshots for every type × variant × state × value 0/0.5/1 × minimum/default size, dynamic-layer primitive budget R4–R6 per painter (`DESIGN_SYSTEM.md` §2), static-cache key changes only on R3 inputs; user-facing error texts per notice code.
+- **Behaviours:** every screen model (`LibraryModel`, `EditorCanvasModel`, `InspectorModel`, `BindingEditorModel`, `ConnectionsModel`, `MonitorModel`, `SettingsModel`, `PerformanceSurfaceModel`, `NoticeModel`) asserts the rules of its `UI_UX_SPEC.md` section (REQ-QUAL-007); editor gesture state machine; exit gesture (`UX-PERF-*`, exit protection section) with `ManualClock`; network session join from discovered peers in `ConnectionsModel` (REQ-CONN-003); monitor formatting (`MIDI_SPEC.md` §14.3) and name resolution of binding index and generation once per frame, an entry of an old generation shown without a name; painters: display-list snapshots for every type × variant × state × value 0/0.5/1 × minimum/default size, dynamic-layer primitive budget R4–R6 per painter (`DESIGN_SYSTEM.md` §2), static-cache key changes only on R3 inputs; user-facing text for every notice code of `UI_UX_SPEC.md` §11.6.
 - **Kinds:** unit, snapshot, headless integration over a real `AppFacade`.
 - **Edge cases:** controls smaller than the label row; value strings longer than 12 glyphs; exit hold cancelled by leaving the margin; minimum touch target enforced in the editor (REQ-LAYOUT-012).
 
@@ -341,7 +341,7 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 
 ### 10.2 Golden image matrix
 
-Per `DESIGN_SYSTEM.md` §15.4: every control type of the release × each variant × states idle, touched, updating from MIDI feedback, learn-armed, selected × values 0, 0.5, 1 × minimum and default size × scale 1x and 2x. The disabled state is reserved and not part of the matrix (`DESIGN_SYSTEM.md` §11.0). Overlay states render the control's layers and then the `EditorOverlay` output into the same off-screen image.
+Per `DESIGN_SYSTEM.md` §15.4: every control type of the release × each variant × states idle, touched, updating from MIDI feedback, learn-armed, selected × values 0, 0.5, 1 × minimum and default size × scale 1x and 2x. The disabled state is reserved and not part of the matrix (`DESIGN_SYSTEM.md` §11.0). Overlay states render the control's layers and then the `EditorOverlay` output into the same off-screen image. For `label` the matrix also covers every text size, weight and alignment the descriptors allow (REQ-CFG-025), at default size and 2x.
 
 Computed checks on the same renders, without stored files:
 
@@ -406,15 +406,15 @@ cmake --preset ios-sim && cmake --build --preset ios-sim -- -sdk iphonesimulator
 
 ### 11.3 Schema check of the example files
 
-Documentation check and CI step (`DATA_MODEL.md` §13.2). `ajv-cli` 5 chooses its parser by file extension and cannot read `.midisurface`, so the examples are copied to `.json` first:
+Documentation check and CI step (`DATA_MODEL.md` §13.2). `ajv-cli` 5.0.0 chooses its parser by file extension and cannot read `.midisurface`, so the examples are copied to `.json` first:
 
 ```
 tmp=$(mktemp -d)
 for f in docs/examples/*.midisurface; do cp "$f" "$tmp/$(basename "$f" .midisurface).json"; done
-npx --yes ajv-cli@5 validate --spec=draft2020 -s docs/schema/project.schema.json -d "$tmp/*.json"
+npx --yes ajv-cli@5.0.0 validate --spec=draft2020 -s docs/schema/project.schema.json -d "$tmp/*.json"
 ```
 
-It needs Node.js; the first run downloads `ajv-cli`. It is not part of the build. The application validates with its own code in `storage` (no JSON Schema library, REQ-DEV-007), tested against the same example files and against one fixture per code of `DATA_MODEL.md` §11.2 (section 8.12).
+It needs Node.js; the first run downloads `ajv-cli`. It is not part of the build. The application validates with its own code in `storage` (no JSON Schema library, REQ-DEV-007), tested against the same example files and against one fixture per code of `DATA_MODEL.md` §11.2 in the module that owns its stage (sections 8.4, 8.5, 8.12).
 
 ---
 
@@ -432,7 +432,7 @@ GitHub Actions, using the same presets as local commands. A change is mergeable 
 | Linux GCC | Ubuntu | `core-linux-gcc` | pure modules, their tests, architecture test | yes |
 | Windows MSVC | Windows | `core-windows-msvc` | pure modules, their tests, architecture test | yes |
 | Tools | macOS | `macos-release` | build `gate_bench` and `midi_peer` (no gate run) | yes |
-| Schema check | Ubuntu | — | section 11.3 | yes |
+| Schema check | Ubuntu | — | validates `docs/examples/*.midisurface` against `docs/schema/project.schema.json` with `npx --yes ajv-cli@5.0.0` (section 11.3) | yes |
 
 Catch2 runs with `--order rand --rng-seed <run number>`; failures print the seed. CI never retries a failed test. Adapter integration needs a working CoreMIDI server on the hosted macOS runner; if Stage 0 finds it missing, the adapter tests run in the local pre-commit check only, the CI job marks them skipped, and the decision is recorded in `ARCHITECTURE.md` §16.0 under G1. `ios-device` builds, gate runs and device scenarios are local (REQ-DEV-004).
 
@@ -507,7 +507,7 @@ The gate-specific tables below replace the "Measurements" placeholder.
 ### 13.2 G2 — Rendering performance
 
 - **Objective:** frames stay within budget under G2 load on the owner's iPad (REQ-NFR-001, ADR-01, ADR-12, ADR-19). Measured first, directly after G1.
-- **Setup:** `gate_bench` `render` built with `ios-device` in release configuration; iPad charged, Low Power Mode off, brightness fixed; Mac running `midi_peer send` at 1,000 messages per second into the iPad over IDAM if G4 has passed it, otherwise over the network session (record which). The incoming messages target the meters and half of the knobs.
+- **Setup:** `gate_bench` `render` built with `ios-device` in release configuration; iPad charged, Low Power Mode off, brightness fixed; Mac running `midi_peer send` at 1,000 messages per second into the iPad over any transport that works on the day (network session or USB); the run record names it, and `midi_peer`'s rate and loss counters together with `gate_bench`'s received-message count from the same run prove the load was delivered. The incoming messages target the meters and half of the knobs.
 - **Steps:**
   1. Launch, wait 10 s, start recording.
   2. Move five fingers continuously on five different controls (three knobs, two XY pads) for 60 s.
@@ -592,9 +592,10 @@ The gate-specific tables below replace the "Measurements" placeholder.
   2. 20 slow drags with a hold of 1 s before release.
   3. While holding the fader, have the host send independent changes (`midi_peer send` at 20 messages per second, or DAW automation) for 5 s; release.
   4. Move the knob while the host automates CC 7 (two controls, one message family).
+  5. On the Mac (macOS build of `gate_bench` `feedback`, same hosts): adjust the fader by mouse wheel and by trackpad scroll for 10 s while the peer echoes the value; record whether the drawn value jitters (moves back against the scroll direction).
 - **Data recorded:** outgoing messages not caused by a gesture; inbound writes applied to a touched channel; per release: the final value 500 ms after release, the largest step-back (a drawn value after release that lies back along the gesture direction), and the number of frames it stayed visible.
-- **Pass rule:** for every host setting: zero outgoing messages caused by inbound values; zero inbound changes applied to a touched channel; the final value equals the last value sent. For the owner's real setup (DAW over the transport the owner will use): no release shows a step-back larger than 2 % of the range for two or more frames. The `midi_peer` delay sweep is recorded to size `kReleaseHold`.
-- **Fallback:** the release hold-off `kReleaseHold` of `MIDI_SPEC.md` §9.3, implemented in `control_engine` with its own `FB-`-style tests; module structure unchanged.
+- **Pass rule:** for every host setting: zero outgoing messages caused by inbound values; zero inbound changes applied to a touched channel; the final value equals the last value sent; wheel and scroll adjustment shows no jitter visible for two or more frames. For the owner's real setup (DAW over the transport the owner will use): no release shows a step-back larger than 2 % of the range for two or more frames. The `midi_peer` delay sweep is recorded to size `kReleaseHold`.
+- **Fallback:** the release hold-off `kReleaseHold` of `MIDI_SPEC.md` §9.3, applied after release and after wheel input alike, implemented in `control_engine` with its own `FB-`-style tests; module structure unchanged.
 - **Measurements table:** `| Host | Delay / transport | Case | Releases | Loops | Touched changes | Max step-back (% range) | Frames visible | Pass |`.
 
 Before the MVP release G2, G3, G5 and G7 are re-run on the release build and G4 on all MVP transports; results go to new files.
@@ -634,13 +635,13 @@ Every scenario starts from a build of the commit under test installed on the dev
 - **Expected:** the app launches into the Project Library with no account, sign-in or network prompt; the expiry date is 7 days ahead.
 
 ### DT-02 — USB MIDI device connected to the iPad, both directions
-- **Release:** `MVP`. **Requirements:** REQ-CONN-001, REQ-CONN-002, REQ-CONN-011, REQ-MIDI-014, REQ-PLAT-008. **Gate:** G4.
-- **Preconditions:** iPad in airplane mode; USB MIDI device and adapter.
+- **Release:** `MVP`. **Requirements:** REQ-CONN-001, REQ-CONN-002, REQ-CONN-011, REQ-MIDI-014, REQ-PLAT-007, REQ-PLAT-008. **Gate:** G4.
+- **Preconditions:** iPad in airplane mode; USB MIDI device and adapter; no bridge, plug-in or companion app running on any computer.
 - **Steps:** 1. Connect the device. 2. Open MIDI Connections; map the logical port to the device. 3. Open the mixer example in Performance Mode; move a fader. 4. Operate a device control. 5. Check the monitor.
 - **Expected:** the device is listed in both directions; it reacts to the fader; the monitor shows outgoing and incoming messages with decoded type, channel and data; nothing needed the network.
 
 ### DT-03 — USB MIDI device connected to the Mac, both directions
-- **Release:** `MVP`. **Requirements:** REQ-PLAT-002, REQ-CONN-001, REQ-CONN-002. **Gate:** G4.
+- **Release:** `MVP`. **Requirements:** REQ-PLAT-002, REQ-PLAT-007, REQ-CONN-001, REQ-CONN-002. **Gate:** G4.
 - **Preconditions:** Mac with Wi-Fi off.
 - **Steps:** as DT-02 on the Mac, operating the surface with mouse and trackpad.
 - **Expected:** as DT-02.
@@ -677,7 +678,7 @@ Every scenario starts from a build of the commit under test installed on the dev
 - **Release:** `MVP`. **Requirements:** REQ-CONN-006. **Gate:** G4, G6.
 - **Preconditions:** another CoreMIDI app on the iPad.
 - **Steps:** 1. Launch MidiSurface, then the other app. 2. Select MidiSurface's source in the other app; move a fader. 3. Send from the other app to MidiSurface's destination. 4. Switch between the apps (split view if available).
-- **Expected:** the ports exist (or, if creation fails, the app shows the "unavailable" notice of `MIDI_SPEC.md` §12.2 and the scenario is FAIL); both directions work while both apps are on screen.
+- **Expected:** the ports exist (or, if creation fails, the app shows the notice `virtualPortsUnavailable` (`UI_UX_SPEC.md` §11.6) and the scenario is FAIL); both directions work while both apps are on screen.
 
 ### DT-10 — Hot-plug and automatic reconnection
 - **Release:** `MVP`. **Requirements:** REQ-CONN-015, REQ-CONN-016, REQ-CONN-017, REQ-NFR-003. **Gate:** G5.
@@ -711,17 +712,17 @@ Every scenario starts from a build of the commit under test installed on the dev
 - **Expected:** no crash, no hang (frames keep being presented, touches keep sending); resident memory grows by no more than 10 MB between minute 5 and minute 30.
 
 ### DT-16 — Project export, transfer and import on another device
-- **Release:** `MVP`. **Requirements:** REQ-DATA-016, REQ-DATA-017, REQ-DATA-019, REQ-CONN-012, REQ-CONN-017. **Gate:** —.
-- **Steps:** 1. On the iPad, export the mixer project to Files and AirDrop it to the Mac. 2. Import it on the Mac. 3. Import a `.json` copy and a file with a deliberate error (wrong channel 0). 4. Import `docs/examples/minimal.midisurface`, a file not written by the app.
-- **Expected:** the surface looks identical; the logical port appears unmapped (or mapped to the default endpoints) and can be mapped; the faulty file is refused with an error naming the failing location and the library is unchanged.
+- **Release:** `MVP`. **Requirements:** REQ-DATA-016, REQ-DATA-017, REQ-DATA-019, REQ-CONN-012, REQ-CONN-017. **Gate:** —. **Risk:** RISK-21.
+- **Steps:** 1. On the iPad, export the mixer project through the share sheet in landscape and in portrait; check the popover is anchored to the export control (RISK-21); save to Files and AirDrop it to the Mac. 2. Import it on the Mac. 3. Import a `.json` copy and a file with a deliberate error (wrong channel 0). 4. Import `docs/examples/minimal.midisurface`, a file not written by the app.
+- **Expected:** the surface looks identical; the logical port appears unmapped (or mapped to the default endpoints) and can be mapped; the faulty file is refused with the notice `importInvalid` listing the failing location (`UI_UX_SPEC.md` §11.6) and the library is unchanged.
 
 ### DT-17 — Edit Mode by touch on iPad
-- **Release:** `MVP`. **Requirements:** REQ-EDIT-001 to REQ-EDIT-004, REQ-EDIT-007, REQ-EDIT-015, REQ-EDIT-017, REQ-EDIT-020, REQ-LAYOUT-007. **Gate:** —.
-- **Steps:** 1. Create a project; drag a knob, a fader, a button, an XY pad, a drum pad, a label and a group from the palette. 2. Move and resize with handles; toggle snapping. 3. Marquee-select three controls; copy, paste, duplicate, delete; undo and redo each. 4. Edit colour, label and range in the inspector. 5. Add a binding with the binding editor; switch to Performance Mode and back.
-- **Expected:** every operation works by touch alone as in `UI_UX_SPEC.md` Edit Mode sections; the surface looks the same in both modes; every change is undoable.
+- **Release:** `MVP`. **Requirements:** REQ-EDIT-001 to REQ-EDIT-004, REQ-EDIT-007, REQ-EDIT-015, REQ-EDIT-017, REQ-EDIT-018, REQ-EDIT-019, REQ-EDIT-020, REQ-LAYOUT-001, REQ-LAYOUT-007, REQ-CFG-025. **Gate:** —.
+- **Steps:** 1. Create a project; drag a knob, a fader, a button, an XY pad, a drum pad, a label and a group from the palette. 2. Move and resize with handles; toggle snapping. 3. Marquee-select three controls; copy, paste, duplicate, delete; undo and redo each. 4. Edit colour, label and range in the inspector. 5. Add a binding with the binding editor; switch to Performance Mode and back. 6. With the on-screen keyboard: enter a project name, rename a page tab, edit a label's text and set its text size, weight and alignment (RISK-21). 7. Add, rename, reorder and delete pages; check the tabs in both modes.
+- **Expected:** every operation works by touch alone as in `UI_UX_SPEC.md` Edit Mode sections; the on-screen keyboard does not cover the field being edited and text is committed as typed; pages appear as named tabs in Edit and Performance Mode; the surface looks the same in both modes; every change is undoable.
 
 ### DT-18 — Edit Mode by mouse, trackpad and keyboard on Mac
-- **Release:** `MVP`. **Requirements:** REQ-LAYOUT-006, REQ-LAYOUT-008, REQ-LAYOUT-009, REQ-LAYOUT-011. **Gate:** —.
+- **Release:** `MVP`. **Requirements:** REQ-LAYOUT-001, REQ-LAYOUT-006, REQ-LAYOUT-008, REQ-LAYOUT-009, REQ-LAYOUT-011, REQ-EDIT-019. **Gate:** —.
 - **Steps:** 1. Repeat DT-17 with mouse and trackpad. 2. Use the shortcuts for undo, redo, copy, paste, duplicate, delete and select all. 3. Resize the window continuously in Edit and Performance Mode. 4. Move the window between a Retina and a non-Retina display if available.
 - **Expected:** every operation works with the pointer; shortcuts act as listed in `UI_UX_SPEC.md` keyboard shortcuts section; the surface re-fits during resizing; drawing is sharp at native pixel density.
 
@@ -745,12 +746,12 @@ Every scenario starts from a build of the commit under test installed on the dev
 ### DT-22 — Autosave, termination and state restore
 - **Release:** `MVP`. **Requirements:** REQ-DATA-012, REQ-DATA-013, REQ-DATA-014, REQ-DATA-018, REQ-DATA-024. **Gate:** —.
 - **Steps:** 1. Edit a project; within 2 s force-quit from the app switcher; relaunch. 2. Move faders in Performance Mode; send to background; terminate from Xcode; relaunch. 3. Create, rename, duplicate and delete projects in the library.
-- **Expected:** the edit survives except possibly the last 2 s; values and current page are restored after termination; library operations work and a duplicate has no runtime state of its own.
+- **Expected:** every edit made more than 2 s plus the save duration before the quit survives; values and current page are restored after termination; library operations work and a duplicate has no runtime state of its own.
 
 ### DT-23 — MIDI Learn and MIDI Monitor against a Mac
 - **Release:** `MVP`. **Requirements:** REQ-MAP-001, REQ-MAP-010, REQ-EDIT-017. **Gate:** —.
 - **Steps:** 1. Arm learn on a knob binding; move a DAW parameter (or `midi_peer send` one CC). 2. Arm learn on a button; send a program change. 3. Arm and wait 30 s. 4. Filter the monitor by direction and channel; pause it while traffic continues.
-- **Expected:** bindings take the received type, channel and number (`MIDI_SPEC.md` §11); the timeout shows "nothing received"; the monitor shows time, direction, port, endpoint, type, channel and data, and recording continues while paused.
+- **Expected:** bindings take the received type, channel and number (`MIDI_SPEC.md` §11); the timeout shows the notice `learnTimedOut` (`UI_UX_SPEC.md` §11.6); the monitor shows time, direction, port, endpoint, type, channel and data, and recording continues while paused.
 
 ### DT-24 — Several logical ports and devices at once
 - **Release:** `V1`. **Requirements:** REQ-CONN-013, REQ-CONN-014, REQ-CFG-023, REQ-CFG-024. **Gate:** —.
@@ -797,15 +798,15 @@ A requirement is verified when the evidence named by its `Verification` value ex
 
 | Requirement area | Test kinds | Evidence |
 |---|---|---|
-| PLAT | device, gate G1/G2/G6, inspection | `docs/device-tests/` (DT-01, DT-03, DT-20), `docs/gates/` |
-| EDIT | unit (`editing`, `presentation`), golden, device | `ms_editing_tests`, `ms_presentation_tests`, `tests_golden`, DT-17, DT-18 |
+| PLAT | device, gate G1/G2/G6, inspection | `docs/device-tests/` (DT-01, DT-02, DT-03, DT-20), `docs/gates/` |
+| EDIT | unit (`editing`, `presentation`), golden, device | `ms_editing_tests`, `ms_presentation_tests`, `tests_golden`; device: DT-17, DT-18 (REQ-EDIT-019 tabs in DT-17, DT-18) |
 | PERF | unit (`presentation`, `application`, `controls`), golden, device, gate G2 | `ms_presentation_tests`, `ms_application_tests`, DT-12, DT-19 |
-| CTRL | unit (`controls`, `registry`), snapshot, golden | `ms_controls_tests`, `presentation` snapshots, `tests_golden`, DT-25 |
-| CFG | unit (`registry`, `controls`, `mapping`), golden | `ms_registry_tests`, `ms_controls_tests`, `ms_mapping_tests` |
-| MIDI | unit (`midi`, `mapping`), headless and adapter integration, inspection | `ms_midi_tests` (`ENC-`, `DEC-`, `ASM-`), `ms_mapping_tests` (`VAL-`), `tests_integration` |
+| CTRL | unit (`controls`, `registry`), snapshot, golden, device | `ms_controls_tests`, `presentation` snapshots, `tests_golden`; device: DT-25 (REQ-CTRL-009) |
+| CFG | unit (`registry`, `controls`, `mapping`, `presentation`), golden | `ms_registry_tests`, `ms_controls_tests`, `ms_mapping_tests`, `presentation` snapshots and `tests_golden` (colour, label text style REQ-CFG-025, value visibility) |
+| MIDI | unit (`midi`, `mapping`), headless and adapter integration, inspection, device | `ms_midi_tests` (`ENC-`, `DEC-`, `ASM-`), `ms_mapping_tests` (`VAL-`), `tests_integration`; device: DT-02, DT-03 (REQ-MIDI-014) |
 | MAP | unit (`control_engine`, `mapping`, `diagnostics`), integration, gate G7, device | `ms_control_engine_tests` (`FB-`, `RL-`), `ms_mapping_tests` (`LRN-`, `REL-`), DT-13, DT-23 |
 | CONN | unit (`routing`, `application`), contract, adapter integration, device, gates G4/G5 | `ms_routing_tests` (`RT-`), `tests_integration`, DT-02 to DT-10, DT-24 |
-| LAYOUT | unit (`layout`, `presentation`), golden, device | `ms_layout_tests`, `tests_golden`, DT-18, DT-19, DT-20 |
+| LAYOUT | unit (`layout`, `presentation`), golden, device | `ms_layout_tests`, `tests_golden`; device: DT-17, DT-18 (REQ-LAYOUT-001), DT-19, DT-20, DT-25 |
 | UX | unit (`design`, `presentation`), golden, inspection | `ms_design_tests`, `tests_golden`, review record |
 | DATA | unit (`model`, `registry`, `storage`), snapshot, integration, device | `ms_storage_tests` fixtures, `tests_integration` (atomic writes), DT-16, DT-22 |
 | ARCH | architecture, sanitizer, inspection | `tests_architecture`, ASan/UBSan and TSan jobs, review record |

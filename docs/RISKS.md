@@ -91,7 +91,7 @@ All risks are `Open` or `Gate pending` in Draft 1. Nothing has been implemented 
 ### RISK-02 — Touch-to-MIDI latency or main-thread stalls under load
 
 - **Category:** Performance
-- **Description:** MIDI is sent directly from the calling thread (K8), with deduplication by quantised value. If heavy repainting occupies the main thread, touch handling and therefore sending can be delayed. The CoreMIDI send path in JUCE takes a `CriticalSection`. Nothing is measured yet. Source: plan (K8, G3), research.md sections 3 and 6.
+- **Description:** MIDI is sent directly on the main thread (K8, ADR-08), with deduplication by quantised value. If heavy repainting occupies the main thread, touch handling and therefore sending can be delayed. The CoreMIDI send path in JUCE takes a `CriticalSection`. Nothing is measured yet. Source: plan (K8, G3), research.md sections 3 and 6.
 - **Likelihood:** Medium. It depends largely on RISK-01: if painting is cheap, the main thread is free.
 - **Impact:** High. Low latency is a product principle (brief section 4); a late or jittery send is audible.
 - **Early warning:** The timestamp difference between touch delivery and the operating-system send call exceeds 4 ms at the 99th percentile, or the main thread stalls for more than 8 ms during the G2 load.
@@ -307,11 +307,11 @@ All risks are `Open` or `Gate pending` in Draft 1. Nothing has been implemented 
 ### RISK-20 — Assumed thread-safety of JUCE MIDI output
 
 - **Category:** Technical
-- **Description:** MidiSurface sends from the calling thread, which may not be the message thread. The thread-safety of `sendMessageNow` is not documented as a guarantee; the CoreMIDI send path takes a `CriticalSection`. Source: research.md section 3, PLATFORM_SUPPORT.md section 5.
+- **Description:** MidiSurface sends on the main thread (ADR-08); only if the G3 fallback is taken does one dedicated sender thread send, and that thread is not the message thread. The thread-safety of `sendMessageNow` is not documented as a guarantee; the CoreMIDI send path takes a `CriticalSection`. Source: research.md section 3, PLATFORM_SUPPORT.md section 5.
 - **Likelihood:** Low.
 - **Impact:** High. A data race in the send path corrupts output or crashes.
 - **Early warning:** ThreadSanitizer reports in the stress test; sporadic corrupted or lost messages in the loopback.
-- **Mitigation:** The full suite runs under ThreadSanitizer (REQ-QUAL-010); a stress test sends from several threads in Stage 0.
+- **Mitigation:** The full suite runs under ThreadSanitizer (REQ-QUAL-010); all sends stay on the main thread (ADR-08); if the G3 fallback is taken, a ThreadSanitizer stress test of the sender thread is added to TESTING.md section 9 in the same change.
 - **Fallback:** A single sender thread, as in RISK-02.
 - **Settled by:** Gate G3, with ThreadSanitizer and a stress test.
 - **Related:** REQ-ARCH-012, REQ-QUAL-010; ADR-08; RISK-02.
@@ -325,7 +325,7 @@ All risks are `Open` or `Gate pending` in Draft 1. Nothing has been implemented 
 - **Early warning:** In the Stage 0 device check, a text field cannot be edited reliably, the share sheet does not appear on iPad, or a file picker returns no usable path.
 - **Mitigation:** Checked on the owner's iPad in Stage 0 alongside G1. The scope of UI work in the adapter is limited, and the presentation models are testable without GUI.
 - **Fallback:** Small native helpers in the Apple platform adapter.
-- **Settled by:** A Stage 0 device check on the owner's iPad (recorded as a device scenario in TESTING.md).
+- **Settled by:** A Stage 0 device check on the owner's iPad: TESTING.md scenarios DT-16 (share sheet anchoring) and DT-17 (text entry with the on-screen keyboard).
 - **Related:** REQ-EDIT-015, REQ-DATA-016, REQ-DATA-017, REQ-LAYOUT-007, REQ-ARCH-022; ADR-01; PLATFORM_SUPPORT.md section 6.
 
 ### RISK-22 — Minimum OS versions
@@ -347,7 +347,7 @@ All risks are `Open` or `Gate pending` in Draft 1. Nothing has been implemented 
 - **Likelihood:** Medium.
 - **Impact:** Medium. Upgrades are planned work; a forced upgrade can cost a licence.
 - **Early warning:** A security fix lands in a version newer than the pinned tag; a new major version is announced.
-- **Mitigation:** JUCE is confined to three adapter modules; it is pinned as a git submodule at `external/JUCE`; an upgrade is a planned task per release (REQ-DEV-006, REQ-DEV-007).
+- **Mitigation:** JUCE is confined to `midi_juce`, `ui_juce` and the composition module `app`; it is pinned as a git submodule at `external/JUCE`; an upgrade is a planned task per release (REQ-DEV-006, REQ-DEV-007).
 - **Fallback:** Replace the affected adapter; the core is unaffected.
 - **Settled by:** Monitoring; the licence is re-checked before each release (REQ-DEV-010).
 - **Related:** REQ-ARCH-019, REQ-DEV-006, REQ-DEV-007, REQ-DEV-010; ADR-01, ADR-07; RISK-03.
@@ -444,8 +444,9 @@ Every item is unverified in Draft 1 and must not be treated as fact in any docum
 | U24 | Android BLE peripheral support (PS #24) | FUT platform | At FUT planning | Absent on Android |
 | U25 | Third-party AGPLv3 JUCE builds versus the permissive licence (PS #25) | Licence clarity | Follow-up | README notice |
 | U26 | USB hardware needed on iPad and iPhone (PS #26) | User documentation | G4 | Documentation only |
-| U27 | JUCE's kiosk mode on iPadOS and iOS hides the status bar, lets the home indicator auto-hide and defers system edge gestures | Protection against leaving Performance Mode by accident (REQ-PERF-007) | Stage 0 on the owner's iPad; device scenario DT-19 | `ui_juce` adds the native calls itself |
+| U27 | JUCE's kiosk mode on iPadOS and iOS hides the status bar, lets the home indicator auto-hide and defers system edge gestures | Protection against leaving Performance Mode by accident (REQ-PERF-007) | Stage 0 on the owner's iPad; device scenario DT-19 | Decided by an ADR after the check: a limitation documented in PLATFORM_SUPPORT.md, or a new port in `application` implemented by `platform_apple`. `ui_juce` never contains Objective-C++ (ARCHITECTURE.md section 5.18) |
 | U28 | CoreMIDI virtual ports work on hosted macOS CI runners | The `midi_juce` loopback tests need them to run in CI | G1, start of Stage 0 | Those tests run on the developer's Mac only (TESTING.md) |
+| U29 | A project or state file written by temporary file and rename survives sudden power loss intact | REQ-DATA-015 is met for termination of the process; pure modules cannot call `fsync`, so durability across power loss is not guaranteed | Not measured; recorded as a known limit (DATA_MODEL.md section 9) | A durable-write port implemented in an adapter, added by an ADR if a loss is ever observed |
 
 ---
 
@@ -477,7 +478,7 @@ Each question must be answered by the latest point shown. "Stage 0 code" means a
 
 **12. The name "MidiSurface".** Context: it is a working name; no trademark or App Store name check has been done. Options: keep after a check; rename. Recommendation: run a name and trademark check before the V1 App Store preparation. Decide: before V1.
 
-**13. Accessibility beyond contrast.** Context: the brief does not mention accessibility; PRD.md requires contrast only (REQ-UX-004), and DESIGN_SYSTEM.md section 14 guarantees non-colour cues. Screen-reader support and system text scaling are specified there as proposals and marked `FUT` (DESIGN_SYSTEM.md sections 14.3, 14.4 and question Q8). Options: leave out; add basic screen-reader labels in V1; add both. Recommendation: add screen-reader labels before an App Store release, text scaling later. Decide: before V1 planning.
+**13. Accessibility beyond contrast.** Context: the brief does not mention accessibility; PRD.md requires contrast only (REQ-UX-004), and DESIGN_SYSTEM.md section 14 guarantees non-colour cues. Screen-reader support and system text scaling are specified there as proposals and marked `FUT` (DESIGN_SYSTEM.md sections 14.3, 14.4 and question Q8). Options: leave out; add basic screen-reader labels in V1; add both. Recommendation: add screen-reader labels before an App Store release, text scaling later. Decide: before V1 planning. Following the "Reduce Motion" setting (DESIGN_SYSTEM.md section 9.4) is part of the same decision.
 
 **14. Disabling a control.** Context: DESIGN_SYSTEM.md section 11.0 defines a disabled visual state, but no requirement lets the user or the app disable a control and DATA_MODEL.md has no property for it (DATA_MODEL.md open question Q1). Options: keep the state reserved; add a requirement and a property. Recommendation: keep it reserved. Decide: before V1 planning.
 
@@ -486,6 +487,8 @@ Each question must be answered by the latest point shown. "Stage 0 code" means a
 **16. "Send all values" and "panic" actions.** Context: the brief does not ask for either, so neither is specified. Without them, values reach the target only through gestures and preset recall, and a note left sounding after a lost connection is stopped by playing that note again. Options: none; add "send all values" (re-send every current value to the connected ports) and "panic" (all notes off on every channel) as user actions. Recommendation: add both in V1; they are small and common in MIDI controllers. Decide: before V1 planning.
 
 **17. Interaction questions UQ1–UQ4 of UI_UX_SPEC.md section 15.** Context: UQ1 the Performance Mode strip stays in place and collapses its content instead of hiding fully (hiding would re-fit the surface or cover controls); UQ2 exit hold of 1000 ms, fixed; UQ3 double-tap does not reset faders; UQ4 Performance Mode does not lock the screen orientation. Recommendation: accept the proposals in the draft. Decide: before the MVP user-interface epics start.
+
+**18. Reopening the last project at launch.** Context: the app starts in the project library; the brief asks for nothing else, so nothing else is specified (an earlier draft highlighted the last opened project and was removed for that reason). Options: keep; highlight the last opened project; reopen it directly, in the mode it was left in. Recommendation: decide after the MVP is used on a device, because iPadOS ends background apps and a performer may then want to return to the same project at once.
 
 ---
 
