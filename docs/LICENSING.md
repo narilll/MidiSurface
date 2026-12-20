@@ -13,13 +13,13 @@ This document records the licence terms that apply to MidiSurface: the licence o
 
 No `NOTICE` file and no per-file licence headers are added; Apache-2.0 requires neither.
 
-Why a permissive licence: the JUCE EULA and App Store distribution both rule out a copyleft licence on the combined work (`RISKS.md` RISK-05, `PLATFORM_SUPPORT.md` §8.2, §8.6).
+Why a permissive licence: the plan reads clause 2.3 of the JUCE EULA as incompatible with a copyleft licence on the combined work (an inference, `PLATFORM_SUPPORT.md` §8.2), and copyleft apps on the App Store are doubtful (§8.6; current Apple terms are `Unverified`). A permissive licence avoids both questions.
 
 ## 2. JUCE written confirmation: absent, still open
 
-The written confirmation from the JUCE vendor that the Starter tier allows a public repository of the app's own source, with JUCE as a git submodule (`RISKS.md` §6 question 2, RISK-03), **has not been requested and has not been obtained**. The repository is public (`RISKS.md` §6 question 5), so the owner published it before this confirmation existed. RISK-03 stays `Open`. The readings it rests on (clause 2.3 on open-source licences, clause 1.17 on distribution of the framework, and whether `juce_core` carries the same dual licence as the three module headers read) are inferences, not vendor statements.
+The written confirmation from the JUCE vendor that the Starter tier allows a public repository of the app's own source, with JUCE as a git submodule (`RISKS.md` §6 question 2, RISK-03), **has not been requested and has not been obtained**. The repository is public (`RISKS.md` §6 question 5): the owner made it public on 2026-12-20 knowing that this confirmation had not been requested. RISK-03 stays `Open`. The readings it rests on (clause 2.3 on open-source licences and clause 1.17 on distribution of the framework) are inferences, not vendor statements. `juce_core` carries the same dual licence as the other modules (`Verified`: `external/JUCE/modules/juce_core/juce_core.h`, `license: AGPLv3/Commercial`, JUCE 9.0.7).
 
-What the submodule's own `external/JUCE/LICENSE.md` says (`Verified`): the framework is dual-licensed under AGPLv3 and the JUCE licence (the JUCE 9 End User Licence Agreement); using it without AGPLv3 means agreeing to that EULA; and "The JUCE team cannot provide compliance confirmations, nor any other legal advice" — a question about specific usage needs the EULA itself or the owner's own legal advice. Whether the vendor will give the written confirmation the plan asks for is therefore itself unknown.
+What the submodule's own `external/JUCE/LICENSE.md` says (`Verified`): the framework modules are dual-licensed under AGPLv3 and the JUCE licence (the JUCE 9 End User Licence Agreement); using it without AGPLv3 means agreeing to that EULA; and "The JUCE team cannot provide compliance confirmations, nor any other legal advice" — a question about specific usage needs the EULA itself or the owner's own legal advice. A written vendor confirmation may therefore not be obtainable. Which route replaces it (rely on the project's own reading of the EULA, take legal advice, a paid tier, or another licence path) is an open owner decision.
 
 ## 3. Dependencies
 
@@ -40,6 +40,8 @@ Named by ADR-07 and `ARCHITECTURE.md` §15. None is a dependency of the shipped 
 | Tool | Version | Where used |
 |---|---|---|
 | `ajv-cli` | 5.0.0 (`npx`, exact version) | schema check of `docs/examples/` (`ARCHITECTURE.md` §15.7, `DATA_MODEL.md` §13.2) |
+| `cmake`, `ninja` | Homebrew, unpinned | configure and build in the macOS jobs |
+| Node.js (`npx`) | runner image | runs `ajv-cli` |
 | `actions/checkout` | v7.0.1 (pinned commit) | `.github/workflows/ci.yml` |
 | `actions/upload-artifact` | v7.0.2 (pinned commit) | `.github/workflows/ci.yml`, coverage report |
 | `clang-tidy`, `clang-format` | Homebrew `llvm@22` | lint and format checks (`ARCHITECTURE.md` §15.3) |
@@ -55,8 +57,15 @@ JUCE (`Documented`, `PLATFORM_SUPPORT.md` §8.1 to §8.5; `RISKS.md` RISK-03, RI
 
 Anyone who builds the app needs their own JUCE licence (the EULA or AGPLv3); this repository grants none. The Apache-2.0 licence covers MidiSurface's own files only, not JUCE.
 
-Apple (`Documented`, `PLATFORM_SUPPORT.md` §8.6; `RISKS.md` RISK-05): there is no official JUCE statement on AGPLv3 through the App Store, and the current Apple terms on copyleft apps are `Unverified`. The Apple Developer Program terms that apply to a release (and what a free account allows) are not recorded beyond `PLATFORM_SUPPORT.md` (gate G6) and are `Unverified` here.
+Apple (`Documented`, `PLATFORM_SUPPORT.md` §8.6; `RISKS.md` RISK-05): there is no official JUCE statement on AGPLv3 through the App Store, and the current Apple terms on copyleft apps are `Unverified`. 
+
+Apple Developer Program (`Documented`, `PLATFORM_SUPPORT.md` §7; `RISKS.md` RISK-06):
+- Distribution through TestFlight or the App Store, or of a macOS build with Developer ID and notarization, needs the paid programme (USD 99 a year); a free account cannot distribute.
+- A free account is for development: up to 3 registered devices, provisioning profiles that expire after 7 days.
+- The Small Business Program commission is 15 % (up to USD 1M proceeds).
+- Whether each feature (virtual ports, BLE, local network) works on a free account is settled by gate G6.
+- The current Apple Developer Program agreement itself was not read (`Unverified`).
 
 ## 5. Re-check before each release
 
-Before each release (REQ-DEV-010) re-read: the JUCE EULA and the JUCE tier against revenue and donations (`RISKS.md` RISK-04); the Apple Developer Program terms and their rules on copyleft; the licence file of every dependency in §3 at its pinned tag; and whether the JUCE vendor confirmation of §2 has been obtained. Record the date and result in the release record (`TESTING.md` §15.1, T-160).
+Before each release (REQ-DEV-010) re-read: the JUCE EULA and the JUCE tier against revenue and donations (`RISKS.md` RISK-04); the Apple Developer Program terms and their rules on copyleft; the licence file of every dependency in §3 at its pinned tag; whether the JUCE confirmation of §2 (or its replacement route) has been settled; and that the app carries the nlohmann/json MIT notice and keeps JUCE copyright notices (JUCE clause 2.9, `PLATFORM_SUPPORT.md` §8.2). Record the date and result in the release record (`TESTING.md` §15.1, T-160).

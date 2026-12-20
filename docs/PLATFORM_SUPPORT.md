@@ -278,7 +278,7 @@ The plan chose: MidiSurface's own code under a permissive licence, and JUCE unde
 | Public source under Starter | No clause was found that forbids publishing the app's own source. | `Unverified` (not confirmed by JUCE; follow-up) |
 | Submodule | Clause 1.17: "You may not sell, sub-license, or otherwise Distribute the Framework, or any subset of the Framework, on its own." A submodule pointing at the official JUCE repository copies nothing. Whether it counts as distribution is open. | `Unverified` (follow-up) |
 | Starter extras | No splash screen, "Made with JUCE" mark or online activation clause was found. Clause 10.2 lets the vendor use the licensee's name and logo (opt-out by email). Clause 2.9 forbids removing JUCE copyright notices. | `Verified (docs)` |
-| Per-module licences | Headers of `juce_data_structures`, `juce_gui_basics` and `juce_events` declare "AGPLv3/Commercial". Whether `juce_core` differs is open. | `Unverified` (follow-up) |
+| Per-module licences | Headers of `juce_data_structures`, `juce_gui_basics` and `juce_events` declare "AGPLv3/Commercial". `juce_core.h` declares `AGPLv3/Commercial` too (read 2026-12-20, JUCE 9.0.7). | `Verified (repository)` |
 
 ### 8.3 Seats for contributors
 
@@ -369,10 +369,10 @@ The licence texts of Catch2 (Boost Software License 1.0) and nlohmann/json (MIT)
 | 15 | Free-account behaviour: background audio for virtual ports, BLE, local network; plist keys on free accounts | When the paid programme is needed | G6 |
 | 16 | App Review acceptance of the `audio` background mode for a MIDI-only app | App Store risk for virtual ports | Follow-up at `V1` App Store preparation |
 | 17 | Feedback from a Mac without loops or jitter during touch | Feedback rules (K9) | G7 |
-| 18 | Whether Starter permits publishing the app's own source | Open-source plan | Follow-up with JUCE |
-| 19 | Whether a git submodule counts as distribution (clause 1.17) | Repository layout | Follow-up with JUCE |
-| 20 | Whether outside pull-request authors need seats; cap aggregation across unaffiliated contributors | Contributor policy | Follow-up with JUCE |
-| 21 | Whether `juce_core` carries the same dual licence as other modules | Licence analysis | Follow-up |
+| 18 | Whether Starter permits publishing the app's own source | Open-source plan | Open owner decision (RISKS.md §6 question 2) |
+| 19 | Whether a git submodule counts as distribution (clause 1.17) | Repository layout | Open owner decision (RISKS.md §6 question 2) |
+| 20 | Whether outside pull-request authors need seats; cap aggregation across unaffiliated contributors | Contributor policy | Open owner decision (RISKS.md §6 questions 2 and 4) |
+| 21 | Whether `juce_core` carries the same dual licence as other modules | Licence analysis | Read 2026-12-20: `juce_core.h` says `AGPLv3/Commercial` |
 | 22 | Current Apple terms on copyleft apps | Distribution of any copyleft build | Follow-up |
 | 23 | Licences of Catch2 and nlohmann/json | Dependency policy | Read 2026-12-20, see `docs/LICENSING.md` |
 | 24 | Android BLE peripheral support | `FUT` platform | Follow-up at `FUT` planning |
