@@ -130,6 +130,8 @@ Counters are atomics read by the frame pull (ARCHITECTURE.md §9.3); the decoder
 
 Status `9n` (on), `8n` (off); data: note 0–127, velocity 0–127.
 
+All vectors in this table are `MVP`.
+
 | Id | Event | Bytes |
 |---|---|---|
 | ENC-01 | `noteOn` ch 1, note 60, vel 100 | `90 3C 64` |
@@ -144,6 +146,8 @@ Status `9n` (on), `8n` (off); data: note 0–127, velocity 0–127.
 
 Status `An`; data: note, pressure.
 
+All vectors in this table are `V1`.
+
 | Id | Event | Bytes |
 |---|---|---|
 | ENC-06 | `polyPressure` ch 1, note 60, 50 | `A0 3C 32` |
@@ -152,6 +156,8 @@ Status `An`; data: note, pressure.
 ### 4.5 Control Change, 7-bit — `MVP`
 
 Status `Bn`; data: controller 0–127, value 0–127. Controllers 120–127 (channel mode) are ordinary `controlChange` events for decoding and binding; the app sends them only when bound.
+
+All vectors in this table are `MVP`.
 
 | Id | Event | Bytes |
 |---|---|---|
@@ -162,6 +168,8 @@ Status `Bn`; data: controller 0–127, value 0–127. Controllers 120–127 (cha
 ### 4.6 Control Change, 14-bit — `V1`
 
 Two `Bn` messages: MSB on controller `n` (0–31) with `value >> 7`, then LSB on `n + 32` with `value & 7F`. Both are always sent, MSB first, whenever the 14-bit value changes (a receiver resets its LSB when it receives an MSB, so sending only the changed byte is unsafe). Decoding: §5.1.
+
+All vectors in this table are `V1`.
 
 | Id | Event | Bytes |
 |---|---|---|
@@ -175,6 +183,8 @@ Two `Bn` messages: MSB on controller `n` (0–31) with `value >> 7`, then LSB on
 
 Status `Cn`; one data byte: program 0–127.
 
+All vectors in this table are `MVP`.
+
 | Id | Event | Bytes |
 |---|---|---|
 | ENC-16 | `programChange` ch 1, program 5 | `C0 05` |
@@ -184,6 +194,8 @@ Status `Cn`; one data byte: program 0–127.
 
 Status `Dn`; one data byte.
 
+All vectors in this table are `MVP`.
+
 | Id | Event | Bytes |
 |---|---|---|
 | ENC-18 | `channelPressure` ch 1, 64 | `D0 40` |
@@ -192,6 +204,8 @@ Status `Dn`; one data byte.
 ### 4.9 Pitch Bend — `MVP`
 
 Status `En`; data: LSB (`value & 7F`) first, then MSB (`value >> 7`). Centre 8192 = `00 40`.
+
+All vectors in this table are `MVP`.
 
 | Id | Event | Bytes |
 |---|---|---|
@@ -203,6 +217,8 @@ Status `En`; data: LSB (`value & 7F`) first, then MSB (`value >> 7`). Centre 819
 ### 4.10 NRPN and RPN — `V1`
 
 Parameter select: NRPN `Bn 63 pMSB`, `Bn 62 pLSB`; RPN `Bn 65 pMSB`, `Bn 64 pLSB`. Data entry: `Bn 06 dMSB`, and for 14-bit data `Bn 26 dLSB`. A 7-bit value is sent as `Bn 06 value` without CC 38. The complete sequence is sent on every change (default; no partial sends, no RPN null afterwards). Decoding: §5.2.
+
+All vectors in this table are `V1`.
 
 | Id | Event | Bytes |
 |---|---|---|
@@ -217,6 +233,8 @@ Parameter select: NRPN `Bn 63 pMSB`, `Bn 62 pLSB`; RPN `Bn 65 pMSB`, `Bn 64 pLSB
 
 Encoding: `F0`, the template bytes of `message.data` with placeholders replaced, `F7` (`SysExTemplate`). `"value"` is replaced by the raw value (0–127); `"valueMsb"` by `raw >> 7` and `"valueLsb"` by `raw & 7F` (0–16383). Decoding: D4–D10. A received SysEx is shown in the monitor only (§14, REQ-MIDI-012); it never changes a value. `sysex` bindings have `direction: "out"` only (DATA_MODEL.md §5.3).
 
+All vectors in this table are `V1`.
+
 | Id | Event / input | Bytes / result |
 |---|---|---|
 | ENC-30 | template `[67, 16, 76, 2, 1, 0, "value"]`, raw 100 | `F0 43 10 4C 02 01 00 64 F7` |
@@ -226,11 +244,15 @@ Encoding: `F0`, the template bytes of `message.data` with placeholders replaced,
 
 Single bytes. Sent: `FA` Start, `FB` Continue, `FC` Stop, from a `realtime` binding on press. Received `F8`, `FE`, `FF` are decoded (D10) and never bound; `FA`, `FB`, `FC` are not bindable in `V1` either.
 
+All vectors in this table are `V1`.
+
 | Id | Event | Bytes |
 |---|---|---|
 | ENC-32 | `realtime` Start / Continue / Stop | `FA` / `FB` / `FC` |
 
 ### 4.13 Decoder test vectors (normative)
+
+All vectors in this table are `MVP`: the decoder must accept any byte stream from `MVP` on; SysEx events it emits reach the monitor from `V1`.
 
 | Id | Input bytes (one stream) | Emitted events | Counters |
 |---|---|---|---|
@@ -267,6 +289,8 @@ Active only for pairs `(channel, n)` that some `cc14` binding with direction `in
 
 A lone MSB is therefore a complete 7-bit-resolution update (MIDI 1.0: the LSB is reset when an MSB arrives); a following LSB refines it.
 
+All vectors in this table are `V1`.
+
 | Id | Declared | Input | Assembled events |
 |---|---|---|---|
 | ASM-01 | ch 1, n 1 | `B0 01 40 B0 21 05` | cc14 1 = 8192 (lsbPending), cc14 1 = 8197 |
@@ -296,6 +320,8 @@ Always active, one state per `(endpoint, channel)`: `space` ∈ {none, nrpn, rpn
 ¹ complete: `space ≠ none` and `pMsb`, `pLsb` both set.
 
 A binding with `resolution: 7` takes `raw = value >> 7` from an assembled event; with `resolution: 14`, `raw = value`. Increment/decrement change the binding's last known raw (§9.2) by ±1 at its resolution, clamped to the range.
+
+All vectors in this table are `V1`.
 
 | Id | Input (ch 1 unless stated) | Assembled events |
 |---|---|---|
@@ -349,27 +375,29 @@ Round-trip property (unit test over every raw value of the ranges 0–127, 127�
 
 ### 6.3 Test vectors (normative)
 
-| Id | Binding | Input | Output |
-|---|---|---|---|
-| VAL-01 | `cc`, default range 0–127 | v 0 / 1 | raw 0 / 127 |
-| VAL-02 | same | v 0.5 | 64 (63.5 rounds up) |
-| VAL-03 | same | v 0.25 / 0.75 | 32 / 95 |
-| VAL-04 | `cc`, range 127–0 | v 0 / 0.5 / 1 | 127 / 64 / 0 |
-| VAL-05 | `cc`, range 20–100 | v 0.5 | 60 |
-| VAL-06 | `pitchBend`, default 0–16383 | v 0.5 / 1 | 8192 / 16383 |
-| VAL-07 | `cc14`, default | v 0.3 | 4915 |
-| VAL-12 | `note`, range 0–100 (drum pad) | v 1, then v 0 | note on vel 100, then note off |
-| VAL-13 | `cc`, range 0–1 | v 0.2 | 0 |
-| VAL-14 | inverse, `cc` 0–127 | raw 64 | v 0.503937 (forward → 64) |
-| VAL-15 | inverse, `cc` 127–0 | raw 64 | v 0.496063 |
-| VAL-16 | inverse, `cc` 20–100 | raw 10 | v 0 (clamped) |
-| VAL-17 | inverse, `pitchBend` | raw 8192 | v 0.500031 |
-| VAL-19 | inverse, `note` 0–100, gate channel | vel 127 / 50 / note off | v 1 / 0.5 / 0 |
-| VAL-20 | inverse, `cc` 0–127, binary channel | raw 0 / 1 / 127 | v 0 / 1 / 1 |
-| VAL-21 | inverse, `cc` 127–0, binary channel | raw 127 / 0 | v 0 / 1 |
-| VAL-22 | inverse, `cc` 0–127, knob `steps` 5 | raw 70 | v 0.5 (0.551181 quantised) |
-| VAL-23 | `programChange` without `program` | v 1 | `C0 7F` |
-| VAL-24 | `programChange`, `program` 5, button | press / release | `C0 05` / nothing |
+VAL-12, VAL-23 and VAL-24 need note state or press detection and are therefore tested in `control_engine`, not in the stateless `mapping` stages.
+
+| Id | Rel. | Binding | Input | Output |
+|---|---|---|---|---|
+| VAL-01 | `MVP` | `cc`, default range 0–127 | v 0 / 1 | raw 0 / 127 |
+| VAL-02 | `MVP` | same | v 0.5 | 64 (63.5 rounds up) |
+| VAL-03 | `MVP` | same | v 0.25 / 0.75 | 32 / 95 |
+| VAL-04 | `MVP` | `cc`, range 127–0 | v 0 / 0.5 / 1 | 127 / 64 / 0 |
+| VAL-05 | `MVP` | `cc`, range 20–100 | v 0.5 | 60 |
+| VAL-06 | `MVP` | `pitchBend`, default 0–16383 | v 0.5 / 1 | 8192 / 16383 |
+| VAL-07 | `V1` | `cc14`, default | v 0.3 | 4915 |
+| VAL-12 | `MVP` | `note`, range 0–100 (drum pad) | v 1, then v 0 | note on vel 100, then note off |
+| VAL-13 | `MVP` | `cc`, range 0–1 | v 0.2 | 0 |
+| VAL-14 | `MVP` | inverse, `cc` 0–127 | raw 64 | v 0.503937 (forward → 64) |
+| VAL-15 | `MVP` | inverse, `cc` 127–0 | raw 64 | v 0.496063 |
+| VAL-16 | `MVP` | inverse, `cc` 20–100 | raw 10 | v 0 (clamped) |
+| VAL-17 | `MVP` | inverse, `pitchBend` | raw 8192 | v 0.500031 |
+| VAL-19 | `MVP` | inverse, `note` 0–100, gate channel | vel 127 / 50 / note off | v 1 / 0.5 / 0 |
+| VAL-20 | `MVP` | inverse, `cc` 0–127, binary channel | raw 0 / 1 / 127 | v 0 / 1 / 1 |
+| VAL-21 | `MVP` | inverse, `cc` 127–0, binary channel | raw 127 / 0 | v 0 / 1 |
+| VAL-22 | `V1` | inverse, `cc` 0–127, knob `steps` 5 | raw 70 | v 0.5 (0.551181 quantised) |
+| VAL-23 | `MVP` | `programChange` without `program` | v 1 | `C0 7F` |
+| VAL-24 | `MVP` | `programChange`, `program` 5, button | press / release | `C0 05` / nothing |
 
 ---
 
@@ -387,6 +415,8 @@ A `cc` binding with `relative` (DATA_MODEL.md §5.4) sends and receives incremen
 
 ### 7.2 Encodings (normative, `REL-01`)
 
+All vectors in this table are `V1`.
+
 | Delta | `twosComplement` (`d & 7F`) | `signMagnitude` (bit 6 = negative) | `binaryOffset` (`64 + d`) |
 |---|---|---|---|
 | +1 | `01` | `01` | `41` |
@@ -399,6 +429,8 @@ A `cc` binding with `relative` (DATA_MODEL.md §5.4) sends and receives incremen
 | −63 | `41` | `7F` | `01` |
 
 Decoding (incoming, `inout`/`in` bindings): `twosComplement`: `b < 64 ? b : b − 128`; `signMagnitude`: `b & 40 ? −(b & 3F) : b`; `binaryOffset`: `b − 64`. A decoded 0 (`twosComplement` `00`, `signMagnitude` `00` or `40`, `binaryOffset` `40`) is ignored. `twosComplement` `40` decodes to −64 and `binaryOffset` `00` to −64. An incoming delta `n` sets `v := clamp(v + n / stepsPerRange, 0, 1)` with origin `inbound(binding)`.
+
+All vectors in this table are `V1`.
 
 | Id | Binding | Input | Output |
 |---|---|---|---|
@@ -451,19 +483,19 @@ Every note off the app sends is `8n kk 40` (§4.1).
 
 ### 8.5 Test vectors (normative)
 
-| Id | Control and binding | Gesture | Bytes |
-|---|---|---|---|
-| CTL-01 | button `momentary`, `cc` 64, ch 1 | down / up | `B0 40 7F` / `B0 40 00` |
-| CTL-02 | button `toggle`, same | down, up, down | `B0 40 7F`, nothing, `B0 40 00` |
-| CTL-03 | button `trigger`, same | down at t; frame at t+100 ms; up | `B0 40 7F`; `B0 40 00`; nothing |
-| CTL-04 | button `trigger`, same | down at t, down at t+30 ms | `B0 40 7F`, `B0 40 00 B0 40 7F` |
-| CTL-05 | drumPad, `note` 36 ch 10, range 0–100 | down / up | `99 24 64` / `89 24 40` |
-| CTL-06 | drumPad, same | two pointers down, first up, second up | `99 24 64`, nothing, `89 24 40` |
-| CTL-07 | keyboard ch 1, default range | key 60 down, slide to 62, up | `90 3C 7F`, `80 3C 40 90 3E 7F`, `80 3E 40` |
-| CTL-08 | button, `realtime` `start` | down / up | `FA` / nothing |
-| CTL-09 | knob with `cc` 7 and `cc14` 1, ch 1 | v → 0.5 | `B0 07 40`, then `B0 01 40 B0 21 00` |
-| CTL-10 | drumPad, `note` 36 ch 10, range 20–100 | down / up | `99 24 64` / `89 24 40` |
-| CTL-11 | drumPad, `note` 36 ch 10, range 100–0 | down / up | `99 24 01` (raw 0, velocity at least 1) / `89 24 40` |
+| Id | Rel. | Control and binding | Gesture | Bytes |
+|---|---|---|---|---|
+| CTL-01 | `MVP` | button `momentary`, `cc` 64, ch 1 | down / up | `B0 40 7F` / `B0 40 00` |
+| CTL-02 | `MVP` | button `toggle`, same | down, up, down | `B0 40 7F`, nothing, `B0 40 00` |
+| CTL-03 | `MVP` | button `trigger`, same | down at t; frame at t+100 ms; up | `B0 40 7F`; `B0 40 00`; nothing |
+| CTL-04 | `MVP` | button `trigger`, same | down at t, down at t+30 ms | `B0 40 7F`, `B0 40 00 B0 40 7F` |
+| CTL-05 | `MVP` | drumPad, `note` 36 ch 10, range 0–100 | down / up | `99 24 64` / `89 24 40` |
+| CTL-06 | `MVP` | drumPad, same | two pointers down, first up, second up | `99 24 64`, nothing, `89 24 40` |
+| CTL-07 | `V1` | keyboard ch 1, default range | key 60 down, slide to 62, up | `90 3C 7F`, `80 3C 40 90 3E 7F`, `80 3E 40` |
+| CTL-08 | `V1` | button, `realtime` `start` | down / up | `FA` / nothing |
+| CTL-09 | `V1` | knob with `cc` 7 and `cc14` 1, ch 1 | v → 0.5 | `B0 07 40`, then `B0 01 40 B0 21 00` |
+| CTL-10 | `MVP` | drumPad, `note` 36 ch 10, range 20–100 | down / up | `99 24 64` / `89 24 40` |
+| CTL-11 | `MVP` | drumPad, `note` 36 ch 10, range 100–0 | down / up | `99 24 01` (raw 0, velocity at least 1) / `89 24 40` |
 
 ---
 
@@ -495,20 +527,20 @@ A target that echoes every value it receives can deliver echoes after the contro
 
 ### 9.4 Scenarios (normative)
 
-| Id | Setup | Sequence | Expected |
-|---|---|---|---|
-| FB-01 | fader, `cc` 7 `inout`, port main; DAW echoes everything | user sends 64, 65, 66 (t = 0, 10, 20 ms), releases at 30; echoes arrive at 40, 50, 60 | v := 64/127, 65/127, 66/127 in order; nothing sent |
-| FB-02 | same, no DAW echo | DAW automation sends 90 at t = 2 s | v := 90/127; nothing sent |
-| FB-03 | same | DAW sends 90 while the fader is touched; user releases | 90 dropped; after release v unchanged (discarded) |
-| FB-04 | knob: A `cc` 7 `in` (port main), B `cc` 7 `out` (port synth) | receive `B0 07 64` on main | v := 100/127; B sends nothing (rule 6) |
-| FB-05 | two knobs K1, K2, each `cc` 7 `inout` on main; target echoes | user moves K1 to 64 and holds it; echo arrives | K1 sends `B0 07 40`; echo dropped for K1 (touched); K2 := 64/127; K2 sends nothing |
-| FB-06 | as FB-05, target does not echo but a hardware controller on the same input sends cc 7 = 30 | — | K1 and K2 both := 30/127 unless touched |
-| FB-07 | xyPad, `x` → cc 1, `y` → cc 2, both `inout` | `B0 02 50` arrives while only the x axis is being dragged | dropped (the whole control is touched) |
-| FB-08 | fader, `cc` 7 `inout` | receive `B0 07 40`; user touches and the gesture yields raw 64, then 65 | v := 64/127; first gesture sends nothing (dedup against `lastRaw`); then `B0 07 41` |
-| FB-09 | knob on a page that is not shown, `cc` 7 `in` | receive `B0 07 64` | v := 100/127 |
-| FB-10 | learn armed on another binding | `B0 07 64` arrives | goes to learn only; no value changes |
-| FB-11 | fader, `cc` 7 `inout`, touched, last gesture value g = 64/127 | an inbound `B0 07 14` is written to the store after its touched check passed (race) | next `Engine::pullFrame`: stored value is g again, before dirty values are collected; nothing sent; `lastRaw` = 20 |
-| FB-12 | fader A (`cc` 7 `out`) touched at gesture value g; knob B (`cc` 8 `out`); preset P covers A and B | user recalls P while holding A | B := preset value and sends its `cc` 8; A keeps g and sends nothing |
+| Id | Rel. | Setup | Sequence | Expected |
+|---|---|---|---|---|
+| FB-01 | `MVP` | fader, `cc` 7 `inout`, port main; DAW echoes everything | user sends 64, 65, 66 (t = 0, 10, 20 ms), releases at 30; echoes arrive at 40, 50, 60 | v := 64/127, 65/127, 66/127 in order; nothing sent |
+| FB-02 | `MVP` | same, no DAW echo | DAW automation sends 90 at t = 2 s | v := 90/127; nothing sent |
+| FB-03 | `MVP` | same | DAW sends 90 while the fader is touched; user releases | 90 dropped; after release v unchanged (discarded) |
+| FB-04 | `V1` | knob: A `cc` 7 `in` (port main), B `cc` 7 `out` (port synth) | receive `B0 07 64` on main | v := 100/127; B sends nothing (rule 6) |
+| FB-05 | `MVP` | two knobs K1, K2, each `cc` 7 `inout` on main; target echoes | user moves K1 to 64 and holds it; echo arrives | K1 sends `B0 07 40`; echo dropped for K1 (touched); K2 := 64/127; K2 sends nothing |
+| FB-06 | `MVP` | as FB-05, target does not echo but a hardware controller on the same input sends cc 7 = 30 | — | K1 and K2 both := 30/127 unless touched |
+| FB-07 | `MVP` | xyPad, `x` → cc 1, `y` → cc 2, both `inout` | `B0 02 50` arrives while only the x axis is being dragged | dropped (the whole control is touched) |
+| FB-08 | `MVP` | fader, `cc` 7 `inout` | receive `B0 07 40`; user touches and the gesture yields raw 64, then 65 | v := 64/127; first gesture sends nothing (dedup against `lastRaw`); then `B0 07 41` |
+| FB-09 | `MVP` | knob on a page that is not shown, `cc` 7 `in` | receive `B0 07 64` | v := 100/127 |
+| FB-10 | `MVP` | learn armed on another binding | `B0 07 64` arrives | goes to learn only; no value changes |
+| FB-11 | `MVP` | fader, `cc` 7 `inout`, touched, last gesture value g = 64/127 | an inbound `B0 07 14` is written to the store after its touched check passed (race) | next `Engine::pullFrame`: stored value is g again, before dirty values are collected; nothing sent; `lastRaw` = 20 |
+| FB-12 | `V1` | fader A (`cc` 7 `out`) touched at gesture value g; knob B (`cc` 8 `out`); preset P covers A and B | user recalls P while holding A | B := preset value and sends its `cc` 8; A keeps g and sends nothing |
 
 ---
 
@@ -530,6 +562,8 @@ Applies to bindings with `maxRate` = R. `maxRate` cannot be set on `note` bindin
 | tick (every `Engine::pullFrame` and every gesture event) | `pending` set, `t ≥ nextAllowed` | if `pending ≠ lastRaw`: send, `lastRaw := pending`, `nextAllowed := t + T`; clear `pending` |
 
 For a relative binding `pending` sums deltas, "equal to `lastRaw`" reads "summed delta is 0", and `lastRaw` is not used. The first message after an idle period of at least T is never delayed, because then `t ≥ nextAllowed` and `pending` is empty. The trailing value is sent at the first tick after the interval ends, so at most one display frame late. On project close, page switch and suspend, pending values are flushed immediately.
+
+All vectors in this table are `V1`.
 
 | Id | `maxRate` 10 (T = 100 ms), lastRaw 9 | Sends |
 |---|---|---|
@@ -586,7 +620,7 @@ The channel of the result is written to `message.channel`. Ports (`V1` build onl
 
 ### 11.3 Test vectors (normative)
 
-| Id | Build | Candidates (ch 1, one port unless stated) | Result |
+| Id | Rel. | Candidates (ch 1, one port unless stated) | Result |
 |---|---|---|---|
 | LRN-01 | `MVP` | `B0 4A 40` | `cc`, controller 74, channel 1 |
 | LRN-02 | `MVP` | `91 3C 64` | `note`, note 60, channel 2 |
@@ -625,6 +659,8 @@ A logical port is a named pair of one input and one output endpoint (REQ-CONN-01
 4. Emit `Router::statusChanged`; on every transition to `Connected` the engine resets `lastRaw`, note states and relative accumulators of bindings on that port (§9.2), so the first gesture afterwards always sends.
 
 Target: sending and receiving resume within 3 s of the endpoint reappearing (REQ-NFR-003, gate G5).
+
+All vectors in this table are `MVP`.
 
 | Id | Stored ref | Listed (same direction) | Result |
 |---|---|---|---|

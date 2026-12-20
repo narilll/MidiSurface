@@ -36,14 +36,14 @@ Rendering runs on the CPU through CoreGraphics (plan K10, gate G2). Gate G2: 64 
 | R1 Two layers | Every control view draws exactly two layers: a **static layer** and a **dynamic layer**. The anatomy table of each control (§11) assigns every part to one of them. |
 | R2 Static cache | The static layer is rendered once into a `juce::Image` at physical pixel size (logical size × display scale) and blitted with an identity transform (no scaling, no rotation). |
 | R3 Invalidation | The static cache is invalidated only by: size change, display-scale change, theme change, `style` change, label text change, enabled/disabled change, editor/performance mode change. A value change, a touch, MIDI feedback, learn arming or selection never invalidates it. |
-| R4 Dynamic primitives | The dynamic layer may use only: solid fills of rectangles, rounded rectangles and ellipses; strokes of lines and circular arcs (at most 4 path segments per control); blits of pre-rendered images (icons, glyph strips); one text run of at most 12 glyphs using a cached `juce::Font`. |
+| R4 Dynamic primitives | The dynamic layer may use only: solid fills of rectangles, rounded rectangles and ellipses; strokes of lines and circular arcs (at most 4 path segments per control); blits of pre-rendered images (icons, glyph strips); one text run of at most 12 glyphs using a cached `juce::Font`. **Event-driven controls** (`button`, including its `switch` variant, and `drumPad`) change their dynamic layer on press, release and inbound value change only (plus the short fade that follows, §9.5), not continuously. Their dynamic layer may in addition contain one rounded-rectangle fill, one rounded-rectangle stroke and the label as one text run up to the label limit (64 characters, `DATA_MODEL.md` §4.0), truncated to the body (§6.4). `pageSelector` (V1) is also event-driven: it changes only when the page changes, and its dynamic layer may redraw the active tab fill and every tab label, one text run per tab, each truncated to its tab. |
 | R5 Forbidden | Anywhere in a control, both layers: drop shadows, blur, glow, `juce::ImageEffectFilter`, `Component::setAlpha` (it creates a transparency layer), gradients, path clipping. In the dynamic layer additionally: new `juce::Path` construction from SVG data, font creation, text layout of more than one run. |
 | R6 Translucency | At most two translucent flat fills per control per frame (for example the XY crosshair). |
 | R7 Repaint region | A value change repaints only the dynamic bounds of that control (`repaint(Rectangle)`), never the parent, page or canvas. |
 | R8 Frame coalescing | Repaints are requested at most once per control per display frame, from the vblank-driven update (plan K8). Incoming MIDI never triggers a repaint directly. |
 | R9 Opaque controls | Control components are opaque (`setOpaque(true)`). The static layer begins with a fill of the backdrop colour beneath the control (`color.surface.base` or the enclosing group's fill). Where two control frames overlap, the upper one is marked non-opaque by the presentation model; this is allowed but slower. |
 | R10 String caching | The value string is regenerated only when the formatted string changes (string comparison); its glyph arrangement is cached per string. |
-| R11 Idle means no work | No control runs a timer while nothing changes. An animation (§9) registers with a shared animator only while it runs. |
+| R11 Idle means no work | No control runs a timer while nothing changes. An animation (§9) registers with a shared animator only while it runs. Painters hold no time or animation state: `presentation::SurfaceAnimator` (`ARCHITECTURE.md` §5.15, §7.4) computes the progress values of §9.5 once per frame from `Clock` and passes them in `DynamicPaintInput`. |
 | R12 Overlays separate | Editor overlays (selection, handles, guides, grid, learn outline, disconnected badge) are drawn in a separate overlay component above the controls and never touch control caches. |
 | R13 Per-control budget | Provisional: median dynamic-layer paint ≤ 0.08 ms per control on the G2 iPad, measured by the `TESTING.md` harness. The final number is fixed after G2. |
 
@@ -57,14 +57,14 @@ Rendering runs on the CPU through CoreGraphics (plan K10, gate G2). Gate G2: 64 
 |---|---|---|---|---|
 | Primitive | `primitive.` | Raw values with no meaning: the neutral ramp, hue values, the black used for scrims. | No | Semantic tokens only |
 | Semantic | `color.`, `palette.`, `type.`, `space.`, `size.`, `radius.`, `stroke.`, `motion.`, `editor.` | Values with a role: "base surface", "secondary text", "fast duration". | Colour tokens and `palette.*` slot bases (V1); typeface family (V1). Geometry and motion: no. | Component tokens, chrome code, control `style` |
-| Component | `component.<controlType>.` | Values specific to one control type: knob sweep angle, fader thumb thickness. | No | `ms_presentation` geometry and `ms_ui_juce` drawing of that control |
+| Component | `component.<controlType>.` | Values specific to one control type: knob sweep angle, fader thumb thickness; `component.control.` holds dimensions shared by every control type. Full list in §3.5. | No | `ms_presentation` geometry and `ms_ui_juce` drawing of that control |
 
 Geometry and motion are never themeable, so a project looks the same size and moves the same way in every theme (P5, WYSIWYG).
 
 ### 3.2 Naming convention
 
 - Format: `<group>.<role>[.<variant>][.<state>]`. Segments are lowerCamelCase ASCII; dots separate segments. Examples: `color.surface.base`, `color.text.onColor`, `palette.amber.dim`, `component.knob.sweepDegrees`.
-- Control type ids inside component tokens are the canonical ids: `knob`, `encoder`, `fader`, `button`, `xyPad`, `drumPad`, `keyboard`, `valueDisplay`, `led`, `meter`, `label`, `divider`, `group`, `pageSelector`.
+- Control type ids inside component tokens are the canonical ids: `knob`, `encoder`, `fader`, `button`, `xyPad`, `drumPad`, `keyboard`, `valueDisplay`, `led`, `meter`, `label`, `divider`, `group`, `pageSelector`. `control` in place of a type id names a value shared by every control type.
 - A token name, once released, is never renamed. A replaced token stays as an alias for one schema version and is migrated by `ms_storage`.
 
 ### 3.3 How a theme overrides tokens
@@ -85,6 +85,101 @@ The JSON keys are owned by `DATA_MODEL.md`; the referenced values are defined he
 | `font` | `type.size.*` step and `type.weight.*` for label/value text | per control | V1; for the `label` control type size, weight and alignment are MVP (REQ-CFG-025) |
 
 New controls get `palette.amber`. Warm controls on cool cyan editor tooling keep content and tooling apart at a glance.
+
+### 3.5 Component tokens
+
+Every dimension in the anatomy tables of §11 is one of these tokens. Painters take every dimension from this table, or from a semantic token that §11 names, never from a literal (P5). A value written as a semantic token is an alias and follows that token. Component tokens are not themeable (§3.1). **Rel.** follows the control type and the feature (variant, overlay) the token belongs to. Units: `pt` logical points; `deg` degrees; `ratio` a factor or a fraction 0–1; `count` a whole number.
+
+| Token | Value | Unit | Rel. | Use |
+|---|---|---|---|---|
+| `component.control.labelRowHeight` | 18 | pt | MVP | Label row of every control that has one (§7.5, §11.0) |
+| `component.control.labelRowHeightLarge` | 20 | pt | MVP | Label row in the `large` size class |
+| `component.control.feedbackTickDiameter` | 4 | pt | MVP | Feedback tick circle (§9.3) |
+| `component.control.feedbackTickInset` | 4 | pt | MVP | Feedback tick inset from the body's top-right corner |
+| `component.control.learnOutlineWidth` | `stroke.emphasis` (2) | pt | MVP | Learn-armed outline (§11.0) |
+| `component.control.learnOutlineDash` | 6 | pt | MVP | Learn-armed outline dash length |
+| `component.control.learnOutlineGap` | 4 | pt | MVP | Learn-armed outline gap length |
+| `component.control.learnOutlineOffset` | 3 | pt | MVP | Learn-armed outline offset outside the frame |
+| `component.control.learnPulseMinAlpha` | 0.4 | ratio | MVP | Lowest alpha of the learn pulse |
+| `component.control.learnBadgeHeight` | 18 | pt | MVP | "LEARN" badge height |
+| `component.control.learnBadgePadding` | 6 | pt | MVP | "LEARN" badge horizontal padding |
+| `component.control.selectionOutlineWidth` | `stroke.emphasis` (2) | pt | MVP | Selection outline |
+| `component.control.selectionOutlineOffset` | 2 | pt | MVP | Selection outline offset outside the frame |
+| `component.control.handleSize` | 8 | pt | MVP | Resize handle side |
+| `component.control.handleBorderWidth` | `stroke.regular` (1.5) | pt | MVP | Resize handle border |
+| `component.control.handleRadius` | 2 | pt | MVP | Resize handle corner radius (`radius.sm` / 2) |
+| `component.control.selectionBoxWidth` | `stroke.hairline` (1) | pt | MVP | Multi-selection bounding box |
+| `component.control.hoverOutlineWidth` | `stroke.hairline` (1) | pt | MVP | Pointer hover outline |
+| `component.control.disconnectedBadgeDiameter` | 16 | pt | MVP | Disconnected badge (§11.0) |
+| `component.knob.sweepDegrees` | 270 | deg | MVP | Track and value arc sweep |
+| `component.knob.arcWidthRatio` | 0.08 | ratio | MVP | Arc width = clamp(ratio × dial, `stroke.arc.min`, `stroke.arc.max`) |
+| `component.knob.bodyGap` | 4 | pt | MVP | Gap between arc and body disc |
+| `component.knob.capDotExtra` | 4 | pt | MVP | Cap dot diameter = arc width + this |
+| `component.knob.capDotTouchedScale` | 1.5 | ratio | MVP | Cap dot scale when touched |
+| `component.encoder.tickCount` | 32 | count | V1 | Ticks on the ring |
+| `component.encoder.tickWidth` | `stroke.regular` (1.5) | pt | V1 | Tick stroke |
+| `component.encoder.tickLength` | 4 | pt | V1 | Tick length |
+| `component.encoder.markerDiameter` | 6 | pt | V1 | Position marker |
+| `component.encoder.markerDiameterTouched` | 9 | pt | V1 | Position marker when touched |
+| `component.fader.barMaxWidth` | 40 | pt | MVP | Largest bar thickness across its axis, both orientations |
+| `component.fader.barMarginVertical` | 16 | pt | MVP | Vertical: bar width = min(frame width − this, `barMaxWidth`) |
+| `component.fader.barMarginHorizontal` | 26 | pt | MVP | Horizontal: bar height = min(frame height − this, `barMaxWidth`) |
+| `component.fader.valueRowHeight` | 18 | pt | MVP | Value row (vertical); label-and-value row (horizontal) |
+| `component.fader.valueLineThickness` | 4 | pt | MVP | Value line along the axis |
+| `component.fader.valueLineThicknessTouched` | 6 | pt | MVP | Value line when touched |
+| `component.fader.valueLineOverhang` | 4 | pt | MVP | Value line beyond the bar on each side |
+| `component.fader.capTrackWidth` | 6 | pt | V1 | Track of variant `cap` |
+| `component.fader.capWidth` | 28 | pt | V1 | Cap across the axis |
+| `component.fader.capHeight` | 16 | pt | V1 | Cap along the axis |
+| `component.fader.capBorderWidth` | `stroke.hairline` (1) | pt | V1 | Cap border |
+| `component.fader.capLineThickness` | 2 | pt | V1 | Cap centre line |
+| `component.fader.capFillWidth` | 6 | pt | V1 | Fill of variant `cap` |
+| `component.button.borderWidth` | `stroke.hairline` (1) | pt | MVP | Off-state border |
+| `component.button.labelInset` | 8 | pt | MVP | Space kept between label and body edge, left and right |
+| `component.button.labelInvertAt` | 0.5 | ratio | MVP | `pressHighlight` from which the label uses `palette.onColor` |
+| `component.button.switchHeightRatio` | 0.6 | ratio | V1 | Pill height factor |
+| `component.button.switchHeightMin` | 24 | pt | V1 | Smallest pill height |
+| `component.button.switchHeightMax` | 36 | pt | V1 | Largest pill height |
+| `component.button.switchWidthRatio` | 1.75 | ratio | V1 | Pill width = height × this |
+| `component.button.switchThumbInset` | 6 | pt | V1 | Thumb diameter = pill height − this |
+| `component.button.switchBorderWidth` | `stroke.hairline` (1) | pt | V1 | Off-state track border |
+| `component.xyPad.borderWidth` | `stroke.hairline` (1) | pt | MVP | Field border |
+| `component.xyPad.gridDivisions` | 4 | count | MVP | Grid lines at 25, 50 and 75 % |
+| `component.xyPad.gridLineWidth` | `stroke.hairline` (1) | pt | MVP | Grid lines |
+| `component.xyPad.crosshairWidth` | `stroke.hairline` (1) | pt | MVP | Crosshair lines |
+| `component.xyPad.crosshairAlpha` | 0.6 | ratio | MVP | Crosshair alpha when not touched (byte `99`) |
+| `component.xyPad.puckDiameter` | 28 | pt | MVP | Puck |
+| `component.xyPad.puckRingWidthTouched` | `stroke.emphasis` (2) | pt | MVP | Puck ring when touched |
+| `component.xyPad.readoutInset` | 8 | pt | MVP | Readout inset from the field's top-left corner |
+| `component.drumPad.labelInset` | 8 | pt | MVP | Label inset from the body's top-left corner |
+| `component.drumPad.valueInset` | 8 | pt | MVP | Velocity text inset from the body's bottom-right corner |
+| `component.drumPad.hitLevelMin` | 0.4 | ratio | MVP | Hit brightness at velocity 0 (§11.6) |
+| `component.drumPad.labelInvertAt` | 0.5 | ratio | MVP | `padLevel` from which the label uses `palette.onColor` |
+| `component.keyboard.keyGap` | 1 | pt | V1 | Gap between white keys |
+| `component.keyboard.blackKeyHeightRatio` | 0.6 | ratio | V1 | Black key height ÷ key height |
+| `component.keyboard.blackKeyWidthRatio` | 0.6 | ratio | V1 | Black key width ÷ white key width |
+| `component.keyboard.pressedBarHeight` | 4 | pt | V1 | Bar on a sounding key |
+| `component.keyboard.pressedBarInset` | 4 | pt | V1 | Bar inset from the key's bottom |
+| `component.valueDisplay.borderWidth` | `stroke.hairline` (1) | pt | V1 | Body border |
+| `component.valueDisplay.captionInset` | 8 | pt | V1 | Caption inset from the body's top-left corner |
+| `component.valueDisplay.valueHeightRatio` | 0.6 | ratio | V1 | Largest value line height ÷ body height |
+| `component.led.outlineWidth` | `stroke.hairline` (1) | pt | V1 | Lamp outline |
+| `component.led.dotRatio` | 0.3 | ratio | V1 | Centre dot diameter ÷ lamp diameter |
+| `component.led.onThreshold` | 0.5 | ratio | V1 | Value from which the lamp is on |
+| `component.meter.zoneMid` | 0.70 | ratio | V1 | Start of the amber zone |
+| `component.meter.zoneHigh` | 0.90 | ratio | V1 | Start of the red zone |
+| `component.meter.segmentGap` | 2 | pt | V1 | Gap between segments (`segmented`) |
+| `component.meter.segmentLength` | 4 | pt | V1 | Segment length (`segmented`) |
+| `component.divider.lineWidth` | `stroke.hairline` (1) | pt | V1 | Variant `hairline` |
+| `component.divider.lineWidthHeavy` | `stroke.emphasis` (2) | pt | V1 | Variant `heavy` |
+| `component.group.borderWidth` | `stroke.hairline` (1) | pt | MVP | Outline of `filled` (MVP) and `outlined` (V1) |
+| `component.group.titleInset` | 12 | pt | MVP | Title inset from the top-left corner |
+| `component.group.titleRowHeight` | 24 | pt | MVP | Title row |
+| `component.pageSelector.separatorWidth` | `stroke.hairline` (1) | pt | V1 | Tab separators |
+| `component.pageSelector.activeInset` | 2 | pt | V1 | Active tab fill inset |
+| `component.pageSelector.tabMinSize` | 44 | pt | V1 | Smallest tab side (§7.5) |
+
+The `label` control has no component tokens; it uses `type.*` and `color.*` only.
 
 ---
 
@@ -283,6 +378,8 @@ Control text size depends on the control's **size class**, computed from the sma
 | `regular` | 72–159 pt | `xs` 12 medium | `md` 15 semibold |
 | `large` | ≥ 160 pt | `sm` 13 medium | `lg` 17 semibold |
 
+Number format of the value text: the displayed value (`DATA_MODEL.md` §4.0) is rounded to `decimals` places, half away from zero, and written with exactly `decimals` digits after a "." decimal separator, no thousands separator, a leading "-" when negative (a value that rounds to zero has no sign); a non-empty `unit` follows after one space.
+
 Rules: labels are single-line, truncated with "…"; values are at most 12 glyphs. If a value does not fit, the unit is dropped first, then the value is drawn one size step smaller, then truncated. **Minimum on-surface text size is 11 pt in both modes**; nothing on the canvas is drawn smaller. Text on the surface does not follow system text scaling (the layout is fixed, plan K5); chrome text does (§14.4).
 
 ---
@@ -413,12 +510,22 @@ On the canvas: controls sit on `surface.base` or on a group's `surface.chrome` f
 ### 9.3 Incoming MIDI feedback
 
 1. The value is written to the `ValueStore`; on the next vblank the control's dynamic layer is redrawn at the new value.
-2. If the control has a feedback binding, a **feedback tick** appears: a 4 pt filled circle in `color.state.feedback`, inset 4 pt from the top-right corner of the body, visible while values arrive and for `motion.duration.feedbackHold` (200 ms) after the last one, then removed without a fade.
+2. If the control has a feedback binding, a **feedback tick** appears: a filled circle of `component.control.feedbackTickDiameter` (4 pt) in `color.state.feedback`, inset `component.control.feedbackTickInset` (4 pt) from the top-right corner of the body, drawn in the dynamic layer exactly while `DynamicPaintInput::state` is `feedback` (§9.5), visible while values arrive and for `motion.duration.feedbackHold` (200 ms) after the last one, then removed without a fade.
 3. While the control is touched, incoming values are ignored (plan K9) and no tick is shown.
 
 ### 9.4 Reduced motion
 
 Following the operating system's "Reduce Motion" setting is `FUT (owner decision)`: no requirement asks for it and no port carries the setting (RISKS.md section 6, question 13). Until then every duration is the token value of §9.1.
+
+### 9.5 Animation inputs of painters
+
+Painters are pure functions of `StaticPaintInput` and `DynamicPaintInput` (`ARCHITECTURE.md` §7.4). They never read a clock, keep a start time or step an animation. `presentation::SurfaceAnimator` (`ARCHITECTURE.md` §5.15, §7.4) computes the values below once per frame from `Clock` and the motion tokens and applies the easing itself, so a painter uses each value directly as a mix factor or flag. A control with no running animation gets its steady value (0 or 1) and has no entry in the animator (R11). Values themselves are never animated (§9.2).
+
+| Input (`DynamicPaintInput`) | Range | How the animator computes it | Motion tokens | Drives |
+|---|---|---|---|---|
+| `pressHighlight` | 0–1 | `button` only. 1 while the button is on. `momentary`: after release falls 1 → 0. `trigger`: stays 1 for at least `triggerMin` after the press, then falls 1 → 0. `toggle`: equals the value, no fade | `motion.duration.release`, `motion.duration.triggerMin`, `motion.easing.exit` | §11.4 body fill, border, label colour |
+| `padLevel` | 0–1 | `drumPad` only. 1 at a hit (touch or inbound note) and while held; after release, or at once for an inbound note, falls 1 → 0 | `motion.duration.padDecay`, `motion.easing.exit` | §11.6 body fill, label colour |
+| `state == feedback` (feedback tick shown) | yes / no | Yes while inbound values arrive and for `feedbackHold` after the last one; never while touched (§9.3) | `motion.duration.feedbackHold`; removed without a fade | §9.3 tick of every control with an inbound binding |
 
 ---
 
@@ -458,14 +565,16 @@ Every control implements six visual states. Rows in the per-control tables add o
 | touched | Control-specific highlight listed per control; shown on the first frame after touch-down, removed on the first frame after touch-up (except the fades in §9) | dynamic | shape or luminance change |
 | disabled | All palette colours replaced by `color.control.disabledFill`, text by `color.text.disabled`; no touch response; value still shown | static re-render (R3) | luminance |
 | updating from MIDI feedback | Value redrawn next frame; feedback tick (§9.3) | dynamic | tick shape |
-| learn-armed | Overlay: 2 pt dashed outline (dash 6, gap 4) in `state.learnArmed`, offset 3 pt outside the frame, alpha pulsing 1.0 → 0.4 → 1.0 per `learnPulse`; badge "LEARN" (`2xs` semibold caps, `text.onColor` on `state.learnArmed`, `radius.full`, height 18, padding 6) centred on the top edge. On capture: solid outline in `state.learnCaptured` with `check` badge for 600 ms | overlay | dashed outline + text badge |
-| selected in editor | Overlay: 2 pt solid `state.selected` outline offset 2 pt; 8 handles (corners and edge midpoints) 8 × 8 pt, `editor.handleFill` with 1.5 pt `state.selected` border, `radius.sm`/2. Multi-selection: outlines without handles plus a 1 pt dashed `state.selected` bounding box with handles. Hover (pointer): 1 pt `editor.hover` outline | overlay | outline + handles |
+| learn-armed | Overlay: `component.control.learnOutlineWidth` (2 pt) dashed outline (dash `learnOutlineDash` 6, gap `learnOutlineGap` 4) in `state.learnArmed`, offset `component.control.learnOutlineOffset` (3 pt) outside the frame, alpha pulsing 1.0 → `learnPulseMinAlpha` (0.4) → 1.0 per `learnPulse`; badge "LEARN" (`2xs` semibold caps, `text.onColor` on `state.learnArmed`, `radius.full`, height `component.control.learnBadgeHeight` (18), padding `learnBadgePadding` (6)) centred on the top edge. On capture: solid outline in `state.learnCaptured` with `check` badge for 600 ms | overlay | dashed outline + text badge |
+| selected in editor | Overlay: `component.control.selectionOutlineWidth` (2 pt) solid `state.selected` outline offset `component.control.selectionOutlineOffset` (2 pt); 8 handles (corners and edge midpoints) `component.control.handleSize` (8 × 8 pt), `editor.handleFill` with `component.control.handleBorderWidth` (1.5 pt) `state.selected` border, radius `component.control.handleRadius` (2 pt). Multi-selection: outlines without handles plus a `component.control.selectionBoxWidth` (1 pt) dashed `state.selected` bounding box with handles. Hover (pointer): `component.control.hoverOutlineWidth` (1 pt) `editor.hover` outline | overlay | outline + handles |
 
 The **disabled** state is reserved. No requirement in `PRD.md` lets the user or the app disable a control, and `DATA_MODEL.md` has no property for it, so MVP and V1 do not implement it for controls and golden tests omit it. Its tokens are used by disabled chrome elements (for example Undo with an empty history).
 
-Disconnected (Edit Mode only, overlay): a control whose bindings use a logical port with no connected endpoint shows a 16 pt circular badge with the `disconnected` icon in `text.onColor` on `state.disconnected`, centred on the top-right corner of the frame. In Performance Mode the connection state appears only in the chrome indicator (§12.8).
+Disconnected (Edit Mode only, overlay): a control whose bindings use a logical port with no connected endpoint shows a `component.control.disconnectedBadgeDiameter` (16 pt) circular badge with the `disconnected` icon in `text.onColor` on `state.disconnected`, centred on the top-right corner of the frame. In Performance Mode the connection state appears only in the chrome indicator (§12.8).
 
-The label row is drawn only when the label is non-empty and the frame is tall enough (body minimum + label row); otherwise the label is hidden, never shrunk below 11 pt.
+The label row is drawn only when the label is non-empty and the frame is tall enough (body minimum + label row); otherwise the label is hidden, never shrunk below 11 pt. The label row is `component.control.labelRowHeight` (18 pt), `component.control.labelRowHeightLarge` (20 pt) in the `large` size class.
+
+In the tables of §11, `mix(a, b, t)` is `a` at t = 0 and `b` at t = 1, that is a·(1 − t) + b·t, computed per 8-bit channel and rounded as in §5.3 (note the reversed argument order against §5.3's definition). Every dimension a painter draws comes from a component token (§3.5) or a semantic token named in the table.
 
 ### 11.1 `knob` — MVP
 
@@ -481,12 +590,12 @@ The label row is drawn only when the label is non-empty and the frame is tall en
 | Aspect | Specification |
 |---|---|
 | Parts | Body disc, track arc, value arc, cap dot, value text (centre), label row |
-| Static | Body disc (`surface.raised`, diameter = dial − 2 × (arc width + 4 pt)), track arc (`control.track`), label |
-| Dynamic | Value arc (`palette.<slot>.base`, round caps), cap dot (diameter arc width + 4 pt, `text.primary`), value text |
-| Geometry | `component.knob.sweepDegrees` = 270; start angle −135°, end +135° (0° = 12 o'clock); arc width = clamp(0.08 × dial, 3, 8) pt; dial = frame width |
+| Static | Body disc (`surface.raised`, diameter = dial − 2 × (arc width + `component.knob.bodyGap` (4 pt))), track arc (`control.track`), label |
+| Dynamic | Value arc (`palette.<slot>.base`, round caps), cap dot (diameter arc width + `component.knob.capDotExtra` (4 pt), `text.primary`), value text |
+| Geometry | `component.knob.sweepDegrees` = 270; start angle −`sweepDegrees`/2 (−135°), end +`sweepDegrees`/2 (+135°) (0° = 12 o'clock); arc width = clamp(`component.knob.arcWidthRatio` (0.08) × dial, `stroke.arc.min` (3), `stroke.arc.max` (8)) pt; dial = frame width |
 | Value | Arc length proportional to normalised value; centre value text when `showValue` (default true) |
 | Label/value | Value centred in the disc; label in the row below, centred |
-| Touched | Cap dot diameter × 1.5; value arc uses `.bright` |
+| Touched | Cap dot diameter × `component.knob.capDotTouchedScale` (1.5); value arc uses `.bright` |
 | Variants (V1) | `fillOrigin`: `start` (default) or `center` (arc grows both ways from 12 o'clock, for bipolar parameters) |
 | Tokens | `color.surface.raised`, `color.control.track`, `palette.*`, `color.text.primary`, `type.size.*`, `component.knob.*` |
 
@@ -495,10 +604,10 @@ The label row is drawn only when the label is non-empty and the frame is tall en
 | Aspect | Specification |
 |---|---|
 | Parts | Body disc, tick ring, position marker, value text, label row |
-| Static | Body disc, ring of `component.encoder.tickCount` = 32 ticks (`control.tick`, 1.5 pt, 4 pt long) around the full 360°, label |
-| Dynamic | Position marker: 6 pt dot in `palette.base` on the tick ring at the accumulated rotation angle (wraps, no stops); value text |
+| Static | Body disc, ring of `component.encoder.tickCount` = 32 ticks (`control.tick`, `component.encoder.tickWidth` (1.5 pt), `component.encoder.tickLength` (4 pt) long) around the full 360°, label |
+| Dynamic | Position marker: `component.encoder.markerDiameter` (6 pt) dot in `palette.base` on the tick ring at the accumulated rotation angle (wraps, no stops; a `V1` addition to the paint inputs, `ARCHITECTURE.md` §7.4); value text |
 | Value | If a value is known (absolute mode or feedback received), centre text shows it; otherwise the centre is empty. The full 360° tick ring without a gap distinguishes it from a knob at a glance |
-| Touched | Marker 9 pt and `.bright`; the two ticks either side of the marker drawn in `palette.dim` |
+| Touched | Marker `component.encoder.markerDiameterTouched` (9 pt) and `.bright`; the two ticks either side of the marker drawn in `palette.dim` |
 | Variants | none |
 | Tokens | as knob plus `color.control.tick`, `component.encoder.tickCount` |
 
@@ -518,34 +627,35 @@ The label row is drawn only when the label is non-empty and the frame is tall en
 | Aspect | Specification |
 |---|---|
 | Parts | Value row, bar track, fill, value line, label row |
-| Static | Bar track (`control.track`, `radius.sm`), label |
-| Dynamic | Fill from the minimum end to the value (`palette.base`, `radius.sm`), value line (4 pt thick, full bar width + 4 pt overhang each side, `text.primary`), value text |
-| Geometry | Vertical: bar width = min(frame width − 16, 40) pt, centred; value row on top (18 pt), label row at bottom. Horizontal: one 18 pt row on top with label left-aligned and value right-aligned; bar height = min(frame height − 26, 40) pt |
-| Value | Fill length proportional to value; value line marks the exact position |
-| Touched | Fill uses `.bright`; value line 6 pt thick |
-| Variants (V1) | `bar` (default); `cap`: 6 pt track, 28 × 16 pt hardware-style cap in `surface.raised` with `border.control` and a 2 pt `palette.base` centre line, fill 6 pt wide |
-| Tokens | `color.control.track`, `palette.*`, `color.text.primary`, `radius.sm`, `component.fader.*` |
+| Static | Backdrop (R9), bar track (`control.track`, `radius.sm`, rounded-rectangle fill), label (`text.primary`, label font of the size class) |
+| Dynamic | Fill from the minimum end (bottom when vertical, left when horizontal) to the value (`palette.base`, `radius.sm`, rounded-rectangle fill), value line (a rectangle fill, `component.fader.valueLineThickness` (4 pt) along the axis, full bar width + `component.fader.valueLineOverhang` (4 pt) each side across it, `text.primary`), value text (`text.primary`, value font of the size class), feedback tick (§9.3) |
+| Geometry | Orientation is `StaticPaintInput::anatomy` (`vertical` or `horizontal`). Vertical: bar width = min(frame width − `component.fader.barMarginVertical` (16 pt), `component.fader.barMaxWidth` (40 pt)), centred horizontally; value row on top (`component.fader.valueRowHeight`, 18 pt) with the value centred, label row at the bottom (§11.0) with the label centred; the bar runs from the bottom of the value row to the top of the label row. Horizontal: one row on top (`component.fader.valueRowHeight`, 18 pt) with label left-aligned and value right-aligned; bar height = min(frame height − `component.fader.barMarginHorizontal` (26 pt), `component.fader.barMaxWidth` (40 pt)), centred vertically in the space below the row; the bar runs the full frame width. Rows keep their space when the label is empty or `showValue` is false. Text is truncated to its row (§6.4) |
+| Value | Fill length = `DynamicPaintInput::position[0]` × bar length (a fill of length 0 is not drawn); the value line is centred on the end of the fill and moved inwards just enough to stay within the bar's length |
+| Touched | `state == touched`: fill uses `.bright`; value line `component.fader.valueLineThicknessTouched` (6 pt) along the axis. No animation |
+| Variants (V1) | `bar` (default); `cap`: `component.fader.capTrackWidth` (6 pt) track, `component.fader.capWidth` × `component.fader.capHeight` (28 × 16 pt, across × along the axis) hardware-style cap in `surface.raised` with a `component.fader.capBorderWidth` (1 pt) `border.control` border (drawn as an outer `border.control` rectangle fill and an inner `surface.raised` fill inset by the border width) and a `component.fader.capLineThickness` (2 pt) `palette.base` centre line, fill `component.fader.capFillWidth` (6 pt) wide |
+| Tokens | `color.control.track`, `palette.*`, `color.text.primary`, `radius.sm`, `component.fader.*`, `component.control.*` |
 
 ### 11.4 `button` — MVP (variant `switch` V1)
 
 | Aspect | Variant `button` | Variant `switch` |
 |---|---|---|
 | Parts | Body, label (and icon, V1) | Track pill, thumb, label row |
-| Static | Nothing state-dependent except label geometry | Label |
-| Dynamic | Body fill, label colour | Track fill, thumb position |
-| Off / idle | Body `palette.dim`, 1 pt `palette.base` border, label `text.primary` | Track `control.track` with 1 pt `border.control`, thumb `text.secondary` at left |
-| On / pressed | Body `palette.base`, no border, label `palette.onColor` | Track `palette.base`, thumb `palette.onColor` at right |
-| Geometry | Body = frame, `radius.md`; label centred, size class rules | Pill height = clamp(0.6 × (frame height − 18), 24, 36), width 1.75 × height, centred; thumb diameter = height − 6 |
-| Behaviour visuals | **momentary**: on while held, release fades over `release`. **toggle**: on/off instant. **trigger**: on for at least `triggerMin` (120 ms), then fades over `release` | toggle only; momentary and trigger use variant `button` |
+| Static | Backdrop (R9) only; label position and truncation are computed once per R3 event | Backdrop (R9), label |
+| Dynamic | Event-driven class of R4: body (one rounded-rectangle fill), off-state border (one rounded-rectangle stroke), label (one text run, up to 64 characters, label font of the size class), feedback tick (§9.3) | Event-driven class of R4: track (one rounded-rectangle fill, `radius.full`), off-state track border (one rounded-rectangle stroke), thumb (ellipse fill), feedback tick (§9.3) |
+| Off / idle | Body `palette.dim`; `component.button.borderWidth` (1 pt) `palette.base` border, drawn as the rounded-rectangle stroke centred `borderWidth`/2 inside the body edge with corner radius `radius.md` − `borderWidth`/2, so it stays inside the body; label `text.primary` | Track `control.track` with a `component.button.switchBorderWidth` (1 pt) `border.control` border, drawn as the rounded-rectangle stroke centred `switchBorderWidth`/2 inside the track edge; thumb `text.secondary` at left |
+| On / pressed | Body `palette.base`, no border, label `palette.onColor` | Track `palette.base`, no border, thumb `palette.onColor` at right |
+| Geometry | Body = frame, `radius.md`; label centred, truncated to the body width − 2 × `component.button.labelInset` (8 pt), size class rules (§6.4) | Pill height = clamp(`component.button.switchHeightRatio` (0.6) × (frame height − `component.control.labelRowHeight` (18)), `component.button.switchHeightMin` (24), `component.button.switchHeightMax` (36)), width `component.button.switchWidthRatio` (1.75) × height, centred in the frame above the label row; thumb diameter = height − `component.button.switchThumbInset` (6), centred vertically in the pill and inset `switchThumbInset`/2 from the pill's left (off) or right (on) end |
+| Behaviour visuals | Driven by `DynamicPaintInput::pressHighlight` (h, 0–1, §9.5): body fill = mix(`palette.dim`, `palette.base`, h) (§11.0); the border is drawn while h < 1; label `palette.onColor` while h ≥ `component.button.labelInvertAt` (0.5), else `text.primary`. **momentary**: h = 1 while on; after release it falls to 0 over `motion.duration.release` (120 ms) with `motion.easing.exit`. **toggle**: h = value, on/off instant. **trigger**: h = 1 for at least `motion.duration.triggerMin` (120 ms), then falls over `release` with `motion.easing.exit` | toggle only; momentary and trigger use variant `button`. On = `DynamicPaintInput::position[0]` = 1; no animation (§9.2) |
+| Touched | Shown by the on look (momentary, trigger) or the value change (toggle); nothing else | Nothing beyond the value change |
 | Non-hue cue | Fill luminance (dim → base ≥ 3.7:1) and label colour inversion | Thumb position and filled vs hollow track |
 | Value text | Not shown | Not shown |
-| Tokens | `palette.*`, `color.text.primary`, `radius.md`, `motion.duration.release`, `motion.duration.triggerMin` | plus `color.control.track`, `color.border.control`, `radius.full` |
+| Tokens | `palette.*`, `color.text.primary`, `radius.md`, `motion.duration.release`, `motion.duration.triggerMin`, `motion.easing.exit`, `component.button.*` | plus `color.control.track`, `color.border.control`, `color.text.secondary`, `radius.full`, `component.control.labelRowHeight` |
 
 ### 11.5 `xyPad` — MVP
 
 ```
  +--------------------------+
- | X 64  Y 100              |
+ | X64 Y100                 |
  |       :                  |
  |.......O..................|  crosshair + puck
  |       :                  |
@@ -556,35 +666,35 @@ The label row is drawn only when the label is non-empty and the frame is tall en
 | Aspect | Specification |
 |---|---|
 | Parts | Field, quarter grid, crosshair, puck, readout, label row |
-| Static | Field (`surface.raised`, `radius.lg`, 1 pt `border.default`), grid lines at 25/50/75 % (`border.subtle`, 1 pt), label |
-| Dynamic | Crosshair: two 1 pt lines through the puck in `palette.base` at 60 % alpha (alpha byte `99`); puck: 28 pt circle `palette.base`; readout |
+| Static | Field (`surface.raised`, `radius.lg`, `component.xyPad.borderWidth` (1 pt) `border.default`), grid lines dividing the field into `component.xyPad.gridDivisions` (4) parts, at 25/50/75 % (`border.subtle`, `component.xyPad.gridLineWidth` (1 pt)), label |
+| Dynamic | Crosshair: two `component.xyPad.crosshairWidth` (1 pt) lines through the puck in `palette.base` at `component.xyPad.crosshairAlpha` (60 %, alpha byte `99`); puck: `component.xyPad.puckDiameter` (28 pt) circle `palette.base`; readout |
 | Value | Puck centre = (x, y), y = 1 at top |
-| Label/value | Readout top-left inside the field, inset 8 pt, `2xs`/`xs` tabular in `text.secondary`, format "X 64  Y 100"; label row below the field |
-| Touched | Puck gets a 2 pt `text.primary` ring; crosshair opaque |
+| Label/value | Readout top-left inside the field, inset `component.xyPad.readoutInset` (8 pt), `2xs`/`xs` tabular in `text.secondary`; label row below the field. Readout format (one text run of at most 11 glyphs, R4): `X<x> Y<y>`, for example "X64 Y100", where each coordinate is its display value rounded to `decimals`, without the unit, at most 4 glyphs (sign and decimal point included). If the display range of either axis does not fit (`displayMinX`, `displayMaxX`, `displayMinY` or `displayMaxY` formatted with `decimals` needs more than 4 glyphs), both coordinates show the position as a whole percentage 0–100 instead, for example "X50 Y100" |
+| Touched | Puck gets a `component.xyPad.puckRingWidthTouched` (2 pt) `text.primary` ring; crosshair opaque |
 | Variants | none |
-| Tokens | `color.surface.raised`, `color.border.*`, `palette.*`, `color.text.secondary`, `radius.lg` |
+| Tokens | `color.surface.raised`, `color.border.*`, `palette.*`, `color.text.secondary`, `radius.lg`, `component.xyPad.*` |
 
 ### 11.6 `drumPad` — MVP
 
 | Aspect | Specification |
 |---|---|
 | Parts | Body, label, optional velocity text, (icon, V1) |
-| Static | Nothing beyond geometry; label position cached |
-| Dynamic | Body fill, label colour, velocity text |
-| Idle | Body `palette.dim`, `radius.md`; label top-left inset 8 pt, `text.primary` |
-| Hit / held | Body = mix(`palette.dim`, `palette.bright`, 0.4 + 0.6 × velocity) instantly; label `palette.onColor`. Held: stays. On release: decays to dim over `padDecay` (180 ms, `easing.exit`) |
-| Incoming note feedback | Same as hit with the received velocity, decays immediately |
-| Value | `showValue` default false; when true, last velocity (0–127) bottom-right inset 8 pt |
+| Static | Backdrop (R9) only; label and velocity-text positions are computed once per R3 event |
+| Dynamic | Event-driven class of R4: body (one rounded-rectangle fill), label (one text run, up to 64 characters, label font of the size class), velocity text (the one value text run, value font of the size class), feedback tick (§9.3). No border, so no stroke |
+| Idle | Body `palette.dim`, `radius.md`; label top-left inset `component.drumPad.labelInset` (8 pt), truncated to the body width − 2 × `labelInset`, `text.primary` |
+| Hit / held | Driven by `DynamicPaintInput::padLevel` (d, 0–1, §9.5) and the last velocity `DynamicPaintInput::position[0]` (vel, 0–1): body = mix(`palette.dim`, `palette.bright`, (`component.drumPad.hitLevelMin` (0.4) + (1 − `hitLevelMin`) × vel) × d) (§11.0); label and velocity text `palette.onColor` while d ≥ `component.drumPad.labelInvertAt` (0.5), else `text.primary`. d = 1 at the hit (instantly) and while held; on release it falls to 0 over `motion.duration.padDecay` (180 ms) with `motion.easing.exit` |
+| Incoming note feedback | Same as hit with the received velocity; d starts falling at once |
+| Value | `showValue` default false; when true, `DynamicPaintInput::valueText` (last velocity, 0–127) bottom-right inset `component.drumPad.valueInset` (8 pt) |
 | Non-hue cue | Luminance (dim ↔ hit ≥ 3.7:1) |
-| Tokens | `palette.*`, `radius.md`, `motion.duration.padDecay` |
+| Tokens | `palette.*`, `color.text.primary`, `radius.md`, `motion.duration.padDecay`, `motion.easing.exit`, `component.drumPad.*` |
 
 ### 11.7 `keyboard` — V1
 
 | Aspect | Specification |
 |---|---|
 | Parts | White keys, black keys, octave labels, pressed overlays |
-| Static | White keys `control.keyWhite` with 1 pt gaps (backdrop shows through), bottom corners `radius.sm`; black keys `control.keyBlack`, 60 % of key height, width 0.6 × white key; octave label "C3" on each C, `2xs` medium `text.onKey`, bottom-centred |
-| Dynamic | Each sounding key (touch or incoming note) fills with `palette.base` plus a 4 pt bar of `color.text.onColor` inset 4 pt from the key's bottom; only that key's rectangle is repainted |
+| Static | White keys `control.keyWhite` with `component.keyboard.keyGap` (1 pt) gaps (backdrop shows through), bottom corners `radius.sm`; black keys `control.keyBlack`, `component.keyboard.blackKeyHeightRatio` (60 %) of key height, width `component.keyboard.blackKeyWidthRatio` (0.6) × white key; octave label "C3" on each C, `2xs` medium `text.onKey`, bottom-centred |
+| Dynamic | Each sounding key (touch or incoming note; the set of sounding keys is a `V1` addition to the paint inputs, `ARCHITECTURE.md` §7.4) fills with `palette.base` plus a `component.keyboard.pressedBarHeight` (4 pt) bar of `color.text.onColor` inset `component.keyboard.pressedBarInset` (4 pt) from the key's bottom; only that key's rectangle is repainted |
 | Non-hue cue | The bottom bar (needed because light slots such as `yellow` are close in luminance to white keys) |
 | Label | Control label hidden on the surface (keys carry octave labels); available to VoiceOver |
 | Tokens | `color.control.keyWhite`, `color.control.keyBlack`, `color.text.onKey`, `palette.base`, `component.keyboard.*` |
@@ -594,29 +704,30 @@ The label row is drawn only when the label is non-empty and the frame is tall en
 | Aspect | Specification |
 |---|---|
 | Parts | Body, caption (label), value text, unit |
-| Static | Body `surface.raised`, `radius.md`, 1 pt `border.subtle`; caption top-left inset 8 pt, `2xs` medium `text.secondary` |
-| Dynamic | Value text, tabular, semibold, in `palette.base`; unit `text.tertiary`, one step smaller |
-| Value size | Largest of `xs`/`md`/`lg`/`xl`/`2xl`/`3xl` whose line height ≤ 0.6 × body height |
+| Static | Body `surface.raised`, `radius.md`, `component.valueDisplay.borderWidth` (1 pt) `border.subtle`; caption top-left inset `component.valueDisplay.captionInset` (8 pt), `2xs` medium `text.secondary` |
+| Static (unit) | Unit in `text.tertiary`, one size step smaller than the value, right-aligned at the right end of the value line, inset `component.valueDisplay.captionInset` (8 pt) from the body's right edge; it does not change with the value |
+| Dynamic | Value text as one run, without the unit, tabular, semibold, in `palette.base`, aligned per `align` in the space left of the unit |
+| Value size | Largest of `xs`/`md`/`lg`/`xl`/`2xl`/`3xl` whose line height ≤ `component.valueDisplay.valueHeightRatio` (0.6) × body height |
 | Variants | `align`: `center` (default), `right` |
-| Tokens | `color.surface.raised`, `color.border.subtle`, `palette.base`, `color.text.*`, `type.size.*` |
+| Tokens | `color.surface.raised`, `color.border.subtle`, `palette.base`, `color.text.*`, `type.size.*`, `component.valueDisplay.*` |
 
 ### 11.9 `led` — V1
 
 | Aspect | Specification |
 |---|---|
 | Parts | Lamp, label row |
-| Static | Lamp outline 1 pt `border.default`, label |
-| Dynamic | Off: lamp `palette.dim`. On (value ≥ 0.5): lamp `palette.base` plus a centre dot of 30 % diameter in `palette.bright` |
-| Variants | `round` (default), `square` (`radius.sm`); `dimmable`: lamp = mix(dim, base, value) and dot shown when value ≥ 0.5 |
+| Static | Lamp outline `component.led.outlineWidth` (1 pt) `border.default`, label |
+| Dynamic | Off: lamp `palette.dim`. On (value ≥ `component.led.onThreshold` (0.5)): lamp `palette.base` plus a centre dot of `component.led.dotRatio` (30 %) diameter in `palette.bright` |
+| Variants | `round` (default), `square` (`radius.sm`); `dimmable`: lamp = mix(dim, base, value) (§11.0) and dot shown when value ≥ `onThreshold` |
 | Non-hue cue | Luminance and centre dot |
-| Tokens | `palette.*`, `color.border.default` |
+| Tokens | `palette.*`, `color.border.default`, `component.led.*` |
 
 ### 11.10 `meter` — V1
 
 | Aspect | Specification |
 |---|---|
 | Parts | Track, fill, segment separators, label row |
-| Static | Track `control.track`, `radius.sm`; for `segmented`, the separators are part of a static mask image (2 pt gaps in backdrop colour, segment length 4 pt) drawn over the fill as an image blit |
+| Static | Track `control.track`, `radius.sm`; for `segmented`, the separators are part of a static mask image (`component.meter.segmentGap` (2 pt) gaps in backdrop colour, segment length `component.meter.segmentLength` (4 pt)) drawn over the fill as an image blit |
 | Dynamic | Fill from the bottom (left, if horizontal) to the value |
 | Colour modes | `single` (default): `palette.base`. `zones`: `palette.green` below 0.70, `palette.amber` 0.70–0.90, `palette.red` above 0.90 (`component.meter.zoneMid` = 0.70, `component.meter.zoneHigh` = 0.90) |
 | Variants | `continuous` (default), `segmented`; orientation by frame aspect (taller than wide → vertical) |
@@ -629,7 +740,7 @@ Static only; never repainted except on R3 events. Text in `text.primary` by defa
 
 ### 11.12 `divider` — V1
 
-Static only. A line centred across the frame's short side; horizontal when width ≥ height. Stroke `stroke.hairline` (default) or `stroke.emphasis` (variant `heavy`), colour `border.default`, square caps. Tokens: `color.border.default`, `stroke.*`.
+Static only. A line centred across the frame's short side; horizontal when width ≥ height. Stroke `component.divider.lineWidth` (`stroke.hairline`, default) or `component.divider.lineWidthHeavy` (`stroke.emphasis`, variant `heavy`), colour `border.default`, square caps. Tokens: `color.border.default`, `stroke.*`, `component.divider.*`.
 
 ### 11.13 `group` — MVP
 
@@ -637,21 +748,21 @@ Static only. A line centred across the frame's short side; horizontal when width
 |---|---|
 | Parts | Background, outline, title |
 | Static | Everything; children draw above it and use the group fill as their backdrop (R9) |
-| Variants | `filled` (default): `surface.chrome` fill, 1 pt `border.subtle`, `radius.lg`. `outlined` (V1): no fill, 1 pt `border.default`. `plain` (V1): nothing drawn |
-| Title | Optional; top-left, inset 12 pt, `2xs` semibold caps, `type.tracking.caps`, `text.secondary`; title row 24 pt |
+| Variants | `filled` (default): `surface.chrome` fill, `component.group.borderWidth` (1 pt) `border.subtle`, `radius.lg`. `outlined` (V1): no fill, `component.group.borderWidth` (1 pt) `border.default`. `plain` (V1): nothing drawn |
+| Title | Optional; top-left, inset `component.group.titleInset` (12 pt), `2xs` semibold caps, `type.tracking.caps`, `text.secondary`; title row `component.group.titleRowHeight` (24 pt) |
 | States | No touch, no value; disabled not applicable; selection and learn overlays as §11.0 |
-| Tokens | `color.surface.chrome`, `color.border.*`, `radius.lg`, `type.*` |
+| Tokens | `color.surface.chrome`, `color.border.*`, `radius.lg`, `type.*`, `component.group.*` |
 
 ### 11.14 `pageSelector` — V1
 
 | Aspect | Specification |
 |---|---|
 | Parts | Container, tabs (one per page), active indicator |
-| Static | Container `surface.raised`, `radius.md`; tab labels; separators 1 pt `border.subtle` |
-| Dynamic | Active tab fill `palette.base` inset 2 pt with `radius.sm`, label `palette.onColor` semibold; inactive labels `text.secondary` medium. Re-rendered only on page change |
-| Geometry | Tabs share the length equally, each ≥ 44 × 44 pt; orientation by frame aspect; labels truncate |
+| Static | Container `surface.raised`, `radius.md`; tab labels; separators `component.pageSelector.separatorWidth` (1 pt) `border.subtle` |
+| Dynamic | Active tab fill `palette.base` inset `component.pageSelector.activeInset` (2 pt) with `radius.sm`, label `palette.onColor` semibold; inactive labels `text.secondary` medium. Re-rendered only on page change (event-driven class of R4: every tab label may be redrawn here, one run per tab). The active page and the page names are among the `V1` additions to the paint inputs listed in `ARCHITECTURE.md` §7.4 |
+| Geometry | Tabs share the length equally, each ≥ `component.pageSelector.tabMinSize` × `tabMinSize` (44 × 44 pt); orientation by frame aspect; labels truncate |
 | Non-hue cue | Fill and weight change |
-| Tokens | `color.surface.raised`, `palette.*`, `color.text.secondary`, `radius.*` |
+| Tokens | `color.surface.raised`, `palette.*`, `color.text.secondary`, `radius.*`, `component.pageSelector.*` |
 
 ---
 
@@ -742,7 +853,7 @@ Owns the token values and the colour maths; has no knowledge of drawing. Propose
 | `Rgba` | 8-bit sRGB colour with alpha; parse/format `#RRGGBB[AA]` |
 | `TokenId` | Strong type over the dotted name; validated against the §3.2 grammar |
 | `TokenValue` | `std::variant<Rgba, Points, Milliseconds, CubicBezier, FontWeight, std::string>` |
-| `Theme` | Sparse overrides as stored in the project (`colors`, `palette`, `typeface`) |
+| `Theme` | The project's theme as stored: `id` and `name` (both optional, V1) beside the sparse overrides (`colors`, `palette`, `typeface`) |
 | `ResolvedTheme` | Every semantic and component token with a value; palette slots with `base`, `dim`, `bright`, `onColor` |
 | `resolveTheme(const Theme&) -> Result<ResolvedTheme>` | §3.3 resolution, unknown tokens become warnings |
 | `deriveSlotColours(Rgba base, Rgba raised) -> SlotColours` | §5.3 algorithm |
@@ -750,7 +861,7 @@ Owns the token values and the colour maths; has no knowledge of drawing. Propose
 | `builtinDark() -> const ResolvedTheme&` | The values in this document |
 | `IconSet` | Icon id → SVG path string |
 
-Tests in `ms_design`: every token value in §4–§9 is asserted against a table copied from this document; every ratio in §5.4 is recomputed and checked against its guarantee; the §5.2 table is regenerated from §5.3 and must match.
+Tests in `ms_design`: every token value in §3.5 and §4–§9 is asserted against a table copied from this document; every ratio in §5.4 is recomputed and checked against its guarantee; the §5.2 table is regenerated from §5.3 and must match.
 
 ### 15.2 `ms_presentation` (pure C++20)
 

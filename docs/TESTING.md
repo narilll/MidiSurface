@@ -30,7 +30,7 @@ Catch2 naming for every kind: the test case name is `<Subject> <behaviour>[ when
 
 ### 3.1 Unit
 - **Purpose:** prove one behaviour of one pure module.
-- **Location:** `modules/<name>/tests/<Subject>Tests.cpp`, built into `ms_<name>_tests`.
+- **Location:** `modules/<name>/tests/<Subject>Tests.cpp`, built into `ms_<name>_tests`. The toolchain smoke test is in `tests/smoke/` → `tests_smoke` (CTest prefix `smoke.`, label `unit`), built in every preset with tests.
 - **May touch:** the module's public headers, its allowed dependencies, doubles of its own ports and of ports of modules it may depend on. **Must not:** do I/O (except `storage` tests on a per-test temporary directory), sleep, read the clock, start threads (stress tests excepted), include another module's `src/`.
 - **Example:** `TEST_CASE("MidiDecoder keeps running status across note ons", "[unit][midi][DEC-05]")`.
 - **Runs:** locally on every build; CI jobs macOS full, ASan/UBSan, TSan, coverage, Linux GCC, Windows MSVC.
@@ -50,15 +50,15 @@ Catch2 naming for every kind: the test case name is `<Subject> <behaviour>[ when
 - **Runs:** like unit tests, on all CI jobs.
 
 ### 3.4 Adapter integration
-- **Purpose:** prove `midi_juce` (and the automatable parts of `platform_apple` and `ui_juce`) against real CoreMIDI and JUCE: the four routing contract suites against `JuceMidiBackend`, virtual-port loopback, hot-plug of virtual endpoints, `close` without late callbacks (`ARCHITECTURE.md` §17 question 2), atomic file writes, composition-root smoke test, and `SchemaMatchesRegistry` (for every type registered by `controls`, `docs/schema/project.schema.json` defines the same `props` keys, value types, defaults and constraints, `style` keys and binding sources; the schema may define types and keys the build does not register).
+- **Purpose:** prove `midi_juce` (and the automatable parts of `platform_apple` and `ui_juce`) against real CoreMIDI and JUCE: the four routing contract suites against `JuceMidiBackend`, virtual-port loopback, hot-plug of virtual endpoints, `close` without late callbacks (`ARCHITECTURE.md` §17 question 2), atomic file writes, composition-root smoke test, the byte-identity round trip `encode(decode(f)) == f` of both `docs/examples/` files with the registry filled by `registerBuiltinControls` (`DATA_MODEL.md` §3.8), and `SchemaMatchesRegistry` (for every type registered by `controls`, `docs/schema/project.schema.json` defines the same `props` keys, value types, defaults and constraints, `style` keys and binding sources; the schema may define types and keys the build does not register).
 - **Location:** `tests/integration/` → `tests_integration`; adapter contract instantiations in `adapters/<name>/tests/`.
 - **May touch:** CoreMIDI virtual endpoints created by the test, temporary directories, JUCE message loop. **Must not:** depend on hardware devices or on endpoints it did not create.
 - **Example:** `"midi_juce loopback: 60 s at 1000 msg/s through virtual ports loses and reorders nothing"`, tags `[integration][adapter]`.
 - **Runs:** macOS only: locally and on macOS full, ASan/UBSan and TSan jobs.
 
 ### 3.5 Snapshot
-- **Purpose:** freeze text outputs whose exact form is specified: display lists of every control type × variant × visual state × value × size (`presentation::toText`), canonical project JSON from the codec, migration outputs.
-- **Location:** display lists in `modules/presentation/tests/snapshots/<type>/<variant>-<state>-v<value>-<size>.txt`; codec and migration goldens in `modules/storage/tests/fixtures/` (`codec/`, `migrations/v<N>/`, `validation/<CODE>.json`).
+- **Purpose:** freeze text outputs whose exact form is specified: display lists of every control type × variant × anatomy × `ControlVisualState` (idle, touched, feedback) × value × size, plus the animation points of section 10.1 (`presentation::toText`), canonical project JSON from the codec, migration outputs.
+- **Location:** display lists in `modules/presentation/tests/snapshots/<type>/<variant>-<anatomy>-<state>-v<value>-<size>.txt` (section 10.1); codec and migration goldens in `modules/storage/tests/fixtures/` (`codec/`, `migrations/v<N>/`, `validation/<CODE>.json`).
 - **May touch:** as unit tests. **Must not:** contain timestamps, pointers or platform-dependent float formatting (`toText` prints coordinates with fixed precision).
 - **Example:** `"KnobPainter dynamic list matches snapshot for touched at 0.5, default size"`, tags `[unit][snapshot][presentation]`.
 - **Runs:** as unit tests, on all CI jobs; identical output on all three compilers is part of the test.
@@ -78,7 +78,7 @@ Catch2 naming for every kind: the test case name is `<Subject> <behaviour>[ when
 - **Runs:** every preset, including Linux GCC and Windows MSVC.
 
 ### 3.8 Sanitizers and stress
-- **Purpose:** find memory errors, undefined behaviour and data races (REQ-QUAL-010, REQ-ARCH-012). The whole suite runs in `macos-asan` (AddressSanitizer + UndefinedBehaviorSanitizer, `-fno-sanitize-recover=all`, `ASAN_OPTIONS=halt_on_error=1:detect_stack_use_after_return=1`) and `macos-tsan` (`TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1`). Leak detection is not relied on (not supported by AppleClang's AddressSanitizer on macOS); memory growth is bounded by the soak (section 13.0).
+- **Purpose:** find memory errors, undefined behaviour and data races (REQ-QUAL-010, REQ-ARCH-012). The whole suite runs in `macos-asan` (`MS_SANITIZER=address`: AddressSanitizer + UndefinedBehaviorSanitizer, `-fno-sanitize-recover=all`, `ASAN_OPTIONS=halt_on_error=1:detect_stack_use_after_return=1`) and `macos-tsan` (`MS_SANITIZER=thread`, `TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1`). Leak detection is not relied on (not supported by AppleClang's AddressSanitizer on macOS); memory growth is bounded by the soak (section 13.0).
 - **Location:** stress tests `modules/<name>/tests/<Subject>StressTests.cpp` in `foundation`, `control_engine`, `routing` and `diagnostics`, label `stress` (section 9).
 - **Suppressions:** only for frames inside JUCE or Apple frameworks, in one file under `tools/`, one reason per entry. Our code is never suppressed.
 - **Runs:** stress tests run in every build; they are meaningful under TSan. CI jobs ASan/UBSan and TSan.
@@ -142,7 +142,7 @@ Every backlog task names its tests under "Tests first". An agent follows these s
 
 | Item | Rule |
 |---|---|
-| Tool | `llvm-cov` on macOS (`macos-coverage`: `-fprofile-instr-generate -fcoverage-mapping`), report merged by `tools/coverage_report.sh` with `llvm-profdata` (`ARCHITECTURE.md` §15.5). |
+| Tool | `xcrun llvm-cov` on macOS (`macos-coverage` sets `MS_COVERAGE=ON`: `-fprofile-instr-generate -fcoverage-mapping`), report merged by `tools/coverage_report.sh` with `xcrun llvm-profdata` (`ARCHITECTURE.md` §15.5). |
 | Scope | Each pure module (`foundation`, `midi`, `design`, `model`, `registry`, `layout`, `mapping`, `routing`, `control_engine`, `controls`, `editing`, `storage`, `diagnostics`, `application`, `presentation`), measured over its `src/` and `include/`. |
 | Source of the figure | The module's own test executable `ms_<name>_tests` only. Coverage earned by another module's tests does not count, so each module proves itself. |
 | Thresholds | Per module: line coverage ≥ 90 %, branch coverage ≥ 80 % (REQ-QUAL-002, REQ-QUAL-003). Aggregate figures are reported but do not replace per-module ones. |
@@ -216,7 +216,7 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 
 ### 8.5 `registry`
 - **Behaviours:** registration, duplicate-id rejection, lookup; `effectiveProperty`, `isPersistent`; `validate` owns every per-type rule (`DATA_MODEL.md` §11.1 stage 2b) and has one fixture per code that §11.2 assigns to stage 2b, asserting code and path: `E_TYPE_NOT_SUPPORTED` (a type the format defines but the build does not register, and an unknown type name), `E_UNKNOWN_KEY`, `E_TYPE`, `E_ENUM` (including an unregistered curve id), `E_RANGE`, `E_PATTERN`, `E_LENGTH` for `props` and `style`, `E_PROP_CONSTRAINT`, `E_SOURCE_UNKNOWN`, `E_DIRECTION_INVALID`, `E_MESSAGE_INCOMPATIBLE`, `E_RELATIVE_INVALID`, `E_PRESET_SOURCE`, `E_PRESET_VALUE`, `W_PLACEMENT_BELOW_MINIMUM`.
-- **Kinds:** unit; `SchemaMatchesRegistry` is an integration test in `tests/integration/` (section 3.4).
+- **Kinds:** unit; `SchemaMatchesRegistry` is an integration test in `tests/integration/` (section 3.4). The registry's doubles library `ms_registry_doubles` provides `fixtureControlTypeRegistry()` for the tests of `storage` and other modules that must not link `controls`; its own tests assert that it validates.
 - **Edge cases:** a misspelt `props` key and a key of a later release give the same `E_UNKNOWN_KEY`; `bindings` on a type without value channels and `children` on a non-container (`E_UNKNOWN_KEY` at `…/bindings`, `…/children`); `W_PLACEMENT_BELOW_MINIMUM` at exactly the minimum; button `value` persistence by `behavior`.
 
 ### 8.6 `layout`
@@ -251,7 +251,8 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 - **Edge cases:** paste producing a placement out of bounds; deleting a group with nested children; undo across a page deletion; the 101st undo step drops the oldest.
 
 ### 8.12 `storage`
-- **Behaviours:** byte-identical round trip of both example files, `encode(decode(f)) == f`, and `decode(encode(p)) == p` for generated projects; stage 0 and the type-independent stage 1 only (`DATA_MODEL.md` §11.1): one fixture per code that §11.2 assigns to stages 0 and 1, including `E_UNKNOWN_KEY` for a `style` key outside the closed set of `model::Style`; `storage` has no table of control types and never judges `props` content (a test loads a file with an unknown type and arbitrary `props` and expects only the stage-2b issues from `registry`); end-to-end fixtures showing that model and registry issues surface with their paths (REQ-DATA-026); `E_MESSAGE_NOT_SUPPORTED` and `E_FEATURE_NOT_SUPPORTED` (binding fields `outputPort`, `inputPort`, `relative`, `maxRate`) for V1 content in an MVP build; every refusal is an `Error` of category `validation` carrying the `E_*` issues, a newer file the single issue `E_VERSION_NEWER`, file untouched (REQ-DATA-023); warnings do not block loading; one fixture per migration and the chain from the oldest version, through `ProjectCodec` (public API), with `.bak` copy (REQ-DATA-022); runtime state file rules (discard on any problem, clamping); settings file round trip, migration and invalid-file rename; atomic writes (interrupted write leaves the old file intact, REQ-DATA-015); contract suites for its three ports against the file implementations.
+- **Fixture registry:** `storage` tests cannot link `controls`. They use `fixtureControlTypeRegistry()` from `ms_registry_doubles` (`modules/registry/tests/doubles/`): a small `ControlTypeRegistry` with a few fixture types (one continuous single-channel type, one binary type, one container type) and full descriptors. Every fixture file under `modules/storage/tests/fixtures/` uses only these types. The byte-identity round trip of the two example files needs the real types and is an integration test in `tests/integration/` (section 3.4).
+- **Behaviours:** `encode(decode(f)) == f` byte for byte for canonical fixture files and `decode(encode(p)) == p` for generated projects, all with the fixture registry; stage 0 and the type-independent stage 1 only (`DATA_MODEL.md` §11.1): one fixture per code that §11.2 assigns to stages 0 and 1, including `E_UNKNOWN_KEY` for a `style` key outside the closed set of `model::Style`; `storage` has no table of control types and never judges `props` content (a test loads a file with an unknown type and arbitrary `props` and expects only the stage-2b issues from `registry`); end-to-end fixtures showing that model and registry issues surface with their paths (REQ-DATA-026); `E_MESSAGE_NOT_SUPPORTED` and `E_FEATURE_NOT_SUPPORTED` (binding fields `outputPort`, `inputPort`, `relative`, `maxRate`) for V1 content in an MVP build; every refusal is an `Error` of category `validation` carrying the `E_*` issues, a newer file the single issue `E_VERSION_NEWER`, file untouched (REQ-DATA-023); warnings do not block loading; one fixture per migration and the chain from the oldest version, through `ProjectCodec` (public API), with `.bak` copy (REQ-DATA-022); runtime state file rules (discard on any problem, clamping); settings file round trip, migration and invalid-file rename; atomic writes (interrupted write leaves the old file intact, REQ-DATA-015); contract suites for its three ports against the file implementations.
 - **Kinds:** unit, snapshot, contract; atomic-write crash simulation in adapter integration.
 - **Edge cases:** BOM accepted on read; duplicate keys; 16 MiB + 1 byte; `7.0` in an integer field; issue cap at 100; nlohmann exceptions never escape (fuzz-style table of truncated inputs).
 
@@ -266,7 +267,7 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 - **Edge cases:** save failure then retry; suspend during a pending save; project closed with a held drum pad (note off sent); virtual port creation failure notice.
 
 ### 8.15 `presentation`
-- **Behaviours:** every screen model (`LibraryModel`, `EditorCanvasModel`, `InspectorModel`, `BindingEditorModel`, `ConnectionsModel`, `MonitorModel`, `SettingsModel`, `PerformanceSurfaceModel`, `NoticeModel`) asserts the rules of its `UI_UX_SPEC.md` section (REQ-QUAL-007); editor gesture state machine; exit gesture (`UX-PERF-*`, exit protection section) with `ManualClock`; network session join from discovered peers in `ConnectionsModel` (REQ-CONN-003); monitor formatting (`MIDI_SPEC.md` §14.3) and name resolution of binding index and generation once per frame, an entry of an old generation shown without a name; painters: display-list snapshots for every type × variant × state × value 0/0.5/1 × minimum/default size, dynamic-layer primitive budget R4–R6 per painter (`DESIGN_SYSTEM.md` §2), static-cache key changes only on R3 inputs; user-facing text for every notice code of `UI_UX_SPEC.md` §11.6.
+- **Behaviours:** every screen model (`LibraryModel`, `EditorCanvasModel`, `InspectorModel`, `BindingEditorModel`, `ConnectionsModel`, `MonitorModel`, `SettingsModel`, `PerformanceSurfaceModel`, `NoticeModel`) asserts the rules of its `UI_UX_SPEC.md` section (REQ-QUAL-007); editor gesture state machine; exit gesture (`UX-PERF-*`, exit protection section) with `ManualClock`; network session join from discovered peers in `ConnectionsModel` (REQ-CONN-003); monitor formatting (`MIDI_SPEC.md` §14.3) and name resolution of binding index and generation once per frame, an entry of an old generation shown without a name; painters: display-list snapshots for every type × variant × anatomy × `ControlVisualState` (idle, touched, feedback only; learn-armed and selected are editor overlays covered by golden images, section 10.2) × value 0/0.5/1 × minimum/default size, and the fade points 1, 0.5, 0 of `pressHighlight` and `padLevel`; `SurfaceAnimator` computes those values and the feedback-tick visibility from `ManualClock` (tested at the start, midpoint and end of each `motion.duration` token); `fineAdjust` shown; dynamic-layer primitive budget R4–R6 per painter (`DESIGN_SYSTEM.md` §2), static-cache key changes only on R3 inputs; user-facing text for every notice code of `UI_UX_SPEC.md` §11.6.
 - **Kinds:** unit, snapshot, headless integration over a real `AppFacade`.
 - **Edge cases:** controls smaller than the label row; value strings longer than 12 glyphs; exit hold cancelled by leaving the margin; minimum touch target enforced in the editor (REQ-LAYOUT-012).
 
@@ -322,11 +323,11 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 
 | Kind | Location | Format |
 |---|---|---|
-| Display-list snapshots | `modules/presentation/tests/snapshots/<type>/<variant>-<state>-v<value>-<size>.txt` | `presentation::toText` output, fixed precision |
+| Display-list snapshots | `modules/presentation/tests/snapshots/<type>/<variant>-<anatomy>-<state>[-<animation>]-v<value>-<size>.txt` | `presentation::toText` output, fixed precision. `<anatomy>` is the value of the property named by `ControlPainter::anatomyProperty` (fader `vertical`/`horizontal`, button `momentary`/`toggle`/`trigger`), `default` for types without one. `<state>` is `idle`, `touched` or `feedback`. `<animation>` names a fade point: `press1`, `press0.5`, `press0` for `pressHighlight` and `pad1`, `pad0.5`, `pad0` for `padLevel` (button and drum pad only), set directly in `DynamicPaintInput` as `SurfaceAnimator` would compute it. |
 | Codec goldens | `modules/storage/tests/fixtures/codec/` | canonical `.midisurface` files (`DATA_MODEL.md` §3.8) |
 | Migration fixtures | `modules/storage/tests/fixtures/migrations/v<N>/` | input of version N, expected current-version output |
 | Validation fixtures | `modules/storage/tests/fixtures/validation/<CODE>.json` | one minimal file per code, expected issues (code, path) in a sibling `<CODE>.expected.txt` |
-| Control golden images | `tests/golden/images/controls/<type>/<variant>/<state>-v<value>-<size>-<scale>x.png` | 8-bit RGBA PNG |
+| Control golden images | `tests/golden/images/controls/<type>/<variant>-<anatomy>/<state>-v<value>-<size>-<scale>x.png` | 8-bit RGBA PNG; `<state>` adds `learnArmed` and `selected` to the three painter states |
 | Screen golden images | `tests/golden/images/screens/<screen>-<form>-<orientation>.png` | 8-bit RGBA PNG |
 | Golden manifest | `tests/golden/images/manifest.txt` | macOS version, JUCE tag, resolved UI typeface, date of last regeneration |
 
@@ -415,7 +416,8 @@ GitHub Actions, using the same presets as local commands. A change is mergeable 
 
 | Job | Runner | Preset | Runs | Blocks merge |
 |---|---|---|---|---|
-| macOS full | macOS | `macos-debug` | build of everything with clang-tidy; all unit, contract, stress, headless and adapter integration, snapshot, golden and architecture tests; `format_check` | yes |
+| macOS full | macOS | `macos-debug` | build of everything with clang-tidy; all unit, smoke, contract, stress, headless and adapter integration, snapshot, golden and architecture tests | yes |
+| Format | macOS | — | `format_check` with `clang-format` from Homebrew `llvm@22` | yes |
 | macOS ASan/UBSan | macOS | `macos-asan` | all tests | yes |
 | macOS TSan | macOS | `macos-tsan` | all tests | yes |
 | macOS coverage | macOS | `macos-coverage` | all macOS modules and tests, `coverage_gate` (thresholds on pure modules, adapter figures printed), report as artifact | yes |
@@ -482,7 +484,7 @@ The gate-specific tables below replace the "Measurements" placeholder.
 ### 13.1 G1 — Build from the command line
 
 - **Objective:** the app builds and runs from the command line for macOS, the iOS simulator and the owner's iPad on a free account (REQ-DEV-002, REQ-DEV-003); pure modules build on GCC and MSVC from Stage 0 (REQ-QUAL-012).
-- **Setup:** clean clone; Xcode 26 command-line tools; CMake ≥ 3.25; Ninja; iPad registered under the free personal team; team id in an uncommitted `CMakeUserPresets.json`.
+- **Setup:** clean clone; full Xcode 26 (the iOS presets need `xcodebuild` and the iOS SDK; without it only the macOS presets and the core-only presets can be built and tested); from Homebrew: CMake ≥ 3.25, Ninja and `llvm@22` (`clang-tidy` and `clang-format`; the Xcode command-line tools ship no `clang-tidy`, and one source keeps formatting identical locally and in CI); `llvm-cov` and `llvm-profdata` from the Xcode toolchain through `xcrun`, because they must match AppleClang; iPad registered under the free personal team; the team id in the environment variable `MS_DEVELOPMENT_TEAM`, read by the committed `ios-device` preset (all nine presets are committed, `ARCHITECTURE.md` §15.4).
 - **Steps:**
   1. `git submodule update --init` (no other download).
   2. Configure, build and test `macos-debug`; build `macos-release`.
@@ -621,7 +623,7 @@ Every scenario starts from a build of the commit under test installed on the dev
 
 ### DT-01 — Build, install and launch on iPad with a free Apple account
 - **Release:** `MVP`. **Requirements:** REQ-PLAT-001, REQ-DEV-003, REQ-DEV-005. **Gate:** G1, G6.
-- **Preconditions:** free personal team; iPad registered; `CMakeUserPresets.json` with the team id.
+- **Preconditions:** free personal team; iPad registered; `MS_DEVELOPMENT_TEAM` set to the team id.
 - **Steps:** 1. Build `ios-device` from the command line (section 13.1). 2. Install with `xcrun devicectl`. 3. Trust the developer profile on the iPad. 4. Launch. 5. Record the profile expiry date.
 - **Expected:** the app launches into the Project Library with no account, sign-in or network prompt; the expiry date is 7 days ahead.
 
@@ -767,7 +769,7 @@ A requirement is verified when the evidence named by its `Verification` value ex
 - [ ] CI green on the release commit: all jobs of section 12.
 - [ ] Per-module coverage ≥ 90 % lines and ≥ 80 % branches for every pure module.
 - [ ] Golden matrix complete for every `MVP` control type and screen; owner review of the matrix recorded.
-- [ ] Every `MIDI_SPEC.md` vector of an `MVP` row and every `DATA_MODEL.md` §11.2 code has a passing test.
+- [ ] Every `MIDI_SPEC.md` vector whose release column is `MVP` (75 vectors) and every `DATA_MODEL.md` §11.2 code has a passing test.
 - [ ] Gates G2, G3, G4, G5 and G7 re-run on the release build (section 13).
 - [ ] Device scenarios DT-01 to DT-06, DT-08 to DT-19, DT-22 and DT-23 PASS on the owner's iPad and Mac, recorded in `docs/device-tests/` (REQ-DEV-008).
 - [ ] Every transport that failed G4 is listed as limited in `PLATFORM_SUPPORT.md` (REQ-CONN-009); final minimum OS recorded there (REQ-PLAT-006).
@@ -778,7 +780,7 @@ A requirement is verified when the evidence named by its `Verification` value ex
 
 - [ ] Everything in 15.1 still holds on the V1 release commit.
 - [ ] Every `V1` requirement has its evidence; golden matrix extended to the `V1` control types, variants and iPhone screens.
-- [ ] Every `V1` vector (`REL-`, `RL-`, V1 rows of `ENC-`, `ASM-`, `LRN-`) has a passing test.
+- [ ] Every `MIDI_SPEC.md` vector whose release column is `V1` (58 vectors) has a passing test.
 - [ ] Device scenarios DT-01 to DT-25 PASS; DT-12, DT-14, DT-15, DT-17 and DT-19 repeated on the iPhone (DT-20).
 - [ ] G2, G3 and G5 re-run on the iPhone; G4 includes BLE peripheral.
 - [ ] DT-21 PASS: signed build validated for App Store submission (REQ-DEV-009); paid-account features listed in `PLATFORM_SUPPORT.md`.

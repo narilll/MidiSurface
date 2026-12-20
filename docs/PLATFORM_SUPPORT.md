@@ -66,6 +66,7 @@ The minimum OS values are the owner's proposal (K12). They stay provisional unti
 | Use of JUCE | Only in the adapters `ms_midi_juce` and `ms_ui_juce` and the composition root `app`. The pure C++20 core has no JUCE dependency. | Plan decision |
 | Language and build | C++20, CMake. | `Verified (docs)` |
 | iOS generator | Xcode generator. | `Verified (docs)` |
+| Developer machine tools | Full Xcode 26 (not only the command-line tools: the iOS simulator and device builds need `xcodebuild` and the iOS SDK). CMake 3.25 or later and Ninja from Homebrew. clang-tidy and clang-format from Homebrew `llvm@22`, because the Xcode tools ship no clang-tidy and one source keeps formatting identical on the developer's Mac and in CI. `llvm-cov` and `llvm-profdata` from the Xcode toolchain, because they must match AppleClang. | Plan decision; confirmed by gate G1 |
 | App Store uploads | Since 2026-04-28 they require Xcode 26 or later with the iOS/iPadOS 26 SDK. | `Verified (docs)` |
 | Android | JUCE's CMake API documents "Android targets are not currently supported" (Projucer only). No roadmap was found. | `Verified (docs)` |
 

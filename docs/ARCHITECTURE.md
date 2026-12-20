@@ -129,7 +129,9 @@ Three ideas carry the design: (1) everything that decides anything — model, ed
 
 Every module is a static library `ms_<name>` in namespace `ms::<name>`, public headers under `include/ms/<name>/`, tests in its own `tests/` folder built into `ms_<name>_tests` (ADR-06). Test doubles of a module's ports live in `tests/doubles/` and build into `ms_<name>_doubles`, linkable only by test targets.
 
-Each entry names the brief §12 module it implements; together they record the mapping REQ-ARCH-005 asks for. The brief's "Automated Tests" module is each module's `tests/` plus the cross-module suites in `tests/` (`contract/`, `integration/`, `architecture/`, `golden/`).
+Each entry names the brief §12 module it implements; together they record the mapping REQ-ARCH-005 asks for.
+
+**Operations of a type.** Ports are fixed in §7. For any other type whose operations this catalogue does not list, the task that first builds the type defines them inside the entry's stated responsibilities and records them in the entry (BACKLOG.md names that task); later tasks use the recorded names. The brief's "Automated Tests" module is each module's `tests/` plus the cross-module suites in `tests/` (`contract/`, `integration/`, `architecture/`, `golden/`).
 
 ### 5.1 `foundation` — domain
 - **Purpose:** vocabulary types and primitives every module shares.
@@ -151,9 +153,9 @@ Each entry names the brief §12 module it implements; together they record the m
 
 ### 5.3 `design` — domain
 - **Purpose:** design tokens and themes as data (`DESIGN_SYSTEM.md` §15.1).
-- **Responsibilities:** token values; theme resolution; derived slot colours; contrast maths; built-in dark theme; accent palette; built-in icon path data.
+- **Responsibilities:** token values, including the component tokens `component.<type>.<name>` of `DESIGN_SYSTEM.md` §3.5 as plain data (every anatomy dimension a painter uses comes from them); theme resolution; derived slot colours; contrast maths; built-in dark theme; accent palette; built-in icon path data.
 - **Must not:** draw, know controls' anatomy, contain literal colours outside the token tables.
-- **Types:** `Rgba`, `TokenId`, `TokenValue`, `Theme`, `ResolvedTheme`, `resolveTheme(const Theme&) -> Result<ResolvedTheme>`, `deriveSlotColours`, `contrastRatio`, `builtinDark()`, `IconSet`.
+- **Types:** `Rgba`, `TokenId`, `TokenValue`, `Theme`, `ResolvedTheme`, `resolveTheme(const Theme&) -> Result<ResolvedTheme>`, `SlotColours` (base, dim, bright, onColor), `deriveSlotColours`, `contrastRatio`, `builtinDark()`, `IconSet`.
 - **Depends on:** foundation.
 - **Brief §12:** Theme and Design System.
 - **Tests:** every token asserted against the tables of `DESIGN_SYSTEM.md`; contrast guarantees recomputed (REQ-UX-004).
@@ -187,9 +189,10 @@ Each entry names the brief §12 module it implements; together they record the m
 
 ### 5.7 `mapping` — application logic
 - **Purpose:** turn a project into an executable MIDI mapping.
-- **Responsibilities:** `compile(const Project&, const ControlTypeRegistry&, const CurveRegistry&) -> Result<CompiledSurface>`: dense value-channel index, outgoing binding table, incoming lookup table, declared `cc14` pairs (`cc14Pairs()`), a `generation` number per compile; each control's `TransformChain` from its `props` (curve through a registered `ValueTransform`, steps, invert — there is no per-binding transform) followed by each binding's range and resolution; relative-encoder modes as strategies; `CurveRegistry` (curve id → `ValueTransform`); the MIDI learn detector.
-- **Must not:** hold runtime values or perform I/O. `CompiledSurface` is immutable after compile; `LearnDetector` is the one stateful object here and is used on the main thread only (fed by `Engine::pullFrame`).
-- **Types:** `CompiledSurface`, `ChannelIndex`, `BindingIndex`, `OutgoingBinding`, `IncomingMatch`, `Cc14Pair`, `ValueTransform`, `TransformChain`, `CurveRegistry`, `registerBuiltinCurves`, `RelativeEncoding`, `RelativeEncodingRegistry`, `LearnDetector`, `LearnCandidate`.
+- **Responsibilities:** `compile(const Project&, const ControlTypeRegistry&, const CurveRegistry&) -> Result<CompiledSurface>`: dense value-channel index, outgoing binding table, incoming lookup table, declared `cc14` pairs (`cc14Pairs()`), a `generation` number per compile; each control's `TransformChain` from its `props` (curve through a registered `ValueTransform`, steps, invert — there is no per-binding transform) followed by each binding's `RangeMapping`; relative-encoder modes as strategies; `CurveRegistry` (curve id → `ValueTransform`); the MIDI learn detector.
+- **Range mapping:** `struct RangeMapping { std::uint16_t min; std::uint16_t max; }` (the binding's `range`, defaults the message's full range; `min > max` reverses) with `toRaw(double v) const -> std::uint16_t` (`MIDI_SPEC.md` §6.1 stages 1–2: scale, round half up, clamp), `toNormalised(std::uint16_t raw) const -> double` (§6.2 range inverse) and `noteVelocity(double v) const -> std::uint8_t` (`toRaw`, at least 1; only for `v > 0`, the engine sends note off at 0). Every `OutgoingBinding` and `IncomingMatch` holds one; all three are pure and stateless.
+- **Must not:** hold runtime values, perform I/O or compute displayed values. `CompiledSurface` is immutable after compile; `LearnDetector` is the one stateful object here and is used on the main thread only (fed by `Engine::pullFrame`).
+- **Types:** `CompiledSurface`, `ChannelIndex`, `BindingIndex`, `OutgoingBinding`, `IncomingMatch`, `Cc14Pair`, `RangeMapping`, `ValueTransform`, `TransformChain`, `CurveRegistry`, `registerBuiltinCurves`, `RelativeEncoding`, `RelativeEncodingRegistry`, `LearnDetector`, `LearnCandidate`.
 - **Depends on:** foundation, midi, model, registry.
 - **Brief §12:** MIDI Mapping Engine.
 - **Tests:** compile fixtures from `docs/examples/`; transform forward/inverse property tests; every row of the `MIDI_SPEC.md` value tables; learn detector state transitions.
@@ -260,12 +263,12 @@ Each entry names the brief §12 module it implements; together they record the m
 
 ### 5.15 `presentation` — presentation
 - **Purpose:** everything the user sees, as testable data (REQ-ARCH-014, REQ-ARCH-015, REQ-QUAL-007).
-- **Responsibilities:** presentation models for every screen (library, editor canvas, inspector, binding editor, connections, monitor, settings, performance surface); `SettingsModel` edits the default endpoints of the device settings and shows app version, build, project format version (`storage::kCurrentSchemaVersion`) and the licence notices of bundled components (from `application::BuildInfo`, injected by `app`); gesture recognition for the editor and for the Performance Mode exit gesture; keyboard focus in Performance Mode (V1): `PerformanceSurfaceModel` holds the focused control and routes `KeyEvent`s to it; per control type a painter that produces a static and a dynamic `DrawList` from (rect, style, resolved theme, values, visual state); static-cache keys (DESIGN_SYSTEM R3); user-facing text for errors.
+- **Responsibilities:** presentation models for every screen (library, editor canvas, inspector, binding editor, connections, monitor, settings, performance surface); `SettingsModel` edits the default endpoints of the device settings and shows app version, build, project format version (`storage::kCurrentSchemaVersion`) and the licence notices of bundled components (from `application::BuildInfo`, injected by `app`); gesture recognition for the editor and for the Performance Mode exit gesture; keyboard focus in Performance Mode (V1): `PerformanceSurfaceModel` holds the focused control and routes `KeyEvent`s to it; per control type a painter that produces a static and a dynamic `DrawList` from `StaticPaintInput` and `DynamicPaintInput` (§7.4), which `PerformanceSurfaceModel` fills from model, registry, resolved theme, values and `SurfaceAnimator`; the displayed value text (from `displayMin`, `displayMax`, `decimals`, `unit` and the channel value); static-cache keys (DESIGN_SYSTEM R3); user-facing text for errors.
 - **Must not:** include JUCE or any platform header; draw pixels; call ports directly (only through `AppFacade`).
-- **Types:** `LibraryModel`, `EditorCanvasModel`, `InspectorModel`, `BindingEditorModel`, `ConnectionsModel`, `MonitorModel`, `SettingsModel`, `PerformanceSurfaceModel`, `NoticeModel`; `DrawList`, `DrawCommand`, `Paint` (`Fill`/`Stroke`), `FontSpec`, `ControlVisualState`, `StaticPaintInput`, `DynamicPaintInput`, `ControlPainter`, `PainterRegistry`, `registerBuiltinPainters`, `toText(const DrawList&)`.
+- **Types:** `LibraryModel`, `EditorCanvasModel`, `InspectorModel`, `BindingEditorModel`, `ConnectionsModel`, `MonitorModel`, `SettingsModel`, `PerformanceSurfaceModel`, `NoticeModel`; `DrawList`, `DrawCommand`, `Paint` (`Fill`/`Stroke`), `FontSpec`, `ControlVisualState`, `SizeClass`, `TextAlign`, `StaticPaintInput`, `DynamicPaintInput`, `SurfaceAnimator`, `ControlPainter`, `PainterRegistry`, `registerBuiltinPainters`, `toText(const DrawList&)`.
 - **Depends on:** application and every module below it.
 - **Brief §12:** Surface Renderer (geometry, state), Surface Editor (models).
-- **Tests:** screen models driven through a real `AppFacade` with port doubles; display-list text snapshots per control type × visual state × value (REQ-QUAL-007).
+- **Tests:** screen models driven through a real `AppFacade` with port doubles; display-list text snapshots per control type × anatomy × visual state (idle, touched, feedback) × value, and at fixed animation progress points (REQ-QUAL-007); learn-armed and selected overlays are covered by golden images only.
 
 ### 5.16 `midi_juce` — adapter
 - **Purpose:** MIDI I/O through JUCE (Transport Adapters).
@@ -369,8 +372,8 @@ ms_add_module(NAME midi_juce OBJCXX OFF)           # adapters; OBJCXX ON only fo
 - creates `ms_<name>` and alias `ms::<name>`; `include/` PUBLIC, `src/` private;
 - links `ms_<dep>` PUBLIC and third-party as the matrix says; a module missing from the matrix, or a dependency outside its matrix row, is a configure error;
 - supports incremental build-up: modules are added in matrix order, and a matrix dependency is linked only if its target already exists, so adding a later module never changes this helper or an earlier module's `CMakeLists.txt`; `adapters/` and `app/` are skipped when `MS_CORE_ONLY=ON`;
-- applies warnings (§15.2) and the preset's sanitizer and coverage flags; refuses `OBJCXX` and unlisted third-party libraries for pure layers;
-- builds `ms_<name>_doubles` from `tests/doubles/` and `ms_<name>_tests` from `tests/*.cpp` with `Catch2::Catch2WithMain`, registered by `catch_discover_tests(... TEST_PREFIX "<name>.")` with labels `unit`, `contract`, `stress`, `integration`;
+- applies warnings (§15.2) and the preset's cache variables `MS_SANITIZER` and `MS_COVERAGE` (§15.4) as compile and link options of `ms_<name>`, `ms_<name>_doubles` and `ms_<name>_tests`; refuses `OBJCXX` and unlisted third-party libraries for pure layers;
+- only when `BUILD_TESTING` is `ON`: builds `ms_<name>_doubles` from `tests/doubles/` and `ms_<name>_tests` from `tests/*.cpp` with `Catch2::Catch2WithMain`, registered by `catch_discover_tests(... TEST_PREFIX "<name>.")` with labels `unit`, `contract`, `stress`, `integration`;
 - writes `<build>/ms_module_manifest.txt` (module, layer, allowed dependencies, source roots) for the architecture test.
 
 CMake alone cannot enforce the matrix: PUBLIC linkage is transitive, so `layout` (allowed: foundation, model) sees the include path of `midi` through `model`. The architecture test closes this gap.
@@ -652,9 +655,60 @@ namespace ms::presentation {
 struct ControlPainter {               // pure functions; no allocation beyond DrawList capacity growth
     void (*paintStatic)(const StaticPaintInput&, DrawList& out);
     void (*paintDynamic)(const DynamicPaintInput&, DrawList& out);
+    std::string_view anatomyProperty;  // props key that selects the anatomy ("orientation" for fader,
+                                       // "behavior" for button); empty if the type has one anatomy
 };
 }
 ```
+
+**Paint inputs.** Plain values owned by `presentation`; they name no `model` or `registry` type, so painters and their snapshot tests exist before `model` (Stage 0). `PerformanceSurfaceModel` (and `EditorCanvasModel` for the canvas) fills them from the control, its type definition, the resolved theme, the values of the frame and `SurfaceAnimator`. All lengths are logical points in control-local coordinates (origin at the frame's top-left).
+
+```cpp
+namespace ms::presentation {
+enum class ControlVisualState : std::uint8_t { idle, touched, feedback };  // learn-armed and selected are
+                                                                            // editor overlays, not states here
+enum class SizeClass : std::uint8_t { compact, regular, large };           // DESIGN_SYSTEM §6.4
+enum class TextAlign : std::uint8_t { left, center, right };
+
+struct StaticPaintInput {                    // every field is an input of the static-cache key (R3)
+    foundation::Size size;                   // the control's frame
+    const design::ResolvedTheme* theme;      // never null; semantic and component tokens (component.<type>.*)
+    design::SlotColours slot;                // style.color resolved: base, dim, bright, onColor
+    design::Rgba textColour;                 // label control: style.color or color.text.primary; others text.primary
+    design::Rgba backdrop;                   // R9: color.surface.base or the enclosing group's fill
+    SizeClass sizeClass;                     // from the body's short side
+    std::string label;                       // label row text, group title, or the label control's text; "" = none
+    FontSpec labelFont;                      // from size class, or style.font where the type has it
+    FontSpec valueFont;                      // from size class
+    TextAlign align;                         // label control (style.align); others left
+    std::string anatomy;                     // value of ControlPainter::anatomyProperty ("vertical", "toggle", ...)
+    std::string variant;                     // style.variant; "" = the type's default
+    std::string colourMode;                  // style.colorMode (meter); "" = default
+    bool showValue;                          // style.showValue resolved with the type's default
+    bool hasInboundBinding;                  // any binding with direction in or inout (feedback tick possible)
+};
+
+struct DynamicPaintInput {
+    const StaticPaintInput* control;         // the same control's static input, never null
+    std::array<float, 2> position;           // drawn positions p, 0-1 (UX-CTL-01): [0] value or x, [1] y;
+                                             // drum pad: [0] = last velocity, 0-1
+    ControlVisualState state;                // feedback exactly while the feedback tick is shown (§9.3 of
+                                             // DESIGN_SYSTEM); never feedback while touched
+    std::string valueText;                   // formatted by presentation (display range, decimals, unit,
+                                             // at most 12 glyphs); "" = not drawn; filled when showValue or
+                                             // fineAdjust; xyPad: the readout "X64 Y100"
+    bool fineAdjust;                         // fine adjustment active (UX-CTL-04)
+    float pressHighlight;                    // button: 1 while on, fades 1 -> 0 over motion.duration.release
+                                             // after release (trigger: held for triggerMin first); eased
+    float padLevel;                          // drum pad: 1 at a hit or while held, decays to 0 over
+                                             // motion.duration.padDecay with easing.exit
+};
+}
+```
+
+Animation is an input, never painter state. `SurfaceAnimator` (in `presentation`, owned by `PerformanceSurfaceModel`) is the one animator of the surface: it receives press, release, hit and inbound events from `FrameChanges`, computes `pressHighlight`, `padLevel` and the feedback-tick visibility once per frame from `foundation::Clock` and the `motion.*` tokens, and holds an entry only while an animation runs (`isRunning()` false when idle, DESIGN_SYSTEM R11; `DESIGN_SYSTEM.md` §9.5). The value text is formatted only by `presentation`; `mapping` computes no display values. Painters take every anatomy dimension from the component tokens of `theme` (`DESIGN_SYSTEM.md` §3.5), never from literals.
+
+**`V1` additions.** Three `V1` control types need inputs these structs do not carry yet: the encoder's accumulated rotation, the keyboard's sounding keys, and the page selector's active page and page names. They are known extensions of the paint inputs and are defined when the `V1` stories of those controls are broken into tasks (`ROADMAP.md`). A field for a new control type is added there, in one place (this section and the paint-input header), by the task that adds the painter.
 
 `DrawCommand` is a closed `std::variant` of: `Rectangle{Rect, Paint}`, `RoundedRectangle{Rect, float radius, Paint}`, `Ellipse{Rect, Paint}`, `Arc{Point centre, float radius, float startRadians, float endRadians, Stroke}`, `Line{Point, Point, Stroke}`, `Path{PathData, Paint}`, `Text{Rect, std::string, FontSpec, design::Rgba, Justification}`, `Icon{Rect, IconId, design::Rgba}`; `Paint` is `Fill{Rgba}` or `Stroke{Rgba, float width}`. Colours and fonts are resolved values. Which commands are allowed in the dynamic layer is governed by `DESIGN_SYSTEM.md` §2 (R4, R5) and checked by a unit test per painter.
 
@@ -669,7 +723,7 @@ Thread in brackets. All flows are covered by scenario tests in `application` wit
 1. [main] JUCE delivers a touch (each touch is its own `MouseInputSource`) to the `ControlView` under it, which converts it to `PointerEvent{pointerId, phase, position (control-local points), controlSize, timestamp, kind, modifiers}` and calls `PerformanceSurfaceModel::pointer(controlId, event)` → `AppFacade::pointer` → `Engine::pointer`.
 2. [main] `Engine` finds the control in its current `EngineSnapshot` and calls its `ControlBehavior::onPointer` with the pointer's `PointerState` and a `BehaviorContext`; on a `down` the engine compares time and position with the control's last tap and sets `BehaviorContext::doubleTap` if this is the second tap of a double-tap (thresholds in `MIDI_SPEC.md`), then stores the tap. Output: value-channel changes and discrete events (note on/off, trigger).
 3. [main] On `down`/`up` the engine sets/clears the channel's touched flag (touch priority). Each change is written with `ValueStore::set(channel, value, ValueOrigin::gesture)`, and the engine records it as the channel's last gesture value for the touch-priority repair (§9.3).
-4. [main] For every outgoing binding of the channel: `TransformChain::forward`, scale to the binding's MIDI range and resolution, skip if equal to the binding's last sent value (REQ-MAP-008), apply the V1 rate limiter, call `MidiEventSink::send`.
+4. [main] For every outgoing binding of the channel: `TransformChain::forward`, `RangeMapping::toRaw` (`noteVelocity` for note bindings), skip if equal to the binding's last sent value (REQ-MAP-008), apply the V1 rate limiter, call `MidiEventSink::send`.
 5. [main] `RouterSink` calls `Router::send(port, event)`: per open output of the logical port, `Midi1Codec` encodes into `EncodedBytes` and `MidiSender::send` hands them to JUCE (`sendMessageNow`). `RouterSink` records a `MonitorEntry` (with the binding index and generation from `OutgoingMidi`, §5.13) in the main-thread producer slot.
 6. [main, next display frame] The frame pull (flow b, step 5) repaints the control's dynamic layer (REQ-PERF-004).
 
@@ -680,7 +734,7 @@ Mouse wheel and trackpad scroll take the same path as `WheelEvent`: `ControlView
 1. [midi-input] The backend calls `JuceMidiBackend`'s input callback, which passes the raw bytes and a `Clock` timestamp to the endpoint's `RawMidiHandler` (no interpretation, REQ-ARCH-009).
 2. [midi-input] The endpoint's `InputPipeline` (owned by `Router`, preallocated at open) decodes with running status and SysEx reassembly into a fixed buffer, runs the 14-bit CC and NRPN/RPN assemblers, and tags each `MidiEvent` with its source as `RoutedMidiEvent{logical ports, endpoint index, producer slot}`. There is no echo filter.
 3. [midi-input] `InboundDispatcher` calls `Engine::applyIncoming(InboundEvent)` and then records a `MonitorEntry` in the endpoint's producer slot, with the binding index and generation of the first match returned by the engine (none if nothing matched).
-4. [midi-input] `Engine` acquires the current snapshot from its `SnapshotSlot`, looks up matching bindings in the incoming table (port, kind, channel, number). If learn is armed, a `LearnCandidate` is pushed to the producer's UI-event queue (the main thread feeds it to `LearnDetector` in `pullFrame`). Otherwise, per match: drop only if the channel is touched (REQ-MAP-004; a write that races a new touch is repaired at the next frame pull, §9.3); else inverse-transform, `ValueStore::set(channel, value, ValueOrigin::inbound(binding))`, and store the received raw value as the binding's last-sent value for deduplication. A value with origin `inbound(binding)` never runs that binding's outgoing pipeline (REQ-MAP-003). Note events for display go to the UI-event queue. The snapshot reference is released; the reader is never the last owner (§9.3).
+4. [midi-input] `Engine` acquires the current snapshot from its `SnapshotSlot`, looks up matching bindings in the incoming table (port, kind, channel, number). If learn is armed, a `LearnCandidate` is pushed to the producer's UI-event queue (the main thread feeds it to `LearnDetector` in `pullFrame`). Otherwise, per match: drop only if the channel is touched (REQ-MAP-004; a write that races a new touch is repaired at the next frame pull, §9.3); else `RangeMapping::toNormalised` and the inverse `TransformChain`, `ValueStore::set(channel, value, ValueOrigin::inbound(binding))`, and store the received raw value as the binding's last-sent value for deduplication. A value with origin `inbound(binding)` never runs that binding's outgoing pipeline (REQ-MAP-003). Note events for display go to the UI-event queue. The snapshot reference is released; the reader is never the last owner (§9.3).
 5. [main, once per display frame] `PerformanceView` (or `EditorView`) receives the VBlank tick and calls its presentation model's `onFrame()`, which calls `AppFacade::pullFrame()`. `Engine::pullFrame` first applies the touch-priority repair (§9.3), then drains dirty flags and UI-event queues into `FrameChanges` and feeds `LearnCandidate`s to `LearnDetector`, runs `SnapshotSlot::collect`, and reports drop and error counters; `MidiMonitor` is drained for the monitor screen. The model regenerates dynamic `DrawList`s for changed controls only; `ControlView` repaints only its dynamic bounds (DESIGN_SYSTEM R7, R8).
 
 ### (c) Edit command → new document → UI and autosave (REQ-EDIT-014, REQ-DATA-014)
@@ -898,7 +952,7 @@ cmake/                 helper functions (ModuleMatrix.cmake, MsModule.cmake, war
 modules/<name>/        pure C++20 modules: CMakeLists.txt, include/ms/<name>/, src/, tests/ (tests/doubles/)
 adapters/<name>/       midi_juce, platform_apple, ui_juce (same inner layout)
 app/                   composition root, GUI application target
-tests/                 cross-module suites: contract/, integration/, architecture/, golden/
+tests/                 cross-module suites: contract/, integration/, architecture/, golden/, smoke/
 tools/                 developer scripts (coverage report) and two tool targets:
   gate_bench/          device-side gate application `gate_bench` (gates G2, G3, G4, G5, G7)
   midi_peer/           command-line MIDI peer on the Mac `midi_peer` (gates G4, G5, G7; REQ-NFR-005)
@@ -914,7 +968,8 @@ docs/                  this documentation
 ### 15.1 Compilers and standard
 - C++20 (`CMAKE_CXX_STANDARD 20`, `CMAKE_CXX_EXTENSIONS OFF`); Objective-C++ only in `platform_apple`.
 - AppleClang from Xcode 26 (required for App Store uploads), GCC and MSVC for pure modules; minimum GCC and MSVC versions are fixed by the CI images chosen at G1. Only C++20 features available on all three are used.
-- CMake 3.25 or later (presets schema 6); Ninja for macOS, Linux and Windows builds; Xcode generator for iOS.
+- CMake 3.25 or later (presets schema 6); Ninja for macOS, Linux and Windows builds; Xcode generator for iOS. On the Mac, CMake and Ninja come from Homebrew.
+- Tool sources on the Mac: `clang-tidy` and `clang-format` from Homebrew `llvm@22` (the Xcode command-line tools ship no `clang-tidy`; one source keeps formatting identical on the developer's Mac and in CI); `llvm-cov` and `llvm-profdata` from the Xcode toolchain through `xcrun`, because they must match AppleClang's profile format.
 
 ### 15.2 Warnings (own targets only; third-party headers are `SYSTEM`)
 - Clang/AppleClang: `-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wnon-virtual-dtor -Wold-style-cast -Woverloaded-virtual -Wnull-dereference -Wdouble-promotion -Wimplicit-fallthrough -Wswitch-enum -Werror`.
@@ -924,32 +979,45 @@ docs/                  this documentation
 ### 15.3 Formatter and linter (REQ-QUAL-016)
 - `.clang-format` at the root (LLVM base, 4-space indent, 100 columns, include blocks sorted: own module, `ms/`, third-party, standard). CTest test `format_check` runs `clang-format --dry-run --Werror` over sources.
 - `.clang-tidy` at the root: `bugprone-*`, `cert-*`, `concurrency-*`, `cppcoreguidelines-*`, `misc-*`, `modernize-*`, `performance-*`, `readability-*` with a short documented exclusion list; `WarningsAsErrors: '*'`; enabled through `CMAKE_CXX_CLANG_TIDY` in `macos-debug` and the CI lint job; `.mm` files excluded. `cppcoreguidelines-avoid-non-const-global-variables` backs REQ-ARCH-016.
-- A lint check rejects hex colour literals in `ui_juce` drawing code (DESIGN_SYSTEM P5).
+- CTest test `colour_literal_check` (a script in `tools/`) rejects hexadecimal colour literals and literal-built `juce::Colour` values under `adapters/ui_juce/src` (DESIGN_SYSTEM P5).
 
 ### 15.4 Presets (`CMakePresets.json`)
 
-| Preset | Platform | Builds | Notes |
-|---|---|---|---|
-| `macos-debug` | macOS | everything, all tests | default developer preset; clang-tidy on |
-| `macos-release` | macOS | app | |
-| `macos-asan` | macOS | everything | AddressSanitizer + UndefinedBehaviorSanitizer |
-| `macos-tsan` | macOS | everything | ThreadSanitizer (REQ-QUAL-010) |
-| `macos-coverage` | macOS | every module that builds on macOS, adapters included, and their tests | `-fprofile-instr-generate -fcoverage-mapping`; CTest test `coverage_gate` (thresholds on pure modules, adapter coverage reported only) |
-| `ios-sim` | iOS simulator | app | Xcode generator, `-DCMAKE_SYSTEM_NAME=iOS`, `-sdk iphonesimulator`, no signing |
-| `ios-device` | iPadOS/iOS device | app | signing team from an uncommitted `CMakeUserPresets.json` |
-| `core-linux-gcc` | Linux | pure modules, their tests, architecture test | `MS_CORE_ONLY=ON` (no JUCE, no adapters, no `app`) |
-| `core-windows-msvc` | Windows | same as above | `MS_CORE_ONLY=ON` |
+All nine presets are committed in `CMakePresets.json` (schema version 6); there is no `CMakeUserPresets.json` in any procedure. Each configure preset uses `binaryDir` `${sourceDir}/build/${presetName}`. Cache variables (own names prefixed `MS_`):
 
-Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-debug`, `ctest --preset macos-debug` (all unit, contract, stress, integration, architecture and golden tests with one command, REQ-QUAL-022); iOS: `cmake --preset ios-sim` then `cmake --build --preset ios-sim -- -sdk iphonesimulator`.
+| Variable | Values | Read by |
+|---|---|---|
+| `MS_CORE_ONLY` | `ON`/`OFF` (default `OFF`) | root `CMakeLists.txt`: skips `external/JUCE`, `adapters/`, `app/` and `tools/` targets |
+| `MS_SANITIZER` | `""` (default), `address` (ASan + UBSan), `thread` | `ms_add_module`: compile and link options on module, doubles and test targets |
+| `MS_COVERAGE` | `ON`/`OFF` | `ms_add_module`: `-fprofile-instr-generate -fcoverage-mapping`; root adds `coverage_gate` |
+| `MS_CLANG_TIDY` | `ON`/`OFF` | root `CMakeLists.txt` (wiring added by the linter task): finds `clang-tidy` from Homebrew `llvm@22` (§15.3) and sets `CMAKE_CXX_CLANG_TIDY` after `external/` is added, so only own C++ sources are checked (`.mm` files are OBJCXX and excluded) |
+| `BUILD_TESTING` | `ON`/`OFF` (CTest's variable) | `ms_add_module`: builds `ms_<name>_doubles` and `ms_<name>_tests` and calls `catch_discover_tests` only when `ON`; root adds `tests/` only when `ON` |
+
+| Preset | Platform, generator | `CMAKE_BUILD_TYPE` | Cache variables | Builds |
+|---|---|---|---|---|
+| `macos-debug` | macOS, Ninja | `Debug` | `MS_CLANG_TIDY=ON`, `BUILD_TESTING=ON` | everything, all tests; default developer preset |
+| `macos-release` | macOS, Ninja | `Release` | `BUILD_TESTING=OFF` | app, `gate_bench`, `midi_peer` |
+| `macos-asan` | macOS, Ninja | `Debug` | `MS_SANITIZER=address`, `BUILD_TESTING=ON` | everything, all tests |
+| `macos-tsan` | macOS, Ninja | `Debug` | `MS_SANITIZER=thread`, `BUILD_TESTING=ON` | everything, all tests (REQ-QUAL-010) |
+| `macos-coverage` | macOS, Ninja | `Debug` | `MS_COVERAGE=ON`, `BUILD_TESTING=ON` | every module that builds on macOS, adapters included, their tests, and `coverage_gate` (§15.5) |
+| `ios-sim` | iOS simulator, Xcode | `Debug` | `CMAKE_SYSTEM_NAME=iOS`, `CMAKE_OSX_SYSROOT=iphonesimulator`, `CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO`, `BUILD_TESTING=OFF` | app, `gate_bench` |
+| `ios-device` | iPadOS/iOS device, Xcode | `Release` | `CMAKE_SYSTEM_NAME=iOS`, `CMAKE_OSX_SYSROOT=iphoneos`, `CMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM=$env{MS_DEVELOPMENT_TEAM}`, `BUILD_TESTING=OFF` | app, `gate_bench`; the signing team comes from the environment variable `MS_DEVELOPMENT_TEAM` |
+| `core-linux-gcc` | Linux, Ninja, GCC | `Debug` | `MS_CORE_ONLY=ON`, `BUILD_TESTING=ON` | pure modules, their tests, architecture test |
+| `core-windows-msvc` | Windows, Ninja, MSVC | `Debug` | `MS_CORE_ONLY=ON`, `BUILD_TESTING=ON` | same as above |
+
+Tests are off where the binaries cannot run on the build host (`ios-sim`, `ios-device`; `catch_discover_tests` runs the test binary after the build) and in `macos-release`. Build presets: one per configure preset, with the same name. Test presets: one per configure preset with `BUILD_TESTING=ON` (`macos-debug`, `macos-asan`, `macos-tsan`, `macos-coverage`, `core-linux-gcc`, `core-windows-msvc`), same name, `output.outputOnFailure` true; `macos-coverage` sets `LLVM_PROFILE_FILE` to `${sourceDir}/build/macos-coverage/profiles/%p.profraw`.
+
+Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-debug`, `ctest --preset macos-debug` (all unit, contract, stress, integration, architecture, golden and smoke tests with one command, REQ-QUAL-022); iOS: `cmake --preset ios-sim` then `cmake --build --preset ios-sim`.
 
 ### 15.5 Coverage (REQ-QUAL-002 to REQ-QUAL-004)
-`tools/coverage_report.sh` merges profiles with `llvm-profdata` and reports with `llvm-cov`. Thresholds apply **per pure module**: lines ≥ 90 %, branches ≥ 80 %. Test code and doubles are excluded. `coverage_gate` fails the build when a pure module is below threshold. Adapters are built and measured in the same preset; their coverage is printed as a report without a threshold (they are covered by integration, contract and golden tests).
+`tools/coverage_report.sh` merges profiles with `xcrun llvm-profdata` and reports with `xcrun llvm-cov`. Thresholds apply **per pure module**: lines ≥ 90 %, branches ≥ 80 %. Test code and doubles are excluded. `coverage_gate` fails the build when a pure module is below threshold. Adapters are built and measured in the same preset; their coverage is printed as a report without a threshold (they are covered by integration, contract and golden tests).
 
 ### 15.6 Test layout
 - `modules/<name>/tests/` → `ms_<name>_tests` (labels `unit`, `contract`, `stress`).
 - `tests/contract/` → header-only contract suites, instantiated by implementers' test targets.
 - `tests/integration/` → `tests_integration`: MIDI loopback through virtual ports on macOS (REQ-QUAL-006, REQ-NFR-005), atomic file writes, composition-root smoke test.
 - `tests/architecture/` → `tests_architecture` (§6.4).
+- `tests/smoke/` → `tests_smoke`: toolchain smoke test (C++20 compiles and runs); CTest prefix `smoke.`, label `unit`; built in every preset with tests.
 - `tests/golden/` → `tests_golden` (macOS): every control type in every visual state through `DrawListRenderer` with JUCE's software renderer, plus whole screens; matrix and tolerance in `TESTING.md` (REQ-QUAL-008).
 - Device scenarios (REQ-QUAL-011) and gate procedures are in `TESTING.md`; results are recorded in `docs/device-tests/` and `docs/gates/`.
 
@@ -964,7 +1032,7 @@ Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-d
 | iOS simulator | macOS | `ios-sim` | build |
 | Linux GCC | Ubuntu | `core-linux-gcc` | pure build + tests + architecture test |
 | Windows MSVC | Windows | `core-windows-msvc` | pure build + tests + architecture test |
-| Format | any | — | `format_check` |
+| Format | macOS | — | `format_check` with `clang-format` from Homebrew `llvm@22` (the macOS jobs install `llvm@22`, CMake and Ninja from Homebrew) |
 | Schema check | Ubuntu | — | validates `docs/examples/*.midisurface` against `docs/schema/project.schema.json` with `npx --yes ajv-cli@5.0.0` (exact version; blocks merge, TESTING.md §12) |
 | Tools | macOS | `macos-release` | build `gate_bench` and `midi_peer` (no gate run in CI) |
 

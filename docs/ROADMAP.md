@@ -24,8 +24,8 @@ Size is stated as task counts and as human device sessions. This document contai
 
 | Stage | Goal | Platforms | Epics | Tasks | Human device sessions | Exit criteria (summary) |
 |---|---|---|---|---|---|---|
-| 0 Foundation and proof of concept | Real repository foundation; thin production slices; gates G1–G7 decided | macOS, iPadOS | E-01 to E-06 | 54 | 7 (one per gate) | Every gate passed or fallback adopted; ADRs, §16.0 and PLATFORM_SUPPORT.md updated; minimum OS decided; backlog re-validated |
-| 1 MVP | The MVP scope of the PRD on Mac and iPad | macOS, iPadOS | E-10 to E-23 | 103 | 6 (M1, M2, M3, M4, gate re-runs, acceptance) | MVP checklist of TESTING.md complete |
+| 0 Foundation and proof of concept | Real repository foundation; thin production slices; gates G1–G7 decided | macOS, iPadOS | E-01 to E-06 | 55 | 7 (one per gate) | Every gate passed or fallback adopted; ADRs, §16.0 and PLATFORM_SUPPORT.md updated; minimum OS decided; backlog re-validated |
+| 1 MVP | The MVP scope of the PRD on Mac and iPad | macOS, iPadOS | E-10 to E-23 | 105 | 6 (M1, M2, M3, M4, gate re-runs, acceptance) | MVP checklist of TESTING.md complete |
 | 2 V1 | Remaining brief scope, iPhone, App Store preparation | macOS, iPadOS, iOS | E-30 to E-40 | 32 stories (tasks when planned) | 7 (E-30.6, E-32.3, E-35.2, E-35.3, E-37.1, E-40.1, E-40.2) | V1 checklist of TESTING.md complete; DT-21 passed |
 | 3 Future | Windows, Android, MIDI 2.0, responsive containers, OSC | + Windows, Android | E-50 to E-54 | not planned | not planned | Defined when planned |
 
@@ -35,11 +35,11 @@ Task counts per epic:
 |---|---|---|---|
 | E-01 Repository, build and quality foundation | 9 | E-10 Domain: model, registry, design tokens | 11 |
 | E-02 Core slices for the gates | 13 | E-11 MIDI codec and mapping | 3 |
-| E-03 Rendering proof | 11 | E-12 Control engine and built-in MVP control types | 10 |
+| E-03 Rendering proof | 12 | E-12 Control engine and built-in MVP control types | 10 |
 | E-04 Latency and feedback proof | 6 | E-13 Layout engine | 2 |
 | E-05 Transports and lifecycle proof | 10 | E-14 Storage | 18 |
 | E-06 Stage 0 close-out | 5 | E-15 Routing and connections | 5 |
-| | | E-16 Presentation: display lists and surface models | 6 |
+| | | E-16 Presentation: display lists and surface models | 8 |
 | | | E-17 UI adapter: shell and Performance Mode | 6 |
 | | | E-18 Editing core | 7 |
 | | | E-19 Edit Mode UI | 14 |
@@ -67,27 +67,27 @@ Task counts per epic:
 |---|---|
 | E-01 | The repository builds, tests and checks itself on three compilers; G1 measured (T-009). |
 | E-02 | Foundation, MIDI codec for the MVP kinds, value store, routing ports with fakes and the JUCE backend; loopback soak (T-022). |
-| E-03 | Design tokens, display lists, knob, XY pad and meter painters, renderer, `ControlView`, goldens, `gate_bench render`; G2 measured (T-033). |
-| E-04 | `midi_peer`, timing decorator, feedback scenario; G3 (T-037) and G7 (T-039) measured. |
-| E-05 | Network session and Bluetooth ports with adapters, port map and `Router`, capabilities, `gate_bench echo`; G4 (T-047), G5 (T-048), G6 (T-049) measured. |
-| E-06 | Gate records copied into PLATFORM_SUPPORT.md and ARCHITECTURE.md, minimum OS decided, licences documented, backlog re-validated (T-050 to T-054). |
+| E-03 | Design tokens, component tokens and the built-in theme, display lists and paint inputs, knob, XY pad and meter painters, renderer, `ControlView`, goldens, `gate_bench render`; G2 measured (T-034). |
+| E-04 | `midi_peer`, timing decorator, feedback scenario; G3 (T-038) and G7 (T-040) measured. |
+| E-05 | Network session and Bluetooth ports with adapters, port map and `Router`, capabilities, `gate_bench echo`; G4 (T-048), G5 (T-049), G6 (T-050) measured. |
+| E-06 | Gate records copied into PLATFORM_SUPPORT.md and ARCHITECTURE.md, minimum OS decided, licences documented, backlog re-validated (T-051 to T-055). |
 
-**Order of the gates.** G1 (T-009) → G2 (T-033) → G3 (T-037, depends on T-033) → G7 (T-039) → G4, G5, G6 (T-047, T-048, T-049). Agent work of E-02 to E-05 proceeds in parallel with human gate runs where dependencies allow.
+**Order of the gates.** G1 (T-009) → G2 (T-034) → G3 (T-038, depends on T-034) → G7 (T-040) → G4, G5, G6 (T-048, T-049, T-050). Agent work of E-02 to E-05 proceeds in parallel with human gate runs where dependencies allow.
 
 **Exit criteria.**
 - [ ] `docs/gates/` holds a record with a verdict for each of G1 to G7.
-- [ ] ARCHITECTURE.md §16.0 lists every outcome and adopted fallback; no ADR tied to a gate is `Provisional` (T-052).
-- [ ] PLATFORM_SUPPORT.md shows every gate verdict, every G4 failure as limited, and the paid-account features (T-050).
-- [ ] The minimum OS versions are decided and recorded (T-051, REQ-PLAT-006).
-- [ ] `docs/LICENSING.md` exists with the owner's licence decision (T-053).
-- [ ] The backlog is re-validated with the owner's approval and contingency tasks for every adopted fallback (T-054).
+- [ ] ARCHITECTURE.md §16.0 lists every outcome and adopted fallback; no ADR tied to a gate is `Provisional` (T-053).
+- [ ] PLATFORM_SUPPORT.md shows every gate verdict, every G4 failure as limited, and the paid-account features (T-051).
+- [ ] The minimum OS versions are decided and recorded (T-052, REQ-PLAT-006).
+- [ ] `docs/LICENSING.md` exists with the owner's licence decision (T-054).
+- [ ] The backlog is re-validated with the owner's approval and contingency tasks for every adopted fallback (T-055).
 - [ ] CI is green on every job on the close-out commit.
 
 **Owner actions and decisions.**
-- Before Stage 0 code is published: licence of own code and JUCE written confirmation (RISKS.md §6 questions 1 and 2; T-053).
+- Before Stage 0 code is published: licence of own code and JUCE written confirmation (RISKS.md §6 questions 1 and 2; T-054).
 - Before T-007: repository host and CI (question 5).
 - At gate runs: run and record G1 to G7 and the scenarios they include (DT-01 to DT-06, DT-08 to DT-11).
-- End of Stage 0: minimum OS (question 7; T-051); answers to questions 10, 11 and 17 before MVP UI work (T-054); decision on the window-chrome ADR drafted in T-052 (RISKS.md U27).
+- End of Stage 0: minimum OS (question 7; T-052); answers to questions 10, 11 and 17 before MVP UI work (T-055); decision on the window-chrome ADR drafted in T-053 (RISKS.md U27).
 - If G6 fails: paid Apple account earlier (question 6).
 
 **Deliverables.** Building repository with CI; production modules `foundation`, `midi` (MVP kinds), `design` (tokens), `control_engine` (value store), `routing` (ports, input pipeline, router), `application` (two ports), `presentation` (three painters), adapters `midi_juce`, `platform_apple`, `ui_juce` (renderer, control view, Bluetooth dialogue); tools `gate_bench` and `midi_peer`; seven gate records; updated ADRs and PLATFORM_SUPPORT.md; `docs/LICENSING.md`.
@@ -98,18 +98,18 @@ Task counts per epic:
 
 **Goal.** Deliver the MVP scope on macOS and iPadOS: knob, fader, button, XY pad, drum pad, label, group and pages; the editor; MIDI 1.0 CC, notes, program change, pitch bend and channel pressure with feedback, several messages per control, learn and monitor; USB, virtual ports, network session and Bluetooth central; library, autosave, import and export.
 
-**Entry criteria.** Stage 0 exit criteria met (T-054 `done`).
+**Entry criteria.** Stage 0 exit criteria met (T-055 `done`).
 
 **Scope.** Epic sections in BACKLOG.md follow the milestones, not the id order.
 
 | Epic | Goal |
 |---|---|
-| E-10 | Immutable model with factories, theme resolution, control-type registry and validation. |
+| E-10 | Immutable model with factories, theme overrides, control-type registry and validation. |
 | E-11 | Value transforms, range mapping and surface compilation. |
 | E-12 | Engine (gestures, inbound, touch priority and race repair, frames) and the seven MVP control types. |
 | E-13 | Fit, resolve, hit test, snapping. |
 | E-22 | Facade, modes, MIDI wiring, notices, suspend and resume. |
-| E-16 | Painters of all MVP types, Performance surface model, notices, minimal connections model. |
+| E-16 | Painters of all MVP types, value text, surface animator, Performance surface model, notices, minimal connections model. |
 | E-17 | Look and feel, main window, Performance view, composition root. |
 | E-14 | Codec, migration, validation, repositories, settings, opening projects, minimal library. |
 | E-18 | Commands, history, clipboard, autosave. |
@@ -123,28 +123,28 @@ Task counts per epic:
 
 | Milestone | Outcome | Tasks | Completed by |
 |---|---|---|---|
-| M1 | A hard-coded surface plays MIDI in both directions on Mac and iPad. | T-055 to T-098 | T-098 (DT-02, DT-03, DT-12, DT-19) |
-| M2 | The surface is loaded from a project file. | T-099 to T-116 | T-116 (DT-02, DT-03 with a project file) |
-| M3 | The surface can be edited and saved. | T-117 to T-137 | T-137 (DT-17, DT-18, DT-22) |
-| M4 | Library, import and export, connections panel and monitor are complete. | T-138 to T-151 | T-151 (DT-04 to DT-06, DT-08 to DT-11, DT-16, DT-23) |
-| M5 | Acceptance. | T-152 to T-157 | T-157 |
+| M1 | A hard-coded surface plays MIDI in both directions on Mac and iPad. | T-056 to T-101 | T-101 (DT-02, DT-03, DT-12, DT-19) |
+| M2 | The surface is loaded from a project file. | T-102 to T-119 | T-119 (DT-02, DT-03 with a project file) |
+| M3 | The surface can be edited and saved. | T-120 to T-140 | T-140 (DT-17, DT-18, DT-22) |
+| M4 | Library, import and export, connections panel and monitor are complete. | T-141 to T-154 | T-154 (DT-04 to DT-06, DT-08 to DT-11, DT-16, DT-23) |
+| M5 | Acceptance. | T-155 to T-160 | T-160 |
 
 **Exit criteria** (the MVP checklist of TESTING.md, release acceptance).
-- [ ] Every MVP requirement has its evidence; the traceability check passes (T-153).
+- [ ] Every MVP requirement has its evidence; the traceability check passes (T-156).
 - [ ] CI green on the release commit; every pure module ≥ 90 % lines and ≥ 80 % branches.
-- [ ] Golden matrix complete for every MVP control type and screen and reviewed by the owner (T-152).
+- [ ] Golden matrix complete for every MVP control type and screen and reviewed by the owner (T-155).
 - [ ] Every MVP vector of MIDI_SPEC.md and every DATA_MODEL.md §11.2 code an MVP build can raise has a passing test.
-- [ ] G2, G3, G4, G5 and G7 re-run on the release build (T-155).
-- [ ] DT-01 to DT-06, DT-08 to DT-19, DT-22 and DT-23 PASS on the owner's iPad and Mac (T-156).
+- [ ] G2, G3, G4, G5 and G7 re-run on the release build (T-158).
+- [ ] DT-01 to DT-06, DT-08 to DT-19, DT-22 and DT-23 PASS on the owner's iPad and Mac (T-159).
 - [ ] Limited transports and the final minimum OS recorded in PLATFORM_SUPPORT.md.
-- [ ] Inspection review and licence re-check recorded (T-157).
+- [ ] Inspection review and licence re-check recorded (T-160).
 - [ ] The schema check passes on `docs/examples/`.
 
 **Owner actions and decisions.**
-- Before UI epics (E-16, E-17, E-19): design questions DESIGN_SYSTEM.md Q1–Q7 and UI questions UQ1–UQ4 (RISKS.md §6 questions 11 and 17), absolute or relative default (question 10); confirmed in T-054.
-- At milestones: device checks T-098, T-116, T-137, T-151.
-- At M5: golden review (T-152), gate re-runs (T-155), acceptance sessions (T-156), free or paid distribution and keep-awake behaviour (questions 3 and 8; T-157).
-- Questions 14 (disable a control) and 15 (velocity) are answered before the inspector work of T-127 if they change it.
+- Before UI epics (E-16, E-17, E-19): design questions DESIGN_SYSTEM.md Q1–Q7 and UI questions UQ1–UQ4 (RISKS.md §6 questions 11 and 17), absolute or relative default (question 10); confirmed in T-055.
+- At milestones: device checks T-101, T-119, T-140, T-154.
+- At M5: golden review (T-155), gate re-runs (T-158), acceptance sessions (T-159), free or paid distribution and keep-awake behaviour (questions 3 and 8; T-160).
+- Questions 14 (disable a control) and 15 (velocity) are answered before the inspector work of T-130 if they change it.
 
 **Deliverables.** MidiSurface MVP for macOS and iPadOS, built from the command line; all MVP device-test records; gate re-run records; review record; updated PLATFORM_SUPPORT.md.
 
@@ -185,23 +185,23 @@ Task counts per epic:
 | Gate | Measured in | Pass rule (TESTING.md) | Fallback if it fails | Affected epics and tasks |
 |---|---|---|---|---|
 | G1 Command-line build | T-009, after T-007 and T-008 | Every step from a clean clone without the Xcode GUI, except the one-time profile trust | Adjust the build procedure (C-G1); or move to the paid account earlier | E-01 (T-001, T-002, T-008), ADR-07; RISKS.md §6 question 6 |
-| G2 Rendering | T-033, after T-032 | ≥ 99 % of refresh intervals present a new frame; p99 main-thread work per frame ≤ refresh period | Ladder: C-G2.1, then C-G2.2, then C-G2.3 | E-03 (T-029, T-030), E-17, the views of E-14, E-19, E-20, E-21, E-15; ADR-01, ADR-19 |
-| G3 Touch-to-send latency | T-037, after T-033 and T-036 | p99 < 4 ms; longest main-thread callback ≤ 8 ms | Sender thread with a queue and per-frame coalescing of feedback (C-G3) | E-22 (T-084), E-12 (T-071, T-072); ADR-08 |
-| G4 Transports | T-047, after T-046 | Per transport both directions deliver every message in order; 30-minute soak with zero loss and reordering | Transport listed as limited in PLATFORM_SUPPORT.md (C-G4) | E-06 (T-050), E-15 (T-148), T-151 |
-| G5 Reconnection and resume | T-048, after T-046 | First message both ways within 3 s, no restart, 10 repetitions per case | Manual reconnect in the UI (C-G5) | E-22 (T-086), E-15 (T-147, T-148) |
-| G6 Free Apple account | T-049, after T-046 | Every MVP feature works on the free account | Paid account for the affected features (C-G6) | T-045, T-050; RISKS.md §6 question 6 |
-| G7 Feedback | T-039, after T-038 | Zero sends caused by inbound values; zero inbound changes on a touched channel; final value equals last sent; no step-back > 2 % for ≥ 2 frames | Release hold-off `kReleaseHold`, also after wheel input (C-G7) | E-12 (T-072, T-073); ADR-14; MIDI_SPEC.md §9.3 |
+| G2 Rendering | T-034, after T-033 | ≥ 99 % of refresh intervals present a new frame; p99 main-thread work per frame ≤ refresh period | Ladder: C-G2.1, then C-G2.2, then C-G2.3 | E-03 (T-030, T-031), E-17, the views of E-14, E-19, E-20, E-21, E-15; ADR-01, ADR-19 |
+| G3 Touch-to-send latency | T-038, after T-034 and T-037 | p99 < 4 ms; longest main-thread callback ≤ 8 ms | Sender thread with a queue and per-frame coalescing of feedback (C-G3) | E-22 (T-085), E-12 (T-072, T-073); ADR-08 |
+| G4 Transports | T-048, after T-047 | Per transport both directions deliver every message in order; 30-minute soak with zero loss and reordering | Transport listed as limited in PLATFORM_SUPPORT.md (C-G4) | E-06 (T-051), E-15 (T-151), T-154 |
+| G5 Reconnection and resume | T-049, after T-047 | First message both ways within 3 s, no restart, 10 repetitions per case | Manual reconnect in the UI (C-G5) | E-22 (T-087), E-15 (T-150, T-151) |
+| G6 Free Apple account | T-050, after T-047 | Every MVP feature works on the free account | Paid account for the affected features (C-G6) | T-046, T-051; RISKS.md §6 question 6 |
+| G7 Feedback | T-040, after T-039 | Zero sends caused by inbound values; zero inbound changes on a touched channel; final value equals last sent; no step-back > 2 % for ≥ 2 frames | Release hold-off `kReleaseHold`, also after wheel input (C-G7) | E-12 (T-073, T-074); ADR-14; MIDI_SPEC.md §9.3 |
 
 After each gate-run task:
 - **T-009 (G1) fails:** C-G1 is added before T-010 continues on devices; agent work on pure modules continues because it does not depend on device builds.
-- **T-033 (G2) fails:** C-G2.1 is planned and G2 re-run; if it still fails, C-G2.2; if that fails, C-G2.3 replaces `ms_ui_juce` per ARCHITECTURE.md §14.6 and the view tasks of Stage 1 are rewritten for the new adapter. `presentation` and everything below stay unchanged.
-- **T-037 (G3) fails:** C-G3 adds tasks to `ms_application` (sender thread behind `RouterSink`) and `ms_control_engine` (feedback coalesced per frame) before T-084.
-- **T-039 (G7) fails:** C-G7 adds `kReleaseHold` to T-072's scope and its vectors to MIDI_SPEC.md §9.3.
-- **T-047 (G4) fails for a transport:** T-050 lists it as limited; the connections tasks (T-148) show it as limited; C-G4 is planned only if the owner wants a native adapter for it (REQ-CONN-008).
-- **T-048 (G5) fails:** C-G5 adds a reconnect action to T-147 and T-148.
-- **T-049 (G6) fails:** C-G6 records the paid-account features and the owner decides on the account (question 6).
+- **T-034 (G2) fails:** C-G2.1 is planned and G2 re-run; if it still fails, C-G2.2; if that fails, C-G2.3 replaces `ms_ui_juce` per ARCHITECTURE.md §14.6 and the view tasks of Stage 1 are rewritten for the new adapter. `presentation` and everything below stay unchanged.
+- **T-038 (G3) fails:** C-G3 adds tasks to `ms_application` (sender thread behind `RouterSink`) and `ms_control_engine` (feedback coalesced per frame) before T-085.
+- **T-040 (G7) fails:** C-G7 adds `kReleaseHold` to T-073's scope and its vectors to MIDI_SPEC.md §9.3.
+- **T-048 (G4) fails for a transport:** T-051 lists it as limited; the connections tasks (T-151) show it as limited; C-G4 is planned only if the owner wants a native adapter for it (REQ-CONN-008).
+- **T-049 (G5) fails:** C-G5 adds a reconnect action to T-150 and T-151.
+- **T-050 (G6) fails:** C-G6 records the paid-account features and the owner decides on the account (question 6).
 
-**Contingency epics** (no task detail until adopted; T-054 turns an adopted one into tasks):
+**Contingency epics** (no task detail until adopted; T-055 turns an adopted one into tasks):
 
 | Id | Trigger | Content |
 |---|---|---|
@@ -236,7 +236,7 @@ Stage 3
   E-40 ──► E-50 ──► E-51;  E-52, E-53, E-54 independent after E-40
 ```
 
-**Critical path.** T-001 → T-002 → T-003 → T-010 → T-012 → T-016 → T-026 → T-029 → T-030 → T-031 → T-032 → T-033 (G2) → T-037 (G3) → T-050 → T-051 → T-054 → model (T-055 to T-060) → registry (T-063 to T-065) → mapping (T-066 to T-068) → engine (T-069 to T-073) → T-082 → T-084 → T-085 → T-086 → T-089 to T-091 → T-095 → T-096 → T-097 → T-098 (M1) → storage (T-099 to T-111) → T-115 → T-116 (M2) → T-122 → T-123 → T-136 → T-137 (M3) → T-150 → T-151 (M4) → T-155 → T-156 → T-157 (M5). The human gate runs T-033 and T-037 are on the path; G4 to G7 run alongside it.
+**Critical path.** T-001 → T-002 → T-003 → T-010 → T-023 → T-024 → T-025 → T-026 → T-027 → T-030 → T-031 → T-032 → T-033 → T-034 (G2) → T-038 (G3) → T-051 → T-052 → T-055 → model (T-056 to T-061) → registry (T-064 to T-066) → mapping (T-067 to T-069) → engine (T-070 to T-074) → T-083 → T-085 → T-086 → T-087 → T-092 to T-094 → T-098 → T-099 → T-100 → T-101 (M1) → storage (T-102 to T-114) → T-118 → T-119 (M2) → T-125 → T-126 → T-139 → T-140 (M3) → T-153 → T-154 (M4) → T-158 → T-159 → T-160 (M5). The human gate runs T-034 and T-038 are on the path; G4 to G7 run alongside it.
 
 ---
 
@@ -259,7 +259,7 @@ States are recorded in the status register of BACKLOG.md.
 
 **From V1 stories to tasks.** When Stage 1 is done, each Stage 2 story is split into task blocks in the format of BACKLOG.md (one module per task, about 400 lines of production code with tests at most), keeping the story's requirements and acceptance criteria; the story row then lists its task ids. Stories that change the file format are planned first and share one schema version step.
 
-**Gate outcomes.** T-054 applies them: for each adopted fallback, the contingency epic becomes tasks, affected tasks get new dependencies or a changed scope with a dated note, and ARCHITECTURE.md §16.0 links the change. The same applies when a re-run in T-155 fails.
+**Gate outcomes.** T-055 applies them: for each adopted fallback, the contingency epic becomes tasks, affected tasks get new dependencies or a changed scope with a dated note, and ARCHITECTURE.md §16.0 links the change. The same applies when a re-run in T-158 fails.
 
 **Coverage.** The appendix of BACKLOG.md maps every requirement to tasks and stories. It is regenerated whenever a **Requirements** line or story row changes; every MVP requirement must be named by a Stage 0 or Stage 1 task and every V1 requirement by a story or task.
 

@@ -264,8 +264,9 @@ The reader accepts any valid file. The writer (`storage::ProjectCodec`) always p
 - For every control, `props` and `style` are written (`{}` when empty); `bindings` only for control types with value channels (`[]` when empty); `children` only for container types (`[]` when empty). The writer asks the registry which types have channels or are containers.
 - `props` and `style` contain exactly the keys present in the model (keys the user or the file set explicitly); descriptor defaults are not expanded.
 - Optional keys of bindings and messages are written only when present in the model.
+- In `theme`, `baseTheme` is always written; `id`, `name` and `typeface` only when present in the model (a `typeface` of `"system"` that the file set is present and is written); `colors` and `palette` only when they have at least one entry. Colour values are written in upper case: `#RRGGBB`, or `#RRGGBBAA` only when the alpha is not `FF`. The same applies to a custom `#RRGGBB` in `style.color`. A file with lower-case hex or `FF` alpha is valid but is not canonical.
 
-**Order.** Object keys follow the row order of the tables of this document (§3–§9; `x`, `y`, `width`, `height` for placements; `type` first in a message, then its fields in the order of §5.3). Arrays keep model order. Maps (`layouts`, `placements`, preset `values`, `props`, `style`, theme `colors` and `palette`) keep the order in which their keys were read or created.
+**Order.** Object keys follow the row order of the tables of this document (§3–§9; `x`, `y`, `width`, `height` for placements; `type` first in a message, then its fields in the order of §5.3). `style` is a typed value, so its keys are written in the row order of §7.2 (`color`, `showValue`, `font`, `icon`, `variant`, `fillOrigin`, `align`, `colorMode`, `dimmable`) and the keys of `font` as `size`, `weight`, `family`, whatever order the file used. Arrays keep model order. Only real maps (`layouts`, `placements`, preset `values` and the inner maps of a preset, `props`, theme `colors` and `palette`) keep the order in which their keys were read or created.
 
 **Layout.**
 
@@ -275,9 +276,10 @@ The reader accepts any valid file. The writer (`storage::ProjectCodec`) always p
 - An empty object is written `{}` and an empty array `[]`, on the line of their key.
 - A member is written `"key": value`: one space after the colon, none before it.
 - Strings are escaped only where JSON requires it (`"`, `\`, control characters; `\b`, `\f`, `\n`, `\r`, `\t` in their short form, other control characters as `\u00XX` with lower-case hex); all other characters, including non-ASCII, are written as UTF-8.
-- An integer field, and an integer literal held in a bag, is written without decimal point or exponent. Any other number is written in the shortest decimal form that reads back as the same `double`, with at least one digit after the point (`0.5`, `0.787`, `1.0`) and without an exponent for magnitudes from 1e-5 to below 1e16.
+- Whether a number is an integer or a `double` follows from its model type (§12), not from how the file wrote it. Every number outside `props` and preset `values` is an integer field and is written as an integer: optional `-`, digits, no decimal point, no exponent. `double` values are preset values (§8) and `PropertyBag` entries that the file wrote with a fraction or exponent (§12.3); a preset value read as `0` or `1` is written back as `0.0` or `1.0`.
+- A `double` is written as Python's `repr` of a float writes it: the shortest digit string that reads back as the same `double`. When 1e-4 ≤ |x| < 1e16, or x is 0, it is written in positional form with at least one digit after the point (`0.0`, `0.0001`, `0.5`, `0.787`, `1.0`, `-12.5`). Otherwise it is written as mantissa, `e`, sign and an exponent of at least two digits, the mantissa without a point when it has a single digit (`1e-05`, `2.5e-07`, `1e+16`). Every `double` the format allows is at most 1 000 000 in magnitude, so the exponent form only appears for values below 1e-4.
 
-This is the pretty-printed output of `nlohmann::json::dump(2)` and of Python's `json.dumps(obj, indent=2, ensure_ascii=False)`; the examples were produced with the latter.
+**Reference and writer.** The reference is Python's `json.dumps(obj, indent=2, ensure_ascii=False) + "\n"`; the examples were produced with it, and a canonical file equals that expression applied to its own parsed content. `storage` writes with `nlohmann::ordered_json` and `dump(2)` (the plain `nlohmann::json` sorts keys and must not be used), or with a hand-written emitter; either way it builds integers as integer JSON values and doubles as floating-point values from the model types. The round-trip test over both examples, `encode(decode(f)) == f` byte for byte, is what proves that the C++ writer matches the reference.
 
 ---
 
@@ -749,14 +751,14 @@ Rules:
 
 - A preset may cover any subset of controls; recall sets exactly the covered channels and leaves the others unchanged. Whether and how recall sends MIDI is defined in MIDI_SPEC.md.
 - Only **persistent channels** may appear (`E_PRESET_SOURCE`): `value` of knob, encoder and fader; `x` and `y` of `xyPad`; `value` of a button whose `behavior` is `toggle`. Gate and note-event channels and display-only controls are excluded.
-- A `binary` channel's value is exactly 0 or 1 (`E_PRESET_VALUE`).
+- A `binary` channel's value is exactly 0 or 1 (`E_PRESET_VALUE`). Preset values are `double`; the app writes them with a fraction (`0.0`, `1.0`), and a file may write `0` or `1`.
 - Storing a preset writes the current values of all persistent channels of all controls; the editor may remove entries afterwards.
 - Deleting a control removes its preset entries.
 
 ```json
 "presets": [
   { "id": "unity", "name": "Unity",
-    "values": { "vol-1": { "value": 0.787 }, "mute-1": { "value": 0 }, "filter-xy": { "x": 1, "y": 0 } } }
+    "values": { "vol-1": { "value": 0.787 }, "mute-1": { "value": 0.0 }, "filter-xy": { "x": 1.0, "y": 0.0 } } }
 ]
 ```
 
@@ -1076,7 +1078,7 @@ PolyPressureSpec  { std::optional<MidiChannel> channel; std::uint8_t note; }
 NrpnSpec, RpnSpec { std::optional<MidiChannel> channel; std::uint16_t parameter; Resolution resolution; }
 SysexSpec      { std::vector<SysexItem> data; }   // SysexItem = std::variant<std::uint8_t, SysexPlaceholder>
 RealtimeSpec   { RealtimeCommand command; }       // start, continue, stop
-Preset         { PresetId id; std::string name; Map<ControlId, Map<ValueChannelName, double>> values; }
+Preset         { PresetId id; std::string name; Map<ControlId, Map<ValueChannelName, double>> values; }  // written as doubles: 0.0, 1.0
 ```
 
 `design::Theme`, `design::TokenId` and `design::Rgba` are the `design` types of DESIGN_SYSTEM.md §15.1; `model` may depend on `design` and `midi` (ARCHITECTURE.md). The `mapping` module turns `BindingTarget` and the resolved channel and port into `midi` types when it compiles the `CompiledSurface`.
@@ -1155,10 +1157,12 @@ An integration test in `tests/integration/` (`SchemaMatchesRegistry`) loads `doc
 4. Declare at least one logical port and point `defaults.port` at it. Never write device or endpoint names in the project.
 5. Declare one layout variant with a canvas that matches the target screen in points (for example 1180 × 820 for an 11-inch iPad in landscape, 1280 × 800 for a laptop window).
 6. Put every control's rectangle in `pages[].layouts[<variantId>].placements[<controlId>]`, in whole points, inside the canvas. Children are placed relative to their group.
-7. Use the type's minimum and default sizes from DESIGN_SYSTEM.md §7.5; touch-operable controls must be at least 44 × 44 pt.
+7. Use the type's minimum and default sizes from DESIGN_SYSTEM.md §7.5 (this document does not repeat them); touch-operable controls must be at least 44 × 44 pt.
 8. Write MIDI channels 1–16. Omit `channel` to use `defaults.channel`.
 9. Choose `source` from the type's value channels: `value`, or `x`/`y` for `xyPad`, or `notes` for `keyboard`.
-10. Omit optional keys you do not need; defaults apply. Do not write current values; use `presets` for named snapshots.
+10. Omit optional keys you do not need; defaults apply. The app writes some of them back explicitly on its first save (`theme`, `fit`, `grid`, `props`, `style`, `presets`; §3.8), so expect that diff. Do not write current values; use `presets` for named snapshots.
+    - Behaviour and geometry options are `props`, not `style`: for example `orientation` (fader), `behavior` (button) and `touchMode` are properties of §4; `style` holds only the visual keys of §7.2.
+    - Check each property's JSON type in its type's table: a `button`'s `defaultValue` is the integer `0` or `1`, while every other type's `defaultValue` is a number 0–1.
 11. A build opens a file only if it implements everything the file uses (§10.4). To target an MVP build, emit none of the following, each of which makes an MVP build refuse the file:
     - a V1 control type: `encoder`, `keyboard`, `valueDisplay`, `led`, `meter`, `divider`, `pageSelector` (`E_TYPE_NOT_SUPPORTED`);
     - a V1 message type: `cc14`, `polyPressure`, `nrpn`, `rpn`, `sysex`, `realtime` (`E_MESSAGE_NOT_SUPPORTED`);

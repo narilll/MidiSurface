@@ -37,7 +37,7 @@ Set the task to `blocked`, note the question, propose the change (document, sect
 - **Errors** cross module boundaries as `Result` (§11).
 - **Tests** assert behaviour through public interfaces with shared doubles (TESTING.md §7); every port implementation passes its contract suite (ARCHITECTURE.md §7.1).
 - **Design tokens** supply every colour, size and duration in drawing and UI code; `colour_literal_check` enforces it (DESIGN_SYSTEM.md §3, §15).
-- **Dependencies and licences.** JUCE, Catch2 and nlohmann/json are the only third-party dependencies; another needs an ADR and the owner's approval. Only permissively licensed code enters the repository, JUCE under its Starter licence excepted (PLATFORM_SUPPORT.md §8.7). The project's own code carries the licence the owner chose, recorded in `docs/LICENSING.md` (T-053; open until then, RISKS.md §6 question 1).
+- **Dependencies and licences.** JUCE, Catch2 and nlohmann/json are the only third-party dependencies; another needs an ADR and the owner's approval. Only permissively licensed code enters the repository, JUCE under its Starter licence excepted (PLATFORM_SUPPORT.md §8.7). The project's own code carries the licence the owner chose, recorded in `docs/LICENSING.md` (T-054; open until then, RISKS.md §6 question 1).
 - **Unverified facts** in PLATFORM_SUPPORT.md (§10) are assumptions until their gate is recorded in ARCHITECTURE.md §16.0; report any you rely on.
 
 ## 5. Git and hand-off
