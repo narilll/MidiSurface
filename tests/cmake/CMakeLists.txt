@@ -29,3 +29,21 @@ if(APPLE)
     ms_fixture_test(apple_frameworks_allowed build_ok apple_frameworks_allowed "")
     ms_fixture_test(juce_in_adapter build_ok juce_in_adapter "")
 endif()
+
+# Coverage gate (T-006): each fixture must be judged for its own reason.
+function(ms_coverage_fixture name case outcome expect)
+    add_test(NAME cmake.coverage_gate_${name}
+        COMMAND ${CMAKE_COMMAND}
+            -DMS_REPO=${PROJECT_SOURCE_DIR} -DNAME=coverage_${name} -DFIXTURE_CASE=${case} -DOUTCOME=${outcome}
+            -DGENERATOR=${CMAKE_GENERATOR} -DMAKE=${CMAKE_MAKE_PROGRAM} -DCXX=${CMAKE_CXX_COMPILER}
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work "-DEXPECT=${expect}"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/run_coverage_fixture.cmake)
+endfunction()
+if(APPLE)
+    ms_coverage_fixture(well_covered 0 passes "fixture +domain .*PASS")
+    ms_coverage_fixture(lines_below 1 fails "fixture +domain .*FAIL lines")
+    ms_coverage_fixture(branches_below 2 fails "fixture +domain .*FAIL branches")
+    ms_coverage_fixture(no_data 3 fails "fixture +domain .*FAIL no coverage data")
+    ms_coverage_fixture(excluded_region 4 passes "fixture +domain +100.0% +n/a +PASS")
+    ms_coverage_fixture(marker_without_reason 5 fails "fixture\\.cpp:[0-9]+: coverage-exclude needs a reason")
+endif()
