@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Defines what is tested, how, where the evidence lives and what "verified" means for every requirement. Coding agents build MidiSurface test-first from this document; the owner runs the device scenarios and gate procedures it defines. |
 | Status | Draft 1 — specification phase, no code yet |
-| Owns | Test kinds and their conventions, the meaning of each `Verification` value of `PRD.md`, the definition of done, coverage policy, golden tolerances, gate procedures G1–G7, the soak duration and memory bound (REQ-NFR-005, REQ-NFR-006), device scenarios `DT-NN`, release acceptance checklists |
+| Owns | Test kinds and their conventions, the meaning of each `Verification` value of `PRD.md`, the test-related conditions of the definition of done (the list itself is in `BACKLOG.md`), coverage policy, golden tolerances, gate procedures G1–G7, the soak duration and memory bound (REQ-NFR-005, REQ-NFR-006), device scenarios `DT-NN`, release acceptance checklists |
 | Related documents | `PRD.md` (requirements, verification values), `ARCHITECTURE.md` (modules, ports §7, threading §9, presets and CI §15, ADRs), `MIDI_SPEC.md` (normative test vectors), `DATA_MODEL.md` (examples, validation codes §11), `UI_UX_SPEC.md` (behaviour rules `UX-*`), `DESIGN_SYSTEM.md` (rendering rules §2, golden matrix §15.4), `PLATFORM_SUPPORT.md` (unverified items §10), `ROADMAP.md`, `BACKLOG.md`, `RISKS.md`, `../AGENTS.md`, `BRIEF.md` (§15, §16) |
 
 **Conventions.** "shall" is mandatory. Release labels `MVP`, `V1`, `FUT` as in `PRD.md` §6. Module, port, type and preset names are those of `ARCHITECTURE.md`. Vector families of `MIDI_SPEC.md` are cited by prefix (`ENC-`, `DEC-`, `ASM-`, `VAL-`, `REL-`, `CTL-`, `FB-`, `RL-`, `LRN-`, `RT-`); a test that implements a vector carries the vector id as a Catch2 tag. `UI_UX_SPEC.md` rules are cited by family (`UX-PERF-*`) and section.
@@ -94,7 +94,7 @@ Catch2 naming for every kind: the test case name is `<Subject> <behaviour>[ when
 - **Runs:** manually on the owner's devices. CI only builds the tools.
 
 ### 3.11 Static checks
-`format_check` (clang-format), clang-tidy with warnings as errors, compiler warnings as errors, the hex-colour lint in `ui_juce` (`ARCHITECTURE.md` §15.3), and the schema check of the example files (section 11.3). They are not tests of behaviour but are part of the definition of done.
+`format_check` (clang-format), clang-tidy with warnings as errors, compiler warnings as errors, the hex-colour lint `colour_literal_check` in `ui_juce` (`ARCHITECTURE.md` §15.3), and the schema check of the example files (section 11.3). They are not tests of behaviour but are conditions of the definition of done in `BACKLOG.md`.
 
 ---
 
@@ -129,21 +129,12 @@ Every backlog task names its tests under "Tests first". An agent follows these s
 5. Refactor production and test code with all tests green.
 6. Run the pre-commit check (section 11.2).
 7. If the task changes visuals or file output on purpose, regenerate the affected snapshots or golden images (section 10) and list every changed file in the task report.
-8. If the task's acceptance criteria include a device scenario, add its `DT-NN` to the next device-test session file with an empty result and mark the task "awaiting device verification".
+8. If the task's acceptance criteria include a device scenario, add its `DT-NN` to the next device-test session file with an empty result and set the task state to `awaiting human` (`BACKLOG.md`).
 9. Report: tests added, red output observed in step 3, pre-commit result, coverage of touched modules, changed snapshots and goldens.
 
 **Independence rules.** No test depends on another test or its order (Catch2 is run in random order in CI, `--order rand`); no global state survives a test case; time comes from `ManualClock`, scheduling from `ManualScheduler`; no network; no installed MIDI device except in adapter integration (virtual endpoints the test creates) and device scenarios.
 
-**Definition of done.** A task is done when all of these hold:
-
-- the tests named in the task exist, were seen failing, and pass;
-- the full suite passes in `macos-debug`, `macos-asan` and `macos-tsan`;
-- per-module coverage of every touched pure module is at or above threshold (section 6);
-- warnings-as-errors build, `format_check` and clang-tidy are clean;
-- the architecture test passes;
-- the CI matrix (section 12) is green, including Linux GCC and Windows MSVC;
-- changed snapshots and goldens are listed and justified;
-- device acceptance criteria, if any, are recorded as PASS in `docs/device-tests/` (until then the task is "awaiting device verification", not done).
+**Definition of done.** The single list is `BACKLOG.md`, section "Definition of done". This document supplies the test conditions it relies on: what "seen failing" means (step 3), the coverage thresholds (section 6), the sanitizer builds (section 3.8), the static checks (section 3.11), the CI matrix (section 12) and the rule that changed snapshots and goldens are listed and justified (step 7, section 10.4). Device and gate criteria are recorded only by the person who ran them (sections 13.0, 14).
 
 ---
 

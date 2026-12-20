@@ -207,13 +207,13 @@ Stage 0 code in production modules is production code: it is kept and meets ever
 **Depends on:** T-007, T-008
 **Requirements:** REQ-DEV-002, REQ-DEV-003, REQ-DEV-005, REQ-QUAL-012, REQ-PLAT-001, REQ-PLAT-002
 **Spec:** TESTING.md (gate procedure G1, device scenario DT-01, gate record template); ARCHITECTURE.md §16.0, ADR-07
-**Scope:** The owner runs G1 from a clean clone on the Mac and the iPad with a free Apple account. The agent first creates `docs/gates/G1-YYYY-MM-DD.md` from the template. Result recorded in: that file (measurements and verdict, by the human); `docs/device-tests/YYYY-MM-DD-ipad.md` (DT-01); afterwards, by the agent, the G1 row of ARCHITECTURE.md §16.0 and the exact build commands in ADR-07, copied from the record.
+**Scope:** The owner runs G1 from a clean clone on the Mac and the iPad with a free Apple account. The agent first creates `docs/gates/G1-YYYY-MM-DD.md` from the template. Result recorded in: that file (measurements and verdict, by the human); `docs/device-tests/YYYY-MM-DD-ipad.md` (DT-01); afterwards, by the agent, the G1 row of ARCHITECTURE.md §16.0, the exact build commands in AGENTS.md section 7 and the dependency tags in ADR-07, copied from the record (TESTING.md §13.1 step 6).
 **Tests first:** — (check: the record has every template field filled and a verdict).
 **Acceptance criteria:**
 - AC1 Every G1 step succeeds from a clean clone without the Xcode GUI, except the one-time trust of the developer profile (G1 pass rule).
 - AC2 The Linux GCC and Windows MSVC jobs are green on the same commit.
 - AC3 DT-01 is PASS and the profile expiry date is recorded.
-- AC4 Record, §16.0 row and ADR-07 are updated in one commit.
+- AC4 Record, §16.0 row, AGENTS.md section 7 and ADR-07 are updated in one commit.
 **Verified by:** human on device — gate G1 and DT-01 (AC1 to AC3); agent — AC4 after the human has filled the record.
 
 ## E-02 — Core slices for the gates

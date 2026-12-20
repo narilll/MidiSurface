@@ -1,0 +1,74 @@
+# MidiSurface
+
+MidiSurface is an open-source, standalone universal MIDI controller. The user builds their own control surface in a visual editor and plays it in a performance mode. It sends and receives MIDI in both directions over standard system transports, with no companion bridge, no account and no cloud. The first platforms are iPadOS and macOS, then iPhone; Windows and Android come later.
+
+## Status
+
+The specification is complete as Draft 1. No application code exists yet. Development starts with Stage 0, the foundation and proof of concept with measurable gates G1–G7, as described in [`docs/ROADMAP.md`](docs/ROADMAP.md). "MidiSurface" is a working name.
+
+## What it will do
+
+- Edit Mode: add, move, resize and group controls on a grid, multi-select, copy, undo/redo, an inspector and a binding editor (`MVP`); align and distribute (`V1`).
+- Performance Mode: the surface only, multitouch, one-tap page switching and a deliberate exit gesture (`MVP`).
+- Controls: knob, fader, button, XY pad, drum pad, label, group and pages (`MVP`); encoder, keyboard, value display, LED, meter, divider and page selector (`V1`).
+- MIDI: 7-bit CC, notes, program change, pitch bend, channel pressure, feedback from incoming MIDI, MIDI Learn and a simple monitor (`MVP`); 14-bit CC, NRPN/RPN, SysEx, polyphonic aftertouch and real-time messages (`V1`).
+- Transports: USB, virtual ports, network session and BLE central (`MVP`); BLE peripheral (`V1`).
+- Projects are documented JSON files with a published schema, with a project library, autosave, import and export (`MVP`).
+
+## What it will not do
+
+- No custom desktop bridge or companion app, no DAW-specific integrations, no Max for Live devices, no VST/AU plug-ins.
+- No audio processing or streaming.
+- No cloud backend, mandatory registration or user accounts, marketplace or subscriptions.
+- No automatic retrieval of parameter names from a DAW.
+- No OSC or other non-MIDI protocols.
+
+## Technology
+
+| Area | Choice |
+|---|---|
+| Language, build | C++20, CMake |
+| Framework | JUCE 9, pinned, confined to adapter modules |
+| Core | Pure ISO C++20 in separate modules |
+| Project storage | nlohmann/json |
+| Tests | Catch2 v3 and CTest |
+
+The architecture is ports and adapters: dependencies point inward, and the build enforces it.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [`docs/PRD.md`](docs/PRD.md) | Product requirements, release definitions, out of scope |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Technology verdict, modules, dependency rules, ports |
+| [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) | Project file format, validation, versioning, in-memory types |
+| [`docs/MIDI_SPEC.md`](docs/MIDI_SPEC.md) | MIDI behaviour, wire encoding, value pipeline, feedback |
+| [`docs/UI_UX_SPEC.md`](docs/UI_UX_SPEC.md) | Screens, gestures and interaction rules |
+| [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | Design tokens, theme, control anatomy and states |
+| [`docs/PLATFORM_SUPPORT.md`](docs/PLATFORM_SUPPORT.md) | What each platform and MIDI transport supports |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Stages, gates G1–G7 and decision points |
+| [`docs/BACKLOG.md`](docs/BACKLOG.md) | Epics and tasks, each a work order for one agent session |
+| [`docs/TESTING.md`](docs/TESTING.md) | Test strategy, definition of done, gate procedures, device scenarios |
+| [`docs/RISKS.md`](docs/RISKS.md) | Risk register and open questions for the owner |
+| [`docs/BRIEF.md`](docs/BRIEF.md) | The original project brief (in Czech) |
+| [`docs/schema/project.schema.json`](docs/schema/project.schema.json) | JSON Schema of the project file |
+| [`docs/examples/`](docs/examples/) | Example project files |
+| [`AGENTS.md`](AGENTS.md) | Entry point and working rules for AI coding agents |
+
+Suggested reading order: PRD, then ARCHITECTURE, then ROADMAP, then the rest as needed.
+
+## For AI coding agents
+
+Start with [`AGENTS.md`](AGENTS.md). Take tasks from [`docs/BACKLOG.md`](docs/BACKLOG.md) in order.
+
+## Project file format
+
+Projects are single JSON files. The schema is [`docs/schema/project.schema.json`](docs/schema/project.schema.json) and examples are in [`docs/examples/`](docs/examples/). The format is specified in [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) so that external tools can generate projects.
+
+## Open decisions
+
+The open questions are in [`docs/RISKS.md`](docs/RISKS.md); two block publishing code: the licence of the project's own code, and written confirmation of the JUCE licence terms for a public repository.
+
+## Licence
+
+Not yet chosen. See `docs/RISKS.md`.
