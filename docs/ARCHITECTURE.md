@@ -384,7 +384,7 @@ CMake alone cannot enforce the matrix: PUBLIC linkage is transitive, so `layout`
 
 ### 6.4 Architecture test
 
-`tests/architecture/` builds `tests_architecture`, a Catch2 program in C++20 (`std::filesystem`, `std::regex`; no extra tool dependency), run by CTest on every preset. It reads the manifest and scans `modules/`, `adapters/` and `app/`. Each failure names file, line and rule.
+`tests/architecture/` builds `tests_architecture`, a Catch2 program in C++20 (`std::filesystem`, `std::regex`; no extra tool dependency), run by CTest on every preset. It reads the manifest and scans `modules/`, `adapters/` and `app/`: every file under the folder of each manifest module, in every subfolder, whatever its extension (only `CMakeLists.txt`, `*.cmake`, `*.md`, `*.txt` and `*.json` are skipped). In a module's test folders (`tests/`, `tests/doubles/`, `compile_fail/`) the module's own rules apply, with two additions: Catch2 headers are allowed, and so are the doubles of the modules its matrix row allows. Include paths are normalised (`./`, `..`) and a path that reaches another module's files is checked like `<ms/X/...>`; JUCE, `nlohmann` and OS names are matched on any path component (OS headers case-insensitively). `tools/` and the root `tests/` folder are composition-level code and stay outside AR-1 to AR-10. A manifest line that cannot be read (wrong column count, unknown layer, missing module folder) is a violation, and the repository case fails if it scanned no module or no file. Each failure names file, line and rule.
 
 | Rule | Check | Requirement |
 |---|---|---|

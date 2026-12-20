@@ -1,0 +1,2 @@
+foundation domain - modules/foundation/include,modules/foundation/src
+midi Domain foundation modules/midi/include,modules/midi/src

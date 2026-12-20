@@ -1,6 +1,7 @@
 #include "ArchitectureScan.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -24,6 +25,7 @@ struct Module {
     std::vector<std::string> deps;
     std::vector<std::string> roots;
     int manifestLine = 0;
+    std::string dir; // relative to the root, parent of the first source root
     bool pure() const { return layer == "domain" || layer == "application_logic" || layer == "presentation"; }
 };
 
@@ -42,6 +44,9 @@ std::vector<std::string> readLines(const fs::path& file) {
     std::ifstream in(file);
     std::vector<std::string> lines;
     for (std::string l; std::getline(in, l);) {
+        if (!l.empty() && l.back() == '\r') { // CRLF checkouts
+            l.pop_back();
+        }
         lines.push_back(l);
     }
     return lines;
@@ -64,21 +69,34 @@ int layerRank(const std::string& layer) {
 
 const std::vector<std::string> kGuiJuce{"juce_graphics", "juce_gui_basics", "juce_gui_extra", "juce_audio_utils",
                                         "juce_opengl"};
-const std::vector<std::string> kOsHeaders{"CoreMIDI/", "Foundation/", "UIKit/", "AppKit/", "CoreAudioKit/",
+// lower case: matched case-insensitively; a trailing '/' means a directory component
+const std::vector<std::string> kOsHeaders{"coremidi/", "foundation/", "uikit/", "appkit/", "coreaudiokit/",
                                           "windows.h",  "unistd.h",    "pthread.h", "dispatch/"};
-// ponytail: line scanner, block comments are not recognised; add a comment stripper if a false positive appears
+// ponytail: line scanner; block comments, #include through a macro, line continuations and macro-hidden
+// platform names are not recognised; add a comment stripper if a false positive appears
 const std::regex kInclude(R"(^\s*#\s*include\s*[<"]([^>"]+)[>"])");
 const std::regex kCondition(
     R"(^\s*#\s*(if|ifdef|ifndef|elif)\b.*\b(__APPLE__|_WIN32|_MSC_VER|__ANDROID__|__linux__|TARGET_OS_\w+|JUCE_\w+))");
 
-bool isSourceFile(const fs::path& p) {
-    static const std::set<std::string> ext{".h", ".hpp", ".hh", ".inl", ".cpp", ".cc", ".mm", ".m"};
+// Files that cannot hold an include: everything else under a module folder is scanned,
+// whatever its extension (an .ipp or extensionless file can be included).
+bool skipFile(const fs::path& p) {
+    static const std::set<std::string> ext{".cmake", ".md", ".txt", ".json"};
     return ext.count(p.extension().string()) != 0;
+}
+
+std::string lower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+std::vector<std::string> components(const std::string& path) {
+    return split(path, '/');
 }
 
 class Scanner {
 public:
-    explicit Scanner(const Config& c) : cfg_(c) {}
+    Scanner(const Config& c, Stats* stats) : cfg_(c), stats_(stats) {}
 
     std::vector<Violation> run() {
         readManifest();
@@ -88,6 +106,10 @@ public:
         }
         checkGraph();
         checkPorts();
+        if (stats_) {
+            stats_->modules = static_cast<int>(modules_.size());
+            stats_->files = files_;
+        }
         return out_;
     }
 
@@ -96,12 +118,18 @@ private:
         out_.push_back(Violation{rule, file, line, msg});
     }
 
+    // A manifest line that cannot be trusted is a violation: skipping it would switch rules off.
     void readManifest() {
+        const std::string mf = rel(cfg_.root, cfg_.manifest);
         int n = 0;
         for (const auto& l : readLines(cfg_.manifest)) {
             ++n;
+            if (l.empty()) {
+                continue;
+            }
             const auto col = split(l, ' ');
             if (col.size() != 4) {
+                add("manifest", mf, n, "expected 4 columns <module> <layer> <deps> <roots>, found " + std::to_string(col.size()));
                 continue;
             }
             Module m;
@@ -112,27 +140,41 @@ private:
             }
             m.roots = split(col[3], ',');
             m.manifestLine = n;
+            if (layerRank(m.layer) > 4) {
+                add("manifest", mf, n, "unknown layer '" + m.layer + "' of module " + m.name);
+                continue;
+            }
+            if (m.roots.empty()) {
+                add("manifest", mf, n, "module " + m.name + " has no source roots");
+                continue;
+            }
+            m.dir = fs::path(m.roots.front()).parent_path().generic_string();
+            if (!fs::is_directory(cfg_.root / m.dir)) {
+                add("manifest", mf, n, "module directory " + m.dir + " of " + m.name + " does not exist");
+                continue;
+            }
             modules_.push_back(m);
         }
     }
 
+    // §6.4: every file under the module folder, in every subfolder; tests/, tests/doubles/ and
+    // compile_fail/ are test code of the module (same rules).
     void scanSources(const Module& m) {
-        for (const auto& r : m.roots) {
-            const fs::path dir = cfg_.root / r;
-            if (!fs::exists(dir)) {
-                continue;
-            }
-            std::vector<fs::path> files;
-            for (const auto& e : fs::recursive_directory_iterator(dir)) {
-                if (e.is_regular_file() && isSourceFile(e.path())) {
-                    files.push_back(e.path());
-                }
-            }
-            std::sort(files.begin(), files.end());
-            for (const auto& f : files) {
-                scanFile(m, f);
+        std::vector<fs::path> files;
+        for (const auto& e : fs::recursive_directory_iterator(cfg_.root / m.dir)) {
+            if (e.is_regular_file() && !skipFile(e.path())) {
+                files.push_back(e.path());
             }
         }
+        std::sort(files.begin(), files.end());
+        for (const auto& f : files) {
+            ++files_;
+            scanFile(m, f);
+        }
+    }
+
+    static bool isTestCode(const Module& m, const std::string& file) {
+        return startsWith(file, m.dir + "/tests/") || startsWith(file, m.dir + "/compile_fail/");
     }
 
     void scanFile(const Module& m, const fs::path& file) {
@@ -154,41 +196,109 @@ private:
         }
     }
 
-    void checkInclude(const Module& m, const std::string& file, int line, const std::string& path) {
+    const Module* find(const std::string& name) const {
+        for (const auto& m : modules_) {
+            if (m.name == name) {
+                return &m;
+            }
+        }
+        return nullptr;
+    }
+
+    bool allowedDep(const Module& m, const std::string& x) const {
+        return x == m.name || std::find(m.deps.begin(), m.deps.end(), x) != m.deps.end();
+    }
+
+    // AR-1 for an include that reaches a file of another module by path.
+    void checkReach(const Module& m, const std::string& file, int line, const std::string& path, const std::string& resolved) {
+        for (const auto& x : modules_) {
+            if (x.name == m.name || !startsWith(resolved, x.dir + "/")) {
+                continue;
+            }
+            const std::string sub = resolved.substr(x.dir.size() + 1);
+            if (!allowedDep(m, x.name)) {
+                add("AR-1", file, line, m.name + " includes \"" + path + "\" of " + x.name + ", which is not in its matrix row");
+            } else if (!startsWith(sub, "include/") && !(isTestCode(m, file) && startsWith(sub, "tests/doubles/"))) {
+                add("AR-1", file, line, m.name + " includes \"" + path + "\", inside " + x.name + "/" + sub.substr(0, sub.find('/')) + "/, which is not public");
+            }
+            return;
+        }
+    }
+
+    void checkInclude(const Module& m, const std::string& file, int line, const std::string& raw) {
+        // normalise: "./x", "a/../b" and the like
+        const std::string path = fs::path(raw).lexically_normal().generic_string();
+        const auto parts = components(path);
         std::smatch ms;
         static const std::regex own(R"(^ms/([^/]+)/)");
         if (std::regex_search(path, ms, own)) {
             const std::string x = ms[1].str();
-            if (x != m.name && std::find(m.deps.begin(), m.deps.end(), x) == m.deps.end()) {
-                add("AR-1", file, line, m.name + " includes <" + path + ">, but " + x + " is not in its matrix row");
+            if (!allowedDep(m, x)) {
+                add("AR-1", file, line, m.name + " includes <" + raw + ">, but " + x + " is not in its matrix row");
+            }
+        } else {
+            // a path that leaves the including file's folder, or an absolute one, is resolved against the tree
+            fs::path target;
+            if (fs::path(path).is_absolute()) {
+                target = fs::path(path).lexically_relative(cfg_.root);
+            } else if (startsWith(path, "..")) {
+                target = (fs::path(file).parent_path() / path).lexically_normal();
+            }
+            if (!target.empty()) {
+                checkReach(m, file, line, raw, target.generic_string());
+            } else {
+                checkDoubles(m, file, line, path);
             }
         }
-        const bool juce = startsWith(path, "juce_") || path == "JuceHeader.h" || path.find("/JuceHeader.h") != std::string::npos;
+        const bool juce = std::any_of(parts.begin(), parts.end(), [](const std::string& c) { return startsWith(c, "juce_"); }) ||
+                          (!parts.empty() && parts.back() == "JuceHeader.h");
         if (juce && m.pure()) {
-            add("AR-2", file, line, "JUCE include <" + path + "> in pure module " + m.name);
+            add("AR-2", file, line, "JUCE include <" + raw + "> in pure module " + m.name);
         }
         for (const auto& gui : kGuiJuce) {
-            if (startsWith(path, gui) && m.name != "ui_juce" && m.name != "app") {
-                add("AR-3", file, line, "JUCE GUI module include <" + path + "> in " + m.name);
+            const bool hit = std::any_of(parts.begin(), parts.end(), [&](const std::string& c) { return startsWith(c, gui); });
+            if (hit && m.name != "ui_juce" && m.name != "app") {
+                add("AR-3", file, line, "JUCE GUI module include <" + raw + "> in " + m.name);
+                break;
             }
         }
+        const std::string lp = lower(path);
+        const auto lparts = components(lp);
         if (m.pure()) {
             for (const auto& h : kOsHeaders) {
-                if (startsWith(path, h)) {
-                    add("AR-4", file, line, "OS header <" + path + "> in pure module " + m.name);
+                const bool dirEntry = h.back() == '/';
+                const std::string key = dirEntry ? h.substr(0, h.size() - 1) : h;
+                // a framework header is <Framework/Header.h>: only the first component counts
+                // (<ms/foundation/..> is ours); a plain header is matched by its file name
+                const bool hit = dirEntry ? (lparts.size() > 1 && lparts[0] == key) : lparts.back() == key;
+                if (hit) {
+                    add("AR-4", file, line, "OS header <" + raw + "> in pure module " + m.name);
                 }
             }
-        } else if (startsWith(path, "CoreMIDI/") && m.name != "platform_apple") {
-            add("AR-4", file, line, "CoreMIDI header <" + path + "> outside platform_apple (module " + m.name + ")");
+        } else if (m.name != "platform_apple" && lparts.size() > 1 && lparts[0] == "coremidi") {
+            add("AR-4", file, line, "CoreMIDI header <" + raw + "> outside platform_apple (module " + m.name + ")");
         }
-        if (startsWith(path, "nlohmann/") && !startsWith(file, "modules/storage/src/")) {
-            add("AR-5", file, line, "nlohmann include <" + path + "> outside modules/storage/src/");
+        if (std::find(parts.begin(), parts.end(), "nlohmann") != parts.end() && !startsWith(file, "modules/storage/src/")) {
+            add("AR-5", file, line, "nlohmann include <" + raw + "> outside modules/storage/src/");
+        }
+    }
+
+    // A plain name found in another module's tests/doubles/ (reached through ms_<dep>_doubles) is
+    // allowed in test code for a module of the matrix row only.
+    void checkDoubles(const Module& m, const std::string& file, int line, const std::string& path) {
+        for (const auto& x : modules_) {
+            if (x.name == m.name || !fs::exists(cfg_.root / x.dir / "tests/doubles" / path)) {
+                continue;
+            }
+            if (!allowedDep(m, x.name) || !isTestCode(m, file)) {
+                add("AR-1", file, line, m.name + " includes \"" + path + "\" from the doubles of " + x.name + ", not allowed here");
+            }
+            return;
         }
     }
 
     void checkTests(const Module& m) {
-        // the module directory is the parent of its first source root (include/ or src/)
-        const fs::path dir = cfg_.root / fs::path(m.roots.front()).parent_path() / "tests";
+        const fs::path dir = cfg_.root / m.dir / "tests";
         bool found = false;
         if (fs::is_directory(dir)) {
             for (const auto& e : fs::recursive_directory_iterator(dir)) {
@@ -199,15 +309,6 @@ private:
         if (!found) {
             add("AR-10", rel(cfg_.root, cfg_.manifest), m.manifestLine, "module " + m.name + " has no tests/ folder with a test file");
         }
-    }
-
-    const Module* find(const std::string& name) const {
-        for (const auto& m : modules_) {
-            if (m.name == name) {
-                return &m;
-            }
-        }
-        return nullptr;
     }
 
     void checkGraph() {
@@ -281,14 +382,16 @@ private:
     }
 
     const Config& cfg_;
+    Stats* stats_;
+    int files_ = 0;
     std::vector<Module> modules_;
     std::vector<Violation> out_;
 };
 
 } // namespace
 
-std::vector<Violation> scan(const Config& config) {
-    return Scanner(config).run();
+std::vector<Violation> scan(const Config& config, Stats* stats) {
+    return Scanner(config, stats).run();
 }
 
 } // namespace ms::archtest

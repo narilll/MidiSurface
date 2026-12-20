@@ -22,6 +22,12 @@ struct Config {
     std::filesystem::path ports;    // ports.txt (AR-9); a missing file means no ports
 };
 
-std::vector<Violation> scan(const Config& config);
+// What a scan looked at; a scan that saw no module or no file proves nothing.
+struct Stats {
+    int modules = 0;
+    int files = 0;
+};
+
+std::vector<Violation> scan(const Config& config, Stats* stats = nullptr);
 
 } // namespace ms::archtest
