@@ -1,0 +1,188 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 25,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "macos-debug",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "MS_CLANG_TIDY": "ON",
+                "BUILD_TESTING": "ON"
+            }
+        },
+        {
+            "name": "macos-release",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "BUILD_TESTING": "OFF"
+            }
+        },
+        {
+            "name": "macos-asan",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "MS_SANITIZER": "address",
+                "BUILD_TESTING": "ON"
+            }
+        },
+        {
+            "name": "macos-tsan",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "MS_SANITIZER": "thread",
+                "BUILD_TESTING": "ON"
+            }
+        },
+        {
+            "name": "macos-coverage",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "MS_COVERAGE": "ON",
+                "BUILD_TESTING": "ON"
+            }
+        },
+        {
+            "name": "ios-sim",
+            "generator": "Xcode",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_SYSTEM_NAME": "iOS",
+                "CMAKE_OSX_SYSROOT": "iphonesimulator",
+                "CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED": "NO",
+                "BUILD_TESTING": "OFF"
+            }
+        },
+        {
+            "name": "ios-device",
+            "generator": "Xcode",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_SYSTEM_NAME": "iOS",
+                "CMAKE_OSX_SYSROOT": "iphoneos",
+                "CMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM": "$env{MS_DEVELOPMENT_TEAM}",
+                "BUILD_TESTING": "OFF"
+            }
+        },
+        {
+            "name": "core-linux-gcc",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "MS_CORE_ONLY": "ON",
+                "BUILD_TESTING": "ON"
+            }
+        },
+        {
+            "name": "core-windows-msvc",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "MS_CORE_ONLY": "ON",
+                "BUILD_TESTING": "ON"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "macos-debug",
+            "configurePreset": "macos-debug"
+        },
+        {
+            "name": "macos-release",
+            "configurePreset": "macos-release"
+        },
+        {
+            "name": "macos-asan",
+            "configurePreset": "macos-asan"
+        },
+        {
+            "name": "macos-tsan",
+            "configurePreset": "macos-tsan"
+        },
+        {
+            "name": "macos-coverage",
+            "configurePreset": "macos-coverage"
+        },
+        {
+            "name": "ios-sim",
+            "configurePreset": "ios-sim"
+        },
+        {
+            "name": "ios-device",
+            "configurePreset": "ios-device"
+        },
+        {
+            "name": "core-linux-gcc",
+            "configurePreset": "core-linux-gcc"
+        },
+        {
+            "name": "core-windows-msvc",
+            "configurePreset": "core-windows-msvc"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "macos-debug",
+            "configurePreset": "macos-debug",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "macos-asan",
+            "configurePreset": "macos-asan",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "macos-tsan",
+            "configurePreset": "macos-tsan",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "macos-coverage",
+            "configurePreset": "macos-coverage",
+            "output": {
+                "outputOnFailure": true
+            },
+            "environment": {
+                "LLVM_PROFILE_FILE": "${sourceDir}/build/macos-coverage/profiles/%p.profraw"
+            }
+        },
+        {
+            "name": "core-linux-gcc",
+            "configurePreset": "core-linux-gcc",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "core-windows-msvc",
+            "configurePreset": "core-windows-msvc",
+            "output": {
+                "outputOnFailure": true
+            }
+        }
+    ]
+}
