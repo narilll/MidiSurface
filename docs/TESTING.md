@@ -734,7 +734,7 @@ Every scenario starts from a build of the commit under test installed on the dev
 ### DT-21 — App Store readiness
 - **Release:** `V1`. **Requirements:** REQ-DEV-009, REQ-DEV-010, REQ-ARCH-018. **Gate:** —.
 - **Preconditions:** paid Apple Developer Program membership.
-- **Steps:** 1. Archive a signed release build with the Xcode version Apple requires. 2. Validate it in Xcode Organizer (no upload unless the owner decides). 3. Check every usage description string appears with its feature (Bluetooth, local network). 4. Check the licence notices of JUCE, Catch2 and nlohmann/json in the app. 5. Run DT-01 to DT-19 on the archive build.
+- **Steps:** 1. Archive a signed release build with the Xcode version Apple requires. 2. Validate it in Xcode Organizer (no upload unless the owner decides). 3. Check every usage description string appears with its feature (Bluetooth, local network). 4. Check the licence notices of JUCE and nlohmann/json in the app (`docs/LICENSING.md` §5; Catch2 is test-only and is not in the app). 5. Run DT-01 to DT-19 on the archive build.
 - **Expected:** validation passes with no errors; every permission prompt shows a clear purpose string; licence terms re-checked and recorded.
 
 ### DT-22 — Autosave, termination and state restore
