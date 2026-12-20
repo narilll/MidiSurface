@@ -39,6 +39,9 @@ TEST_CASE("AR-1 reports an include outside the matrix row", "[architecture][AR-1
     requireOnly("ar1_reach_module", "AR-1", "modules/midi/src/B.cpp", 1);
     requireOnly("ar1_dotslash", "AR-1", "modules/midi/src/B.cpp", 1);
     requireOnly("ar1_doubles", "AR-1", "modules/midi/tests/T.cpp", 1);
+    // through the public include directory of a dependency into its src/ (angle form)
+    requireOnly("ar1_angle_src", "AR-1", "modules/midi/include/ms/midi/B.h", 2);
+    requireOnly("ar1_angle_module", "AR-1", "modules/midi/include/ms/midi/B.h", 2);
 }
 
 TEST_CASE("AR-2 reports a JUCE include in a pure module", "[architecture][AR-2]") {
@@ -101,6 +104,11 @@ TEST_CASE("Clean fixture passes every rule", "[architecture][clean]") {
         CHECK(stats.modules == 7);
         CHECK(stats.files > 15);
     }
+}
+
+TEST_CASE("A header that shares its name with a double of another module is not a violation",
+          "[architecture][AR-1]") {
+    CHECK(scanFixture("same_name_double").empty());
 }
 
 TEST_CASE("A manifest that cannot be read is reported, not skipped", "[architecture][manifest]") {

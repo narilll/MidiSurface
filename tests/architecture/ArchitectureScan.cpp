@@ -74,7 +74,7 @@ const std::vector<std::string> kOsHeaders{"coremidi/", "foundation/", "uikit/", 
                                           "windows.h",  "unistd.h",    "pthread.h", "dispatch/"};
 // ponytail: line scanner; block comments, #include through a macro, line continuations and macro-hidden
 // platform names are not recognised; add a comment stripper if a false positive appears
-const std::regex kInclude(R"(^\s*#\s*include\s*[<"]([^>"]+)[>"])");
+const std::regex kInclude(R"(^\s*#\s*include\s*([<"])([^>"]+)[>"])");
 const std::regex kCondition(
     R"(^\s*#\s*(if|ifdef|ifndef|elif)\b.*\b(__APPLE__|_WIN32|_MSC_VER|__ANDROID__|__linux__|TARGET_OS_\w+|JUCE_\w+))");
 
@@ -115,7 +115,10 @@ public:
 
 private:
     void add(const std::string& rule, const std::string& file, int line, const std::string& msg) {
-        out_.push_back(Violation{rule, file, line, msg});
+        Violation v{rule, file, line, msg};
+        if (std::none_of(out_.begin(), out_.end(), [&](const Violation& o) { return o.text() == v.text(); })) {
+            out_.push_back(v);
+        }
     }
 
     // A manifest line that cannot be trusted is a violation: skipping it would switch rules off.
@@ -187,7 +190,7 @@ private:
             ++n;
             std::smatch inc;
             if (std::regex_search(line, inc, kInclude)) {
-                checkInclude(m, name, n, inc[1].str());
+                checkInclude(m, name, n, inc[2].str(), inc[1].str() == "\"");
             }
             std::smatch cond;
             if (m.pure() && std::regex_search(line, cond, kCondition)) {
@@ -210,7 +213,7 @@ private:
     }
 
     // AR-1 for an include that reaches a file of another module by path.
-    void checkReach(const Module& m, const std::string& file, int line, const std::string& path, const std::string& resolved) {
+    bool checkReach(const Module& m, const std::string& file, int line, const std::string& path, const std::string& resolved) {
         for (const auto& x : modules_) {
             if (x.name == m.name || !startsWith(resolved, x.dir + "/")) {
                 continue;
@@ -221,11 +224,12 @@ private:
             } else if (!startsWith(sub, "include/") && !(isTestCode(m, file) && startsWith(sub, "tests/doubles/"))) {
                 add("AR-1", file, line, m.name + " includes \"" + path + "\", inside " + x.name + "/" + sub.substr(0, sub.find('/')) + "/, which is not public");
             }
-            return;
+            return true;
         }
+        return false;
     }
 
-    void checkInclude(const Module& m, const std::string& file, int line, const std::string& raw) {
+    void checkInclude(const Module& m, const std::string& file, int line, const std::string& raw, bool quoted) {
         // normalise: "./x", "a/../b" and the like
         const std::string path = fs::path(raw).lexically_normal().generic_string();
         const auto parts = components(path);
@@ -237,16 +241,11 @@ private:
                 add("AR-1", file, line, m.name + " includes <" + raw + ">, but " + x + " is not in its matrix row");
             }
         } else {
-            // a path that leaves the including file's folder, or an absolute one, is resolved against the tree
-            fs::path target;
             if (fs::path(path).is_absolute()) {
-                target = fs::path(path).lexically_relative(cfg_.root);
+                checkReach(m, file, line, raw, fs::path(path).lexically_relative(cfg_.root).generic_string());
             } else if (startsWith(path, "..")) {
-                target = (fs::path(file).parent_path() / path).lexically_normal();
-            }
-            if (!target.empty()) {
-                checkReach(m, file, line, raw, target.generic_string());
-            } else {
+                resolveUp(m, file, line, raw, path, quoted);
+            } else if (!resolvesInOwnModule(m, file, path)) {
                 checkDoubles(m, file, line, path);
             }
         }
@@ -281,6 +280,46 @@ private:
         if (std::find(parts.begin(), parts.end(), "nlohmann") != parts.end() && !startsWith(file, "modules/storage/src/")) {
             add("AR-5", file, line, "nlohmann include <" + raw + "> outside modules/storage/src/");
         }
+    }
+
+    // A "../x" include is judged by the file the compiler finds, in its search order: the including
+    // file's folder (quoted form), then the include roots the module sees (its own and the public
+    // include and doubles folders of every module, which transitive linking makes visible).
+    void resolveUp(const Module& m, const std::string& file, int line, const std::string& raw, const std::string& path, bool quoted) {
+        const auto norm = [&](const fs::path& base) { return (base / path).lexically_normal().generic_string(); };
+        if (quoted) {
+            const std::string c = norm(fs::path(file).parent_path());
+            if (checkReach(m, file, line, raw, c) || fs::exists(cfg_.root / c)) {
+                return;
+            }
+        }
+        std::vector<std::string> roots{m.dir + "/include", m.dir + "/src"};
+        if (isTestCode(m, file)) {
+            roots.push_back(m.dir + "/tests/doubles");
+        }
+        for (const auto& x : modules_) {
+            if (x.name != m.name) {
+                roots.push_back(x.dir + "/include");
+                roots.push_back(x.dir + "/tests/doubles");
+            }
+        }
+        for (const auto& r : roots) {
+            const std::string c = norm(r);
+            if (fs::exists(cfg_.root / c)) {
+                checkReach(m, file, line, raw, c);
+                return;
+            }
+        }
+    }
+
+    bool resolvesInOwnModule(const Module& m, const std::string& file, const std::string& path) const {
+        for (const fs::path& base : std::initializer_list<fs::path>{fs::path(file).parent_path(), fs::path(m.dir) / "include", fs::path(m.dir) / "src",
+                                    fs::path(m.dir) / "tests/doubles"}) {
+            if (fs::exists(cfg_.root / base / path)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // A plain name found in another module's tests/doubles/ (reached through ms_<dep>_doubles) is
