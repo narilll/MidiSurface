@@ -1,5 +1,8 @@
 # Shared setup of the fixture trees: what the root CMakeLists.txt does, minus the repository layout.
 # Needs project() called and MS_REPO set. Matrix entries come from the fixture itself.
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

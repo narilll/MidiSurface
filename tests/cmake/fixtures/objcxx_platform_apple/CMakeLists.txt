@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+project(fixture LANGUAGES CXX)
+include(${MS_REPO}/tests/cmake/fixture_prelude.cmake)
+ms_matrix_entry(platform_apple LAYER adapter DEPENDS "")
+ms_add_module(NAME platform_apple OBJCXX ON)

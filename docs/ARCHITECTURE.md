@@ -365,18 +365,17 @@ Each module's `CMakeLists.txt` declares itself with one call:
 ```cmake
 ms_add_module(NAME mapping)                        # pure modules
 ms_add_module(NAME midi_juce OBJCXX OFF)           # adapters; OBJCXX ON only for platform_apple
-ms_add_module(NAME foundation THIRD_PARTY x::y)    # optional: a library beyond the row is a configure error
 ```
 
-The root adds modules with `ms_add_modules_from(<dir> <layers...>)`, which calls `add_subdirectory` for every matrix module whose `<dir>/<name>/CMakeLists.txt` exists, in matrix order; folders and modules not yet present are skipped.
+The root adds modules with `ms_add_modules_from(<dir> <layers...>)`, which calls `add_subdirectory` for every matrix module whose `<dir>/<name>/CMakeLists.txt` exists, in matrix order; modules not yet present are skipped, but a folder under `<dir>` with a `CMakeLists.txt` that is not a matrix module of those layers is a configure error.
 
 `ms_add_module` (in `cmake/MsModule.cmake`):
 
 - creates `ms_<name>` and alias `ms::<name>`; `include/` PUBLIC, `src/` private;
-- links `ms_<dep>` PUBLIC and third-party as the matrix says; a module missing from the matrix, or a dependency outside its matrix row, is a configure error;
+- links `ms_<dep>` PUBLIC as the matrix says; third-party libraries are linked PRIVATE (JUCE modules must be) and their include paths and compile definitions are re-exported as INTERFACE for `THIRD_PARTY` (not `THIRD_PARTY_PRIVATE`); a module missing from the matrix is a configure error, and so is any link of `ms_<name>` to a library outside its matrix row, checked at the end of configure (also when a module's own `CMakeLists.txt` adds it) and a third-party target that does not exist; `OBJCXX ON` is refused for every module but `platform_apple`, and the root enables `OBJC OBJCXX` at file scope on Apple hosts;
 - supports incremental build-up: modules are added in matrix order, and a matrix dependency is linked only if its target already exists, so adding a later module never changes this helper or an earlier module's `CMakeLists.txt`; `adapters/` and `app/` are skipped when `MS_CORE_ONLY=ON`;
 - applies warnings (§15.2) and the preset's cache variables `MS_SANITIZER` and `MS_COVERAGE` (§15.4) as compile and link options of `ms_<name>`, `ms_<name>_doubles` and `ms_<name>_tests`; refuses `OBJCXX` and unlisted third-party libraries for pure layers;
-- only when `BUILD_TESTING` is `ON`: builds `ms_<name>_doubles` from `tests/doubles/` and `ms_<name>_tests` from `tests/*.cpp` with `Catch2::Catch2WithMain`, registered by `catch_discover_tests(... TEST_PREFIX "<name>.")` with labels `unit`, `contract`, `stress`, `integration`;
+- only when `BUILD_TESTING` is `ON`: builds `ms_<name>_doubles` from `tests/doubles/` and `ms_<name>_tests` from `tests/*.cpp` with `Catch2::Catch2WithMain`, registered by `catch_discover_tests(... TEST_PREFIX "<name>." ADD_TAGS_AS_LABELS)`: every Catch2 tag becomes a CTest label (`unit`, `contract`, `stress`, `integration`, `adapter`, `snapshot`, ids);
 - writes `<build>/ms_module_manifest.txt` (module, layer, allowed dependencies, source roots) for the architecture test: one line per added module, four columns separated by one space: `<module> <layer> <dependencies comma-separated, - if none> <source roots comma-separated, relative to the source root>`, for example `midi domain foundation modules/midi/include,modules/midi/src`.
 
 CMake alone cannot enforce the matrix: PUBLIC linkage is transitive, so `layout` (allowed: foundation, model) sees the include path of `midi` through `model`. The architecture test closes this gap.
