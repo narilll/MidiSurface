@@ -206,6 +206,7 @@ Each entry names the brief §12 module it implements; together they record the m
 ### 5.9 `control_engine` — application logic
 - **Purpose:** the live loop: gestures → values → mapping → outgoing events, and incoming events → values (REQ-MAP-002 to REQ-MAP-004, REQ-MAP-006 to REQ-MAP-009, REQ-PERF-003).
 - **Responsibilities:** `ValueStore` (atomic normalised values, dirty flags, touched flags); `PointerEvent` (with `Modifiers`) and `WheelEvent`; `ControlBehavior` interface; `BehaviorRegistry`; `Engine` that applies gestures, sends through the `MidiEventSink` port, applies incoming events with feedback and touch priority, runs learn, and produces the per-frame change set.
+- **Touch-priority repair:** the engine keeps, on the main thread, the last gesture value of every touched channel; `Engine::pullFrame` first rewrites every touched channel whose stored value differs from its gesture value (origin gesture, nothing sent), then collects dirty values. This repairs the bounded touch/inbound race of §9.3.
 - **Must not:** depend on `routing` (it emits to `MidiEventSink`; `application` connects the sink to the router); know screens or JUCE.
 - **Types:** `ValueStore`, `ValueOrigin`, `PointerEvent`, `PointerPhase`, `Modifiers`, `WheelEvent`, `PointerState`, `ControlBehavior`, `BehaviorContext`, `BehaviorOutput`, `BehaviorRegistry`, `Engine`, `EngineSnapshot`, `InboundEvent`, `OutgoingMidi`, `MidiEventSink`, `FrameChanges`.
 - **Depends on:** foundation, midi, model, registry, mapping.
@@ -655,7 +656,7 @@ Thread in brackets. All flows are covered by scenario tests in `application` wit
 
 1. [main] JUCE delivers a touch (each touch is its own `MouseInputSource`) to the `ControlView` under it, which converts it to `PointerEvent{pointerId, phase, position (control-local points), controlSize, timestamp, kind, modifiers}` and calls `PerformanceSurfaceModel::pointer(controlId, event)` → `AppFacade::pointer` → `Engine::pointer`.
 2. [main] `Engine` finds the control in its current `EngineSnapshot` and calls its `ControlBehavior::onPointer` with the pointer's `PointerState`. Output: value-channel changes and discrete events (note on/off, trigger).
-3. [main] On `down`/`up` the engine sets/clears the channel's touched flag (touch priority). Each change is written with `ValueStore::set(channel, value, ValueOrigin::gesture)`.
+3. [main] On `down`/`up` the engine sets/clears the channel's touched flag (touch priority). Each change is written with `ValueStore::set(channel, value, ValueOrigin::gesture)`, and the engine records it as the channel's last gesture value for the touch-priority repair (§9.3).
 4. [main] For every outgoing binding of the channel: `TransformChain::forward`, scale to the binding's MIDI range and resolution, skip if equal to the binding's last sent value (REQ-MAP-008), apply the V1 rate limiter, call `MidiEventSink::send`.
 5. [main] `RouterSink` calls `Router::send(port, event)`: per open output of the logical port, `Midi1Codec` encodes into `EncodedBytes` and `MidiSender::send` hands them to JUCE (`sendMessageNow`). `RouterSink` records a `MonitorEntry` in the main-thread producer slot.
 6. [main, next display frame] The frame pull (flow b, step 5) repaints the control's dynamic layer (REQ-PERF-004).
@@ -667,8 +668,8 @@ Mouse wheel and trackpad scroll take the same path as `WheelEvent`: `ControlView
 1. [midi-input] The backend calls `JuceMidiBackend`'s input callback, which passes the raw bytes and a `Clock` timestamp to the endpoint's `RawMidiHandler` (no interpretation, REQ-ARCH-009).
 2. [midi-input] The endpoint's `InputPipeline` (owned by `Router`, preallocated at open) decodes with running status and SysEx reassembly into a fixed buffer, runs the 14-bit CC and NRPN/RPN assemblers, and tags each `MidiEvent` with its source as `RoutedMidiEvent{logical ports, endpoint index, producer slot}`. There is no echo filter.
 3. [midi-input] `InboundDispatcher` records a `MonitorEntry` in the endpoint's producer slot and calls `Engine::applyIncoming(InboundEvent)`.
-4. [midi-input] `Engine` acquires the current snapshot from its `SnapshotSlot`, looks up matching bindings in the incoming table (port, kind, channel, number). If learn is armed, the event goes to `LearnDetector` and a `LearnCandidate` is pushed to the producer's UI-event queue. Otherwise, per match: drop only if the channel is touched (REQ-MAP-004); else inverse-transform, `ValueStore::set(channel, value, ValueOrigin::inbound(binding))`, and store the received raw value as the binding's last-sent value for deduplication. A value with origin `inbound(binding)` never runs that binding's outgoing pipeline (REQ-MAP-003). Note events for display go to the UI-event queue. The snapshot reference is released; the reader is never the last owner (§9.3).
-5. [main, once per display frame] `PerformanceView` (or `EditorView`) receives the VBlank tick and calls its presentation model's `onFrame()`, which calls `AppFacade::pullFrame()`. `Engine::pullFrame` drains dirty flags and UI-event queues into `FrameChanges`, runs `SnapshotSlot::collect`, and reports drop and error counters; `MidiMonitor` is drained for the monitor screen. The model regenerates dynamic `DrawList`s for changed controls only; `ControlView` repaints only its dynamic bounds (DESIGN_SYSTEM R7, R8).
+4. [midi-input] `Engine` acquires the current snapshot from its `SnapshotSlot`, looks up matching bindings in the incoming table (port, kind, channel, number). If learn is armed, the event goes to `LearnDetector` and a `LearnCandidate` is pushed to the producer's UI-event queue. Otherwise, per match: drop only if the channel is touched (REQ-MAP-004; a write that races a new touch is repaired at the next frame pull, §9.3); else inverse-transform, `ValueStore::set(channel, value, ValueOrigin::inbound(binding))`, and store the received raw value as the binding's last-sent value for deduplication. A value with origin `inbound(binding)` never runs that binding's outgoing pipeline (REQ-MAP-003). Note events for display go to the UI-event queue. The snapshot reference is released; the reader is never the last owner (§9.3).
+5. [main, once per display frame] `PerformanceView` (or `EditorView`) receives the VBlank tick and calls its presentation model's `onFrame()`, which calls `AppFacade::pullFrame()`. `Engine::pullFrame` first applies the touch-priority repair (§9.3), then drains dirty flags and UI-event queues into `FrameChanges`, runs `SnapshotSlot::collect`, and reports drop and error counters; `MidiMonitor` is drained for the monitor screen. The model regenerates dynamic `DrawList`s for changed controls only; `ControlView` repaints only its dynamic bounds (DESIGN_SYSTEM R7, R8).
 6. [main] If `MIDI_SPEC.md` requires a feedback value to be re-sent through the channel's other bindings, the engine does it here, never through the origin binding and never from the MIDI thread.
 
 ### (c) Edit command → new document → UI and autosave (REQ-EDIT-014, REQ-DATA-014)
@@ -742,6 +743,7 @@ Mouse wheel and trackpad scroll take the same path as `WheelEvent`: `ControlView
 - **MIDI input callback:** no allocation, no lock other than the snapshot hand-off, no logging, no UI calls, no `Scheduler` calls, never the last owner of a snapshot (REQ-ARCH-012). Failures (decode errors, queue overflow) increment atomic counters reported by the frame pull.
 - **Snapshot hand-off:** `foundation::SnapshotSlot<T>`: `publish(std::shared_ptr<const T>)` [main] replaces the current snapshot and moves the previous one to a retired list; `acquire()` [any] copies the `shared_ptr` under a spin lock held only for that copy (no allocation); `collect()` [main, every frame] destroys retired snapshots whose `use_count()` is 1. A retired snapshot can no longer be acquired, so a reader holding it keeps the count above 1 and the main thread destroys it after the reader releases.
 - **Values:** `ValueStore` holds `std::atomic<double>` per channel (a `static_assert` requires `is_always_lock_free`), atomic touched flags, and dirty bits in `std::atomic<std::uint64_t>` words. The UI pulls dirty values once per display refresh (REQ-ARCH-013).
+- **Named race — touch versus inbound (bounded, repaired):** the midi-input thread reads a channel's touched flag and then writes the inbound value; the main thread can set the flag and write the gesture value between those two steps, leaving a stale inbound value on a now-touched channel. Repair: the engine keeps the last gesture value of every touched channel on the main thread; at the start of `Engine::pullFrame`, before dirty values are collected, each touched channel whose stored value differs is rewritten with its gesture value (origin gesture, nothing is sent). The UI reads values only through `pullFrame`, so the stale value is never drawn, and inbound writes never cause a send; the race lasts at most one frame. Rejected alternative: packing value and touched flag into one atomic word, which would change the value representation to fixed point. A stress test reproduces the interleaving and checks the repair.
 - **Queues:** `foundation::SpscQueue<T, N>`: fixed capacity, lock-free, one producer and one consumer. One producer slot per open input endpoint (assigned by `Router` at open) plus one for main; capacity constants are defined in `MIDI_SPEC.md`. Overflow drops the newest entry and counts it.
 - **SysEx:** `MidiEvent` is trivially copyable; its SysEx payload is a view valid only during the delivering call. Consumers that keep SysEx copy a bounded prefix into fixed storage.
 - **Main-thread-only APIs** are annotated; debug builds assert the calling thread through an id captured at construction.
@@ -884,8 +886,8 @@ adapters/<name>/       midi_juce, platform_apple, ui_juce (same inner layout)
 app/                   composition root, GUI application target
 tests/                 cross-module suites: contract/, integration/, architecture/, golden/
 tools/                 developer scripts (coverage report) and two tool targets:
-  gate_bench/          GUI benchmark application `gate_bench` (gates G2, G3)
-  midi_peer/           command-line MIDI peer `midi_peer` (gates G4, G5, G7; REQ-NFR-005)
+  gate_bench/          device-side gate application `gate_bench` (gates G2, G3, G4, G5, G7)
+  midi_peer/           command-line MIDI peer on the Mac `midi_peer` (gates G4, G5, G7; REQ-NFR-005)
 external/              JUCE (git submodule, pinned tag), Catch2, nlohmann_json (pinned)
 docs/                  this documentation
   gates/               one record per gate run (§16.0)
@@ -893,7 +895,7 @@ docs/                  this documentation
 .github/workflows/     CI
 ```
 
-`gate_bench` and `midi_peer` are executables, not modules: they have no row in the matrix, no `ms_` prefix, and may link any module like `app`. `gate_bench` is composed from the real modules and adapters (same wiring as `CompositionRoot`) with a synthetic surface (64 knobs, 16 meters, 8 XY pads) and an internal MIDI generator, and records frame times and touch-to-send latency. `midi_peer` sends N messages per second to an endpoint, echoes what it receives, and measures round-trip time, loss and reordering. Both build with the macOS presets (`gate_bench` also for iOS); their procedures are in `TESTING.md`.
+`gate_bench` and `midi_peer` are executables, not modules: they have no row in the matrix, no `ms_` prefix, and may link any module like `app`. `gate_bench` is the device-side application for every device gate, G2 to G5 and G7: it is composed from the real modules and adapters (same wiring as `CompositionRoot`) with a synthetic surface (64 knobs, 16 meters, 8 XY pads) and an internal MIDI generator, and runs the gate scenarios defined in `TESTING.md` (frame times, touch-to-send latency, transports, reconnect and resume, feedback). `midi_peer` is the peer on the Mac: it sends N messages per second to an endpoint, echoes what it receives, and measures round-trip time, loss and reordering. Both build with the macOS presets (`gate_bench` also for iOS); their procedures are in `TESTING.md`.
 
 ### 15.1 Compilers and standard
 - C++20 (`CMAKE_CXX_STANDARD 20`, `CMAKE_CXX_EXTENSIONS OFF`); Objective-C++ only in `platform_apple`.
@@ -918,7 +920,7 @@ docs/                  this documentation
 | `macos-release` | macOS | app | |
 | `macos-asan` | macOS | everything | AddressSanitizer + UndefinedBehaviorSanitizer |
 | `macos-tsan` | macOS | everything | ThreadSanitizer (REQ-QUAL-010) |
-| `macos-coverage` | macOS | pure modules and their tests | `-fprofile-instr-generate -fcoverage-mapping`; CTest test `coverage_gate` |
+| `macos-coverage` | macOS | every module that builds on macOS, adapters included, and their tests | `-fprofile-instr-generate -fcoverage-mapping`; CTest test `coverage_gate` (thresholds on pure modules, adapter coverage reported only) |
 | `ios-sim` | iOS simulator | app | Xcode generator, `-DCMAKE_SYSTEM_NAME=iOS`, `-sdk iphonesimulator`, no signing |
 | `ios-device` | iPadOS/iOS device | app | signing team from an uncommitted `CMakeUserPresets.json` |
 | `core-linux-gcc` | Linux | pure modules, their tests, architecture test | `MS_CORE_ONLY=ON` (no JUCE, no adapters, no `app`) |
@@ -927,7 +929,7 @@ docs/                  this documentation
 Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-debug`, `ctest --preset macos-debug` (all unit, contract, stress, integration, architecture and golden tests with one command, REQ-QUAL-022); iOS: `cmake --preset ios-sim` then `cmake --build --preset ios-sim -- -sdk iphonesimulator`.
 
 ### 15.5 Coverage (REQ-QUAL-002 to REQ-QUAL-004)
-`tools/coverage_report.sh` merges profiles with `llvm-profdata` and reports with `llvm-cov`. Thresholds apply **per pure module**: lines ≥ 90 %, branches ≥ 80 %. Test code and doubles are excluded. `coverage_gate` fails the build below threshold. Adapters are covered by integration and golden tests, not by thresholds.
+`tools/coverage_report.sh` merges profiles with `llvm-profdata` and reports with `llvm-cov`. Thresholds apply **per pure module**: lines ≥ 90 %, branches ≥ 80 %. Test code and doubles are excluded. `coverage_gate` fails the build when a pure module is below threshold. Adapters are built and measured in the same preset; their coverage is printed as a report without a threshold (they are covered by integration, contract and golden tests).
 
 ### 15.6 Test layout
 - `modules/<name>/tests/` → `ms_<name>_tests` (labels `unit`, `contract`, `stress`).
@@ -944,7 +946,7 @@ Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-d
 | macOS full | macOS | `macos-debug` | build, all tests, clang-tidy |
 | macOS ASan/UBSan | macOS | `macos-asan` | all tests |
 | macOS TSan | macOS | `macos-tsan` | all tests |
-| macOS coverage | macOS | `macos-coverage` | pure tests + `coverage_gate` |
+| macOS coverage | macOS | `macos-coverage` | all tests + `coverage_gate` (thresholds on pure modules; adapter report without threshold) |
 | iOS simulator | macOS | `ios-sim` | build |
 | Linux GCC | Ubuntu | `core-linux-gcc` | pure build + tests + architecture test |
 | Windows MSVC | Windows | `core-windows-msvc` | pure build + tests + architecture test |
@@ -952,6 +954,8 @@ Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-d
 | Tools | macOS | `macos-release` | build `gate_bench` and `midi_peer` (no gate run in CI) |
 
 `ios-device` builds and device scenarios run locally on the owner's Mac (REQ-DEV-004).
+
+Whether CoreMIDI virtual ports work on hosted macOS CI runners is unverified. If they do, the `midi_juce` loopback tests (contract suites against the real backend, `tests_integration` loopback) run in the macOS CI jobs; otherwise they are excluded there by CTest label and run on the developer's Mac only. The outcome is recorded with gate G1 (§16.0).
 
 ---
 
@@ -1139,3 +1143,4 @@ Details and risk ratings are in `RISKS.md`.
 | 6 | If rung 3 of the G2 ladder is taken, the JUCE-backed implementations of `AppPaths`, `Scheduler`, `KeepAwake`, `FileExchangeUi` and `BluetoothMidiUi` go with `ui_juce` and are re-implemented in the platform adapter (ADR-01); Swift–C++ interop for presentation models is unverified. | Keep presentation APIs to plain structs, `std::string`, `std::vector`, `std::span` | G2 outcome |
 | 7 | Licence of the own code and Starter's permission to publish it. | ADR-18 | Owner |
 | 8 | Does JUCE's kiosk mode hide the status bar, auto-hide the home indicator and defer system edge gestures on all edges on current iPadOS and iOS? | `ui_juce` adds native calls for whatever it does not cover | Device scenario DT-19 |
+| 9 | Do CoreMIDI virtual ports work on hosted macOS CI runners, so the `midi_juce` loopback tests can run in CI? | Run in CI if they do, otherwise on the developer's Mac only | G1 |

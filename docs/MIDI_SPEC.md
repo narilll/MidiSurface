@@ -496,6 +496,8 @@ Every note off the app sends is `8n kk 40` (§4.1).
 8. **No local loopback.** Messages the app sends are never fed into its own input path; two controls bound to the same message are linked only through the target's feedback.
 9. Inbound changes apply to controls on hidden pages and in Edit Mode.
 
+**Touch race.** The midi-input thread checks a channel's touched flag and then writes the inbound value; the main thread can set the flag and write a gesture value between those two steps, so a stale inbound value can overwrite a touched channel. The engine therefore keeps, on the main thread, the last gesture value of every touched channel; at the start of `Engine::pullFrame`, before dirty values are collected, every touched channel whose stored value differs from its gesture value is rewritten with the gesture value (`ValueOrigin::gesture`; nothing is sent). The UI reads values only through `pullFrame`, so the stale value is never drawn; inbound writes never cause a send; `lastRaw` keeps the inbound raw, which is correct because the target reported it (FB-11).
+
 Rules 4–6 make a loop impossible: a received value cannot cause a send, so an echo from the target can at most set the value it already reports.
 
 ### 9.2 Binding state
@@ -520,6 +522,7 @@ A target that echoes every value it receives can deliver echoes after the contro
 | FB-08 | fader, `cc` 7 `inout` | receive `B0 07 40`; user touches and the gesture yields raw 64, then 65 | v := 64/127; first gesture sends nothing (dedup against `lastRaw`); then `B0 07 41` |
 | FB-09 | knob on a page that is not shown, `cc` 7 `in` | receive `B0 07 64` | v := 100/127 |
 | FB-10 | learn armed on another binding | `B0 07 64` arrives | goes to learn only; no value changes |
+| FB-11 | fader, `cc` 7 `inout`, touched, last gesture value g = 64/127 | an inbound `B0 07 14` is written to the store after its touched check passed (race) | next `Engine::pullFrame`: stored value is g again, before dirty values are collected; nothing sent; `lastRaw` = 20 |
 
 ---
 
@@ -739,7 +742,7 @@ A row shows: seconds since the monitor was opened with three decimals, `IN`/`OUT
 
 ### 15.2 Lock-free state
 
-`ValueStore` values and touched flags (`std::atomic<double>`, `static_assert(is_always_lock_free)`), dirty bits, `lastRaw` per binding, the learn-armed flag, the "show real-time" flag, all counters, and every `SpscQueue`. A unit test asserts `is_always_lock_free` for each atomic type used.
+`ValueStore` values and touched flags (`std::atomic<double>`, `static_assert(is_always_lock_free)`), dirty bits, `lastRaw` per binding, the learn-armed flag, the "show real-time" flag, all counters, and every `SpscQueue`. The touched-flag check and the inbound write are not one atomic step; the race is repaired on main by the touch-race rewrite of §9.1, not by a lock. A unit test asserts `is_always_lock_free` for each atomic type used.
 
 ### 15.3 Constants (normative)
 
@@ -802,7 +805,7 @@ MIDI 2.0 is not implemented (REQ-MIDI-015). The design does not prevent it:
 | 6 | Value pipeline rounding, reversed ranges, curves, inverse and round-trip property | VAL-01 to VAL-24, §6.2 property test |
 | 7 | Relative encodings and accumulator | REL-01 to REL-08 |
 | 8 | Button, pad and keyboard behaviours; trigger pulse | CTL-01 to CTL-09 |
-| 9 | Feedback rules 1–9, touch priority for multi-channel controls, no forwarding | FB-01 to FB-10 |
+| 9 | Feedback rules 1–9, touch priority for multi-channel controls, touch-race rewrite in `pullFrame`, no forwarding | FB-01 to FB-11 |
 | 10 | Dedup always on; `lastRaw` updated by inbound and reset on connect | §10.1, §12.3, FB-08 |
 | 11 | Rate limiter never delays the first message after idle; latest wins; no `maxRate` on note bindings | RL-01 to RL-06 |
 | 12 | Multi-message sequences are one `send` call | §10.3, ENC-11, ENC-24 |

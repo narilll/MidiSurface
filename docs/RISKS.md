@@ -445,6 +445,7 @@ Every item is unverified in Draft 1 and must not be treated as fact in any docum
 | U25 | Third-party AGPLv3 JUCE builds versus the permissive licence (PS #25) | Licence clarity | Follow-up | README notice |
 | U26 | USB hardware needed on iPad and iPhone (PS #26) | User documentation | G4 | Documentation only |
 | U27 | JUCE's kiosk mode on iPadOS and iOS hides the status bar, lets the home indicator auto-hide and defers system edge gestures | Protection against leaving Performance Mode by accident (REQ-PERF-007) | Stage 0 on the owner's iPad; device scenario DT-19 | `ui_juce` adds the native calls itself |
+| U28 | CoreMIDI virtual ports work on hosted macOS CI runners | The `midi_juce` loopback tests need them to run in CI | G1, start of Stage 0 | Those tests run on the developer's Mac only (TESTING.md) |
 
 ---
 
