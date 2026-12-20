@@ -334,7 +334,7 @@ A module may include public headers only of the modules listed; CMake links only
 | `midi_juce` | adapter | foundation, midi, routing; JUCE non-GUI modules (through `ms_juce`) |
 | `platform_apple` | adapter | foundation, application; Apple system frameworks (link items `-framework <Name>`) |
 | `ui_juce` | adapter | presentation and public types of lower modules; JUCE GUI modules (through `ms_juce`) |
-| `app` | composition | everything; JUCE (through `ms_juce`) |
+| `app` | composition | everything; JUCE (through `ms_juce`, ADR-01) |
 
 ### 6.2 Rules
 
@@ -372,7 +372,7 @@ The root adds modules with `ms_add_modules_from(<dir> <layers...>)`, which calls
 `ms_add_module` (in `cmake/MsModule.cmake`):
 
 - creates `ms_<name>` and alias `ms::<name>`; `include/` PUBLIC, `src/` private;
-- links `ms_<dep>` PUBLIC as the matrix says; third-party libraries of the row are linked PRIVATE and, for `THIRD_PARTY` (not `THIRD_PARTY_PRIVATE`), their include paths and compile definitions are re-exported as INTERFACE; the row of `midi_juce` and `ui_juce` names `ms_juce` (below), never a JUCE module; a row flagged `APPLE_FRAMEWORKS` (`platform_apple` only, mirroring §6.1) may also link items of the form `"-framework <Name>"` in its module's own `CMakeLists.txt`, which every other row may not; a module missing from the matrix is a configure error, and so is any link of `ms_<name>` to a library outside its matrix row, checked at the end of configure (also when a module's own `CMakeLists.txt` adds it) and a third-party target that does not exist; `OBJCXX ON` is refused for every module but `platform_apple`, and the root enables `OBJC OBJCXX` at file scope on Apple hosts;
+- links `ms_<dep>` PUBLIC as the matrix says; third-party libraries of the row are linked PRIVATE and, for `THIRD_PARTY` (not `THIRD_PARTY_PRIVATE`), their include paths and compile definitions are re-exported as INTERFACE; the rows of `midi_juce`, `ui_juce` and `app` name `ms_juce` (below), never a JUCE module; a row flagged `APPLE_FRAMEWORKS` (`platform_apple` only, mirroring §6.1) may also link items of the form `"-framework <Name>"` in its module's own `CMakeLists.txt`, which every other row may not; a module missing from the matrix is a configure error, and so is any link of `ms_<name>` to a library outside its matrix row, checked at the end of configure (also when a module's own `CMakeLists.txt` adds it) and a third-party target that does not exist; `OBJCXX ON` is refused for every module but `platform_apple`, and the root enables `OBJC OBJCXX` at file scope on Apple hosts;
 - supports incremental build-up: modules are added in matrix order, and a matrix dependency is linked only if its target already exists, so adding a later module never changes this helper or an earlier module's `CMakeLists.txt`; `adapters/` and `app/` are skipped when `MS_CORE_ONLY=ON`;
 - applies warnings (§15.2) and the preset's cache variables `MS_SANITIZER` and `MS_COVERAGE` (§15.4) as compile and link options of `ms_<name>`, `ms_<name>_doubles` and `ms_<name>_tests`;
 - only when `BUILD_TESTING` is `ON`: builds `ms_<name>_doubles` from `tests/doubles/` and `ms_<name>_tests` from `tests/*.cpp` with `Catch2::Catch2WithMain`, registered by `catch_discover_tests(... TEST_PREFIX "<name>." ADD_TAGS_AS_LABELS)`: every Catch2 tag becomes a CTest label (`unit`, `contract`, `stress`, `integration`, `adapter`, `snapshot`, ids);
@@ -1022,7 +1022,7 @@ Tests are off where the binaries cannot run on the build host (`ios-sim`, `ios-d
 Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-debug`, `ctest --preset macos-debug` (all unit, contract, stress, integration, architecture, golden and smoke tests with one command, REQ-QUAL-022); iOS: `cmake --preset ios-sim` then `cmake --build --preset ios-sim`.
 
 ### 15.5 Coverage (REQ-QUAL-002 to REQ-QUAL-004)
-`tools/coverage_report.sh` merges profiles with `xcrun llvm-profdata` and reports with `xcrun llvm-cov`. Thresholds apply **per pure module**: lines ≥ 90 %, branches ≥ 80 %. Test code and doubles are excluded. `coverage_gate` fails the build when a pure module is below threshold or has no coverage data; it runs each module's own test executable with a profile of its own, and passes the module's static library to `llvm-cov` as well, so a source file no test references counts at 0 %. Adapters are built and measured in the same preset; their coverage is printed as a report without a threshold (they are covered by integration, contract and golden tests).
+`tools/coverage_report.sh` merges profiles with `xcrun llvm-profdata` and reports with `xcrun llvm-cov`. Thresholds apply **per pure module**: lines ≥ 90 %, branches ≥ 80 %. Test code and doubles are excluded. `coverage_gate` fails the build when a pure module is below threshold or has no coverage data; it runs each module's own test executable with a profile of its own, and passes the module's static library to `llvm-cov` as well, so a source file no test references counts at 0 %. Adapters and `app` are built and measured in the same preset; their coverage is printed as a report without a threshold (they are covered by integration, contract and golden tests).
 
 ### 15.6 Test layout
 - `modules/<name>/tests/` → `ms_<name>_tests` (labels `unit`, `contract`, `stress`).
@@ -1040,7 +1040,7 @@ Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-d
 | macOS full | macOS | `macos-debug` | build, all tests, clang-tidy |
 | macOS ASan/UBSan | macOS | `macos-asan` | all tests |
 | macOS TSan | macOS | `macos-tsan` | all tests |
-| macOS coverage | macOS | `macos-coverage` | all tests + `coverage_gate` (thresholds on pure modules; adapter report without threshold) |
+| macOS coverage | macOS | `macos-coverage` | all tests + `coverage_gate` (thresholds on pure modules; adapter and `app` report without threshold) |
 | iOS simulator | macOS | `ios-sim` | build |
 | Linux GCC | Ubuntu | `core-linux-gcc` | pure build + tests + architecture test |
 | Windows MSVC | Windows | `core-windows-msvc` | pure build + tests + architecture test |

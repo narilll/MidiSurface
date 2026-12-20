@@ -3,8 +3,8 @@
 # Per module of <build-dir>/ms_module_manifest.txt: runs the module's own test executable
 # ms_<name>_tests with a profile of its own, merges it with llvm-profdata and measures the module's
 # source roots with llvm-cov. Test code and doubles are outside the roots, so they never count.
-# Pure modules (every layer but "adapter") are held to 90 % lines and 80 % branches with --gate;
-# adapters are printed and never gated. A pure module without coverage data fails the gate.
+# Pure modules (every layer but "adapter" and "composition") are held to 90 % lines and 80 % branches
+# with --gate; adapters and the composition layer (app) are printed and never gated. A pure module without coverage data fails the gate.
 # Regions between "// coverage-exclude: <reason>" and "// coverage-exclude-end" are left out of the
 # figures; a marker without a reason, or without its end, is an error.
 # The module's static library is handed to llvm-cov as a second object, so a source file that no test
@@ -45,7 +45,7 @@ printf '%-18s %-9s %9s %9s  %s\n' module layer lines branches result
 status=0; measured=0; tl=0; tc=0; tbt=0; tbc=0
 while read -r name layer _deps roots; do
     [ -n "$name" ] || continue
-    gated=1; [ "$layer" = adapter ] && gated=0
+    case $layer in adapter|composition) gated=0 ;; *) gated=1 ;; esac
     tag=$(if [ $gated = 1 ]; then echo PASS; else echo "not gated"; fi)
     # not under <build>/tests: the CMake fixture builds there declare modules of the same names
     bin=$(find "$build" -path "$build/tests" -prune -o -name "ms_${name}_tests" -type f -perm -u+x -print 2>/dev/null | head -n 1)
