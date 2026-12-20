@@ -365,7 +365,10 @@ Each module's `CMakeLists.txt` declares itself with one call:
 ```cmake
 ms_add_module(NAME mapping)                        # pure modules
 ms_add_module(NAME midi_juce OBJCXX OFF)           # adapters; OBJCXX ON only for platform_apple
+ms_add_module(NAME foundation THIRD_PARTY x::y)    # optional: a library beyond the row is a configure error
 ```
+
+The root adds modules with `ms_add_modules_from(<dir> <layers...>)`, which calls `add_subdirectory` for every matrix module whose `<dir>/<name>/CMakeLists.txt` exists, in matrix order; folders and modules not yet present are skipped.
 
 `ms_add_module` (in `cmake/MsModule.cmake`):
 
@@ -374,7 +377,7 @@ ms_add_module(NAME midi_juce OBJCXX OFF)           # adapters; OBJCXX ON only fo
 - supports incremental build-up: modules are added in matrix order, and a matrix dependency is linked only if its target already exists, so adding a later module never changes this helper or an earlier module's `CMakeLists.txt`; `adapters/` and `app/` are skipped when `MS_CORE_ONLY=ON`;
 - applies warnings (§15.2) and the preset's cache variables `MS_SANITIZER` and `MS_COVERAGE` (§15.4) as compile and link options of `ms_<name>`, `ms_<name>_doubles` and `ms_<name>_tests`; refuses `OBJCXX` and unlisted third-party libraries for pure layers;
 - only when `BUILD_TESTING` is `ON`: builds `ms_<name>_doubles` from `tests/doubles/` and `ms_<name>_tests` from `tests/*.cpp` with `Catch2::Catch2WithMain`, registered by `catch_discover_tests(... TEST_PREFIX "<name>.")` with labels `unit`, `contract`, `stress`, `integration`;
-- writes `<build>/ms_module_manifest.txt` (module, layer, allowed dependencies, source roots) for the architecture test.
+- writes `<build>/ms_module_manifest.txt` (module, layer, allowed dependencies, source roots) for the architecture test: one line per added module, four columns separated by one space: `<module> <layer> <dependencies comma-separated, - if none> <source roots comma-separated, relative to the source root>`, for example `midi domain foundation modules/midi/include,modules/midi/src`.
 
 CMake alone cannot enforce the matrix: PUBLIC linkage is transitive, so `layout` (allowed: foundation, model) sees the include path of `midi` through `model`. The architecture test closes this gap.
 

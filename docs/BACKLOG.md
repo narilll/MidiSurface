@@ -70,6 +70,7 @@ Tasks not listed are `todo`. Agents add or update a row when a task changes stat
 | Task | State | Date | Note |
 |---|---|---|---|
 | T-001 | awaiting human | 2026-12-20 | AC1 to AC5 pass on macOS (AppleClang 21, CMake 4.5). AC6 `[iOS]` (`cmake --preset ios-sim`) left for the owner: needs full Xcode, here the Xcode generator is unavailable (command-line tools only). |
+| T-002 | done | 2026-12-20 | AC1 to AC4 pass on macOS (fixture tests `cmake.*`, core-only configure, asan and coverage flags). |
 
 ---
 

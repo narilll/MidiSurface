@@ -1,0 +1,11 @@
+# MS_COVERAGE: source-based coverage (llvm-cov), Clang and AppleClang only (§15.5).
+function(ms_apply_coverage target scope)
+    if(NOT MS_COVERAGE)
+        return()
+    endif()
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "MS_COVERAGE needs Clang or AppleClang, not ${CMAKE_CXX_COMPILER_ID}")
+    endif()
+    target_compile_options(${target} ${scope} -fprofile-instr-generate -fcoverage-mapping)
+    target_link_options(${target} ${scope} -fprofile-instr-generate)
+endfunction()
