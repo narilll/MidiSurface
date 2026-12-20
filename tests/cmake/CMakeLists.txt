@@ -31,10 +31,10 @@ if(APPLE)
 endif()
 
 # Coverage gate (T-006): each fixture must be judged for its own reason.
-function(ms_coverage_fixture name case outcome expect)
+function(ms_coverage_fixture name case outcome expect) # optional fifth argument: variant directory
     add_test(NAME cmake.coverage_gate_${name}
         COMMAND ${CMAKE_COMMAND}
-            -DMS_REPO=${PROJECT_SOURCE_DIR} -DNAME=coverage_${name} -DFIXTURE_CASE=${case} -DOUTCOME=${outcome}
+            -DMS_REPO=${PROJECT_SOURCE_DIR} -DNAME=coverage_${name} -DFIXTURE_CASE=${case} -DOUTCOME=${outcome} "-DVARIANT=${ARGV4}"
             -DGENERATOR=${CMAKE_GENERATOR} -DMAKE=${CMAKE_MAKE_PROGRAM} -DCXX=${CMAKE_CXX_COMPILER}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work "-DEXPECT=${expect}"
             -P ${CMAKE_CURRENT_SOURCE_DIR}/run_coverage_fixture.cmake)
@@ -47,5 +47,12 @@ if(APPLE)
     ms_coverage_fixture(excluded_region 4 passes "fixture +domain +100.0% +n/a +PASS")
     ms_coverage_fixture(assert_sides 6 passes "fixture +domain +100.0% +100.0% +PASS")
     ms_coverage_fixture(assert_next_to_if 7 fails "fixture +domain .*FAIL branches below 80 %")
+    ms_coverage_fixture(unused_file 0 fails "fixture +domain +[0-9.]+% +[0-9.]+% +FAIL lines below 90 %" unused_file)
+    ms_coverage_fixture(assert_in_comment 0 fails "fixture +domain .*FAIL branches below 80 %" comment_assert)
+    ms_coverage_fixture(assert_in_string 0 fails "fixture +domain .*FAIL branches below 80 %" string_assert)
+    ms_coverage_fixture(assert_digit_separator 0 fails "fixture +domain .*FAIL branches below 80 %" digit_separator)
+    ms_coverage_fixture(assert_one_line 0 fails "fixture +domain .*FAIL branches below 80 %" one_line)
+    ms_coverage_fixture(assert_unbalanced 0 fails "fixture\\.cpp:[0-9]+: assert\\( without its closing parenthesis" unbalanced)
+    ms_coverage_fixture(adapter_only 0 fails "fixture +adapter +100.0% +50.0% +not gated.*manifest lists no pure module" adapter)
     ms_coverage_fixture(marker_without_reason 5 fails "fixture\\.cpp:[0-9]+: coverage-exclude needs a reason")
 endif()

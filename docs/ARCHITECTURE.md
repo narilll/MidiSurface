@@ -975,7 +975,7 @@ docs/                  this documentation
 - C++20 (`CMAKE_CXX_STANDARD 20`, `CMAKE_CXX_EXTENSIONS OFF`); Objective-C++ only in `platform_apple`.
 - AppleClang from Xcode 26 (required for App Store uploads), GCC and MSVC for pure modules; minimum GCC and MSVC versions are fixed by the CI images chosen at G1. Only C++20 features available on all three are used.
 - CMake 3.25 or later (presets schema 6); Ninja for macOS, Linux and Windows builds; Xcode generator for iOS. On the Mac, CMake and Ninja come from Homebrew.
-- Tool sources on the Mac: `clang-tidy` and `clang-format` from Homebrew `llvm@22` (the Xcode command-line tools ship no `clang-tidy`; one source keeps formatting identical on the developer's Mac and in CI); `llvm-cov` and `llvm-profdata` from the Xcode toolchain through `xcrun`, because they must match AppleClang's profile format.
+- Tool sources on the Mac: `clang-tidy` and `clang-format` from Homebrew `llvm@22` (the Xcode command-line tools ship no `clang-tidy`; one source keeps formatting identical on the developer's Mac and in CI); `llvm-cov` and `llvm-profdata` from the Xcode toolchain through `xcrun`, because they must match AppleClang's profile format; `tools/coverage_report.sh` also needs `python3` (shipped with the command-line tools) to read the JSON of `llvm-cov export`.
 
 ### 15.2 Warnings (own targets only; third-party headers are `SYSTEM`; JUCE is compiled once as `ms_juce` without these flags, §6.3)
 - Clang/AppleClang: `-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wnon-virtual-dtor -Wold-style-cast -Woverloaded-virtual -Wnull-dereference -Wdouble-promotion -Wimplicit-fallthrough -Wswitch-enum -Werror`.
@@ -998,7 +998,7 @@ All nine presets are committed in `CMakePresets.json` (schema version 6); there 
 |---|---|---|
 | `MS_CORE_ONLY` | `ON`/`OFF` (default `OFF`) | root `CMakeLists.txt`: skips `external/JUCE`, `adapters/`, `app/` and `tools/` targets |
 | `MS_SANITIZER` | `""` (default), `address` (ASan + UBSan), `thread` | `ms_add_module`: compile and link options on module, doubles and test targets |
-| `MS_COVERAGE` | `ON`/`OFF` | `ms_add_module`: `-fprofile-instr-generate -fcoverage-mapping`; root adds `coverage_gate` |
+| `MS_COVERAGE` | `ON`/`OFF` | `ms_add_module`: `-fprofile-instr-generate -fcoverage-mapping`; `tests/` adds `coverage_gate` when `BUILD_TESTING` is `ON` |
 | `MS_CLANG_TIDY` | `ON`/`OFF` | root `CMakeLists.txt` through `cmake/ClangTools.cmake`: finds `clang-tidy` from Homebrew `llvm@22` (§15.3; its keg is searched first, then the `PATH`; configure fails when it is missing) and sets `CMAKE_CXX_CLANG_TIDY` after `external/` is added, so only own C++ sources are checked (`.mm` files are OBJCXX and excluded) |
 | `BUILD_TESTING` | `ON`/`OFF` (CTest's variable) | `ms_add_module`: builds `ms_<name>_doubles` and `ms_<name>_tests` and calls `catch_discover_tests` only when `ON`; root adds `tests/` only when `ON` |
 
@@ -1014,12 +1014,12 @@ All nine presets are committed in `CMakePresets.json` (schema version 6); there 
 | `core-linux-gcc` | Linux, Ninja, GCC | `Debug` | `MS_CORE_ONLY=ON`, `BUILD_TESTING=ON` | pure modules, their tests, architecture test |
 | `core-windows-msvc` | Windows, Ninja, MSVC | `Debug` | `MS_CORE_ONLY=ON`, `BUILD_TESTING=ON` | same as above |
 
-Tests are off where the binaries cannot run on the build host (`ios-sim`, `ios-device`; `catch_discover_tests` runs the test binary after the build) and in `macos-release`. Build presets: one per configure preset, with the same name. Test presets: one per configure preset with `BUILD_TESTING=ON` (`macos-debug`, `macos-asan`, `macos-tsan`, `macos-coverage`, `core-linux-gcc`, `core-windows-msvc`), same name, `output.outputOnFailure` true; `macos-coverage` sets `LLVM_PROFILE_FILE` to `${sourceDir}/build/macos-coverage/profiles/%p.profraw`.
+Tests are off where the binaries cannot run on the build host (`ios-sim`, `ios-device`; `catch_discover_tests` runs the test binary after the build) and in `macos-release`. Build presets: one per configure preset, with the same name. Test presets: one per configure preset with `BUILD_TESTING=ON` (`macos-debug`, `macos-asan`, `macos-tsan`, `macos-coverage`, `core-linux-gcc`, `core-windows-msvc`), same name, `output.outputOnFailure` true; `macos-coverage` sets `LLVM_PROFILE_FILE` to `${sourceDir}/build/macos-coverage/profiles/%p.profraw` (the profiles of the ordinary test run; `coverage_gate` does not read them, §15.5).
 
 Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-debug`, `ctest --preset macos-debug` (all unit, contract, stress, integration, architecture, golden and smoke tests with one command, REQ-QUAL-022); iOS: `cmake --preset ios-sim` then `cmake --build --preset ios-sim`.
 
 ### 15.5 Coverage (REQ-QUAL-002 to REQ-QUAL-004)
-`tools/coverage_report.sh` merges profiles with `xcrun llvm-profdata` and reports with `xcrun llvm-cov`. Thresholds apply **per pure module**: lines ≥ 90 %, branches ≥ 80 %. Test code and doubles are excluded. `coverage_gate` fails the build when a pure module is below threshold. Adapters are built and measured in the same preset; their coverage is printed as a report without a threshold (they are covered by integration, contract and golden tests).
+`tools/coverage_report.sh` merges profiles with `xcrun llvm-profdata` and reports with `xcrun llvm-cov`. Thresholds apply **per pure module**: lines ≥ 90 %, branches ≥ 80 %. Test code and doubles are excluded. `coverage_gate` fails the build when a pure module is below threshold or has no coverage data; it runs each module's own test executable with a profile of its own, and passes the module's static library to `llvm-cov` as well, so a source file no test references counts at 0 %. Adapters are built and measured in the same preset; their coverage is printed as a report without a threshold (they are covered by integration, contract and golden tests).
 
 ### 15.6 Test layout
 - `modules/<name>/tests/` → `ms_<name>_tests` (labels `unit`, `contract`, `stress`).

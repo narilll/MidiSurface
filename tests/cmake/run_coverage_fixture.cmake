@@ -1,5 +1,5 @@
 # Usage: cmake -DMS_REPO= -DNAME= -DFIXTURE_CASE= -DGENERATOR= -DMAKE= -DCXX= -DWORK= -DEXPECT=<regex>
-#              -DOUTCOME=<passes|fails> -P run_coverage_fixture.cmake
+#              -DOUTCOME=<passes|fails> [-DVARIANT=<dir under variants/>] -P run_coverage_fixture.cmake
 # Builds the undercovered fixture with MS_COVERAGE=ON and runs the coverage gate on it. A "fails"
 # fixture must be rejected, and for the reason in EXPECT, so it cannot fail for another one.
 set(bin "${WORK}/${NAME}")
@@ -13,7 +13,7 @@ endfunction()
 
 run(rc out ${CMAKE_COMMAND} -S "${MS_REPO}/tests/cmake/fixtures/undercovered" -B "${bin}" -G "${GENERATOR}"
     -DCMAKE_MAKE_PROGRAM=${MAKE} -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=${CXX} -DMS_REPO=${MS_REPO}
-    -DBUILD_TESTING=ON -DMS_COVERAGE=ON -DFIXTURE_CASE=${FIXTURE_CASE})
+    -DBUILD_TESTING=ON -DMS_COVERAGE=ON -DFIXTURE_CASE=${FIXTURE_CASE} -DFIXTURE_VARIANT=${VARIANT})
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "configure failed\n${out}")
 endif()
