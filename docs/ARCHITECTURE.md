@@ -24,7 +24,7 @@ The owner's priorities (plan, "Engineering principles"): clean code, correct arc
 | Renderer risk on iPad | REQ-NFR-001, REQ-ARCH-014, REQ-ARCH-015, REQ-ARCH-020, gate G2 | Control visuals are pure display lists; JUCE only executes them; `ui_juce` is the only module G2 can replace (ADR-01, ADR-12) |
 | Touch-to-MIDI latency | REQ-NFR-002, REQ-ARCH-012, gate G3 | Synchronous send on the main thread, real-time-safe input path (ADR-08) |
 | Thread safety and state | REQ-ARCH-011, REQ-ARCH-012, REQ-ARCH-013, REQ-QUAL-010 | Immutable snapshots, atomic `ValueStore`, lock-free queues, per-frame pull, ThreadSanitizer build (§9) |
-| Feedback without loops | REQ-MAP-002, REQ-MAP-003, REQ-MAP-004, gate G7 | Origin tagging in `routing`, touch priority and no-echo in `control_engine` (ADR-14) |
+| Feedback without loops | REQ-MAP-002, REQ-MAP-003, REQ-MAP-004, gate G7 | Value-origin tagging and touch priority in `control_engine`; nothing in `routing` (ADR-14) |
 | Extensibility by registration | REQ-ARCH-006, REQ-ARCH-007, PRD §4 "Extensible" | Registries for control types, behaviours, painters, curves, relative encodings, migrations; `MidiCodec` strategy (§14) |
 | Open, versioned file format | REQ-DATA-020 to REQ-DATA-026 | `storage` pipeline: parse → migrate → structural check → `model` factories → `registry::validate`; JSON library confined to `storage` (ADR-05) |
 | Undo/redo, at least 100 steps | REQ-EDIT-014 | Commands over immutable snapshots (ADR-04) |
@@ -196,7 +196,7 @@ Each entry names the brief §12 module it implements; together they record the m
 
 ### 5.8 `routing` — application logic
 - **Purpose:** connect logical ports to endpoints and move bytes (REQ-CONN-011 to REQ-CONN-017).
-- **Responsibilities:** `PortMap` (logical port → endpoint references); `Router`: open/close, reconnect policy (identifier first, then name), per-input decode pipeline, loop-prevention tagging, port status; owns the MIDI I/O ports `EndpointDirectory`, `MidiSender`, `MidiReceiver`, `VirtualEndpointHost`.
+- **Responsibilities:** `PortMap` (logical port → endpoint references); `Router`: open/close, reconnect policy (identifier first, then name), per-input decode pipeline, source tagging (logical port, endpoint), port status; owns the MIDI I/O ports `EndpointDirectory`, `MidiSender`, `MidiReceiver`, `VirtualEndpointHost`.
 - **Must not:** depend on JUCE; map values; call UI; allocate or lock on the input path.
 - **Types:** `PortMap`, `EndpointRef` (identifier, name), `EndpointInfo`, `PortStatus`, `Router`, `InputPipeline`, `RoutedMidiEvent`, `RoutedMidiHandler`, `RawMidiHandler`, `EndpointListener`, handles `InputHandle`, `OutputHandle`.
 - **Depends on:** foundation, midi, model.
@@ -210,7 +210,7 @@ Each entry names the brief §12 module it implements; together they record the m
 - **Types:** `ValueStore`, `ValueOrigin`, `PointerEvent`, `PointerPhase`, `PointerState`, `ControlBehavior`, `BehaviorContext`, `BehaviorOutput`, `BehaviorRegistry`, `Engine`, `EngineSnapshot`, `InboundEvent`, `OutgoingMidi`, `MidiEventSink`, `FrameChanges`.
 - **Depends on:** foundation, midi, model, registry, mapping.
 - **Brief §12:** Control Engine.
-- **Tests:** gesture → MIDI scenarios with a recording sink; feedback, touch priority, no-echo and dedup rules; stress test of concurrent `applyIncoming` and gestures under ThreadSanitizer.
+- **Tests:** gesture → MIDI scenarios with a recording sink; feedback, touch priority, no-send-back and dedup rules; stress test of concurrent `applyIncoming` and gestures under ThreadSanitizer.
 
 ### 5.10 `controls` — application logic
 - **Purpose:** the built-in control types (REQ-CTRL-001 to REQ-CTRL-016).
@@ -637,9 +637,9 @@ Steps 1–5 are synchronous; nothing waits for a frame. Gate G3 measures them. F
 ### (b) MIDI in → screen (REQ-MAP-002 to REQ-MAP-004, REQ-ARCH-012, REQ-ARCH-013)
 
 1. [midi-input] The backend calls `JuceMidiBackend`'s input callback, which passes the raw bytes and a `Clock` timestamp to the endpoint's `RawMidiHandler` (no interpretation, REQ-ARCH-009).
-2. [midi-input] The endpoint's `InputPipeline` (owned by `Router`, preallocated at open) decodes with running status and SysEx reassembly into a fixed buffer, runs the 14-bit CC and NRPN/RPN assemblers, and tags each `MidiEvent` as `RoutedMidiEvent{logical ports, endpoint index, producer slot, echo flag}`. The echo flag marks a message that matches one just sent on the paired output (rules in `MIDI_SPEC.md`).
+2. [midi-input] The endpoint's `InputPipeline` (owned by `Router`, preallocated at open) decodes with running status and SysEx reassembly into a fixed buffer, runs the 14-bit CC and NRPN/RPN assemblers, and tags each `MidiEvent` with its source as `RoutedMidiEvent{logical ports, endpoint index, producer slot}`. There is no echo filter.
 3. [midi-input] `InboundDispatcher` records a `MonitorEntry` in the endpoint's producer slot and calls `Engine::applyIncoming(InboundEvent)`.
-4. [midi-input] `Engine` acquires the current snapshot from its `SnapshotSlot`, looks up matching bindings in the incoming table (port, kind, channel, number). If learn is armed, the event goes to `LearnDetector` and a `LearnCandidate` is pushed to the producer's UI-event queue. Otherwise, per match: drop if echo-flagged or the channel is touched (REQ-MAP-004); else inverse-transform, `ValueStore::set(channel, value, ValueOrigin::inbound(binding))` and record the binding's last received value so it is never sent back (REQ-MAP-003). Note events for display go to the UI-event queue. The snapshot reference is released; the reader is never the last owner (§9.3).
+4. [midi-input] `Engine` acquires the current snapshot from its `SnapshotSlot`, looks up matching bindings in the incoming table (port, kind, channel, number). If learn is armed, the event goes to `LearnDetector` and a `LearnCandidate` is pushed to the producer's UI-event queue. Otherwise, per match: drop only if the channel is touched (REQ-MAP-004); else inverse-transform, `ValueStore::set(channel, value, ValueOrigin::inbound(binding))`, and store the received raw value as the binding's last-sent value for deduplication. A value with origin `inbound(binding)` never runs that binding's outgoing pipeline (REQ-MAP-003). Note events for display go to the UI-event queue. The snapshot reference is released; the reader is never the last owner (§9.3).
 5. [main, once per display frame] `PerformanceView` (or `EditorView`) receives the VBlank tick and calls its presentation model's `onFrame()`, which calls `AppFacade::pullFrame()`. `Engine::pullFrame` drains dirty flags and UI-event queues into `FrameChanges`, runs `SnapshotSlot::collect`, and reports drop and error counters; `MidiMonitor` is drained for the monitor screen. The model regenerates dynamic `DrawList`s for changed controls only; `ControlView` repaints only its dynamic bounds (DESIGN_SYSTEM R7, R8).
 6. [main] If `MIDI_SPEC.md` requires a feedback value to be re-sent through the channel's other bindings, the engine does it here, never through the origin binding and never from the MIDI thread.
 
@@ -814,7 +814,7 @@ Message kinds are a **closed set**, not an extension point. REQ-ARCH-007 asks fo
 3. `model`: binding message definition and its invariants.
 4. `mapping`: compile rules, incoming match keys, `LearnDetector`.
 5. `control_engine`: building the outgoing event and applying the incoming one, if the kind has new value semantics.
-6. `routing`: `InputPipeline` decode state and echo tagging, if the kind spans several messages.
+6. `routing`: `InputPipeline` decode state, if the kind spans several messages.
 7. `storage`: codec, validation codes, migration.
 8. `presentation`: binding editor fields, monitor formatting.
 Each step starts with tests from the `MIDI_SPEC.md` tables. `diagnostics`, `editing`, adapters and `app` do not change.
@@ -1049,10 +1049,10 @@ Each gate run is recorded in `docs/gates/` (one record per run: date, build, dev
 
 ### ADR-14 — Feedback and loop-prevention rules
 - **Status:** Provisional → G7.
-- **Context:** Feedback is MVP; echo and touch fights must not occur.
-- **Decision:** a value received through a binding is never sent back through that binding; incoming values do not change a touched channel; `routing` tags inbound echoes; any re-send happens on the main thread during the frame pull. Exact rules in `MIDI_SPEC.md`.
-- **Alternatives:** global "ignore input while sending" windows.
-- **Consequences:** rules are unit-testable in `control_engine`. G7 fallback: adjust the K9 rules in `MIDI_SPEC.md`; module structure unchanged.
+- **Context:** Feedback is MVP; loops and touch fights must not occur.
+- **Decision:** a value received through a binding is never sent back through that binding (it never runs that binding's outgoing pipeline, and the received raw value becomes the binding's last-sent value for deduplication); incoming values do not change a touched control; no echo filter. Any re-send through other bindings happens on the main thread during the frame pull. Exact rules in `MIDI_SPEC.md` §9.
+- **Alternatives:** global "ignore input while sending" windows; an echo filter on the input path — rejected because it breaks two controls that share one message (the second can only follow through the target's feedback) and can hide a real change of the target.
+- **Consequences:** rules are unit-testable in `control_engine`; `routing` only tags the source. After release, late echoes of the user's own values are applied in order; gate G7 measures this. G7 fallback: a release hold-off defined in `MIDI_SPEC.md` §9; module structure unchanged.
 - **Related:** REQ-MAP-002, REQ-MAP-003, REQ-MAP-004.
 
 ### ADR-15 — `Result`-based error handling

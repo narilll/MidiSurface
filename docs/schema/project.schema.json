@@ -1065,6 +1065,36 @@
             "properties": {
               "message": {
                 "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "note"
+                    ]
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "maxRate"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "object",
                 "required": [
                   "program"
                 ]
@@ -1219,11 +1249,6 @@
             "max"
           ],
           "description": "Velocity range."
-        },
-        "maxRate": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1000
         }
       },
       "required": [

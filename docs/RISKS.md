@@ -481,6 +481,8 @@ Each question must be answered by the latest point shown. "Stage 0 code" means a
 
 **15. Velocity sensitivity of drum pads and keyboard keys.** Context: the brief does not ask for it; velocity is fixed per binding (DATA_MODEL.md open question Q2). Options: fixed velocity; velocity from the touch position inside the pad or key. Recommendation: fixed in MVP and V1. Decide: before V1 planning.
 
+**16. "Send all values" and "panic" actions.** Context: the brief does not ask for either, so neither is specified. Without them, values reach the target only through gestures and preset recall, and a note left sounding after a lost connection is stopped by playing that note again. Options: none; add "send all values" (re-send every current value to the connected ports) and "panic" (all notes off on every channel) as user actions. Recommendation: add both in V1; they are small and common in MIDI controllers. Decide: before V1 planning.
+
 ---
 
 ## 7. Review cadence

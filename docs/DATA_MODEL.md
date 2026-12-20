@@ -496,7 +496,7 @@ A binding connects one value channel of a control to one MIDI message definition
 | `range` | object | no | full range of the message (§5.3) | `min`, `max` integers, both required (S); within the message resolution (S for 7-bit types; `E_RANGE_RESOLUTION`); not allowed for event messages or with `relative` (S, `E_RANGE_NOT_ALLOWED`) | Raw MIDI values for `v = 0` (`min`) and `v = 1` (`max`) (REQ-MAP-007). `min > max` reverses the mapping. | MVP |
 | `transform` | object | no | absent | `{ "curve": <curve id> }`, `curve` required (S); value messages only (`E_RANGE_NOT_ALLOWED`) | Extra curve applied to `v` before range mapping, for this binding only (so one control can feed two targets with different responses). | V1 |
 | `relative` | object §5.4 | no | absent | message type `cc` only (S); `continuous` sources of touch-operable controls only (`E_RELATIVE_INVALID`) | Relative encoder mode (REQ-MAP-005). | V1 |
-| `maxRate` | integer | no | absent (unlimited) | 1–1000 (S); not with `direction: "in"` (S) | Maximum messages per second for this binding (REQ-MAP-009). | V1 |
+| `maxRate` | integer | no | absent (unlimited) | 1–1000 (S); not with `direction: "in"` (S); not with `message.type` `note` (S), because note messages are never delayed or merged (MIDI_SPEC.md) | Maximum messages per second for this binding (REQ-MAP-009). | V1 |
 
 **Port resolution.** The effective output port is `outputPort` or else `defaults.port`; the effective input port is `inputPort` or else `defaults.port`. **Channel resolution.** The effective MIDI channel is `message.channel` or else `defaults.channel`. Both resolutions happen when `mapping` compiles the project; changing a default re-targets every binding that relies on it.
 
@@ -506,11 +506,11 @@ Bindings of a `keyboard` control (source `notes`) are restricted by the schema t
 
 | Key | Allowed |
 |---|---|
-| `id`, `direction`, `outputPort`, `inputPort`, `maxRate` | As §5.1 |
+| `id`, `direction`, `outputPort`, `inputPort` | As §5.1 |
 | `source` | const `"notes"` |
 | `message` | `{ "type": "note", "channel"?: 1–16 }` — no `note` field |
 | `range` | Velocity range, `min` and `max` 0–127 |
-| `transform`, `relative` | Not allowed |
+| `transform`, `relative`, `maxRate` | Not allowed |
 
 ### 5.3 Message types
 
@@ -998,7 +998,7 @@ FontSpec       { std::optional<design::TokenId> size, weight; std::optional<std:
 Binding        { BindingId id; ValueChannelName source; Direction direction;
                  std::optional<PortId> outputPort, inputPort; MessageSpec message;
                  std::optional<RawRange> range; std::optional<CurveId> transformCurve;
-                 std::optional<RelativeSpec> relative; std::optional<std::uint16_t> maxRate; }
+                 std::optional<RelativeSpec> relative; std::optional<std::uint16_t> maxRate; }  // maxRate never on note messages
 Direction      enum { out, in, inout }
 BindingValueKind enum { value, event, noteStream }   // Binding::valueKind(): value message, event message, keyboard binding form (§5.3)
 RawRange       { std::uint16_t min, max; }                                   // 0-16383
@@ -1134,6 +1134,7 @@ Run the three lines from the repository root; replace `docs/examples/*.midisurfa
 | `note` field in a keyboard binding | Omit; the key supplies the note | schema |
 | Child coordinates in page space | Relative to the group | `E_PLACEMENT_OUT_OF_BOUNDS` |
 | Placement key naming a control of another page | Place each control on its own page's layout | `E_REF_CONTROL` |
+| `maxRate` on a drum pad or keyboard binding | Omit; note messages are never rate-limited | schema (`E_NOT_ALLOWED`, `E_UNKNOWN_KEY`) |
 | Same control id on two pages | Project-unique ids | `E_DUPLICATE_ID` |
 | `schemaVersion` as a string `"1"` | Integer `1` | schema |
 
