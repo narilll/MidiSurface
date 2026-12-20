@@ -1,0 +1,20 @@
+# cmake -DEXPECT=<regex> -P expect_fail.cmake -- <command...>
+# Passes only when the command fails (non-zero exit) and its output matches EXPECT, so a fixture
+# cannot pass for another reason than the one it is written for.
+set(cmd "")
+set(collect OFF)
+math(EXPR last "${CMAKE_ARGC} - 1")
+foreach(i RANGE 0 ${last})
+    if(collect)
+        list(APPEND cmd "${CMAKE_ARGV${i}}")
+    elseif(CMAKE_ARGV${i} STREQUAL "--")
+        set(collect ON)
+    endif()
+endforeach()
+execute_process(COMMAND ${cmd} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE out)
+if(rc EQUAL 0)
+    message(FATAL_ERROR "command succeeded but must fail\n--- output ---\n${out}")
+endif()
+if(NOT out MATCHES "${EXPECT}")
+    message(FATAL_ERROR "command failed for another reason than '${EXPECT}'\n--- output ---\n${out}")
+endif()

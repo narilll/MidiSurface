@@ -1,0 +1,57 @@
+# ARCHITECTURE.md §15.3. cppcoreguidelines-avoid-non-const-global-variables backs REQ-ARCH-016.
+# Enabled through CMAKE_CXX_CLANG_TIDY (MS_CLANG_TIDY, preset macos-debug) and the CI lint job;
+# .mm files are OBJCXX and never reach clang-tidy.
+#
+# Exclusions, each with its reason. Add one here only with a reason; a single site is silenced
+# with NOLINT and a reason instead.
+#   bugprone-easily-swappable-parameters                  every two same-typed parameters; noise
+#   cppcoreguidelines-avoid-const-or-ref-data-members     reference members are used on purpose
+#   cppcoreguidelines-avoid-do-while                      Catch2 macros expand to do-while
+#   cppcoreguidelines-avoid-magic-numbers, readability-magic-numbers
+#                                                         tokens and test vectors are literals
+#   cppcoreguidelines-pro-bounds-avoid-unchecked-container-access
+#                                                         operator[] is allowed; tests index freely
+#   misc-include-cleaner                                  cannot see through Catch2 macros
+#   misc-use-anonymous-namespace                          fires on TEST_CASE's generated statics
+#   modernize-use-designated-initializers, modernize-use-ranges, modernize-use-nodiscard,
+#   modernize-use-trailing-return-type                    style choices the project does not make
+#   performance-enum-size                                 enum width is not a project concern
+#   performance-inefficient-string-concatenation          not on a hot path
+#   readability-convert-member-functions-to-static        a member may become stateful later
+#   readability-identifier-length                         short names in small scopes are fine
+#   readability-use-anyofallof                            an explicit loop reads as well
+Checks: >
+  -*,
+  bugprone-*,
+  cert-*,
+  concurrency-*,
+  cppcoreguidelines-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -cppcoreguidelines-avoid-const-or-ref-data-members,
+  -cppcoreguidelines-avoid-do-while,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -misc-include-cleaner,
+  -misc-use-anonymous-namespace,
+  -modernize-use-designated-initializers,
+  -modernize-use-nodiscard,
+  -modernize-use-ranges,
+  -modernize-use-trailing-return-type,
+  -performance-enum-size,
+  -performance-inefficient-string-concatenation,
+  -readability-convert-member-functions-to-static,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -readability-use-anyofallof
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/(modules|adapters|app|tools|tests)/.*'
+CheckOptions:
+  readability-function-cognitive-complexity.Threshold: 40
+  readability-implicit-bool-conversion.AllowPointerConditions: true
+  misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic: true
+# Catch2's macros use __COUNTER__, which -Wpedantic reports as a C2y extension.
+ExtraArgs: ['-Wno-unknown-warning-option', '-Wno-c2y-extensions']

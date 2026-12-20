@@ -1,10 +1,10 @@
+#include "ms/foundation/Error.h"
+#include "ms/foundation/Result.h"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
 #include <vector>
-
-#include "ms/foundation/Error.h"
-#include "ms/foundation/Result.h"
 
 using ms::foundation::Error;
 using ms::foundation::ErrorCategory;
@@ -41,7 +41,9 @@ TEST_CASE("Result moves its value out of an rvalue", "[unit][foundation]") {
 }
 
 namespace {
-Result<std::vector<std::string>> makeNames() { return std::vector<std::string>{"alpha", "beta", "gamma"}; }
+Result<std::vector<std::string>> makeNames() {
+    return std::vector<std::string>{"alpha", "beta", "gamma"};
+}
 Result<std::vector<std::string>> makeFailure() { return makeError("E_NONE"); }
 }  // namespace
 
@@ -175,7 +177,8 @@ TEST_CASE("Result of void succeeds and fails", "[unit][foundation]") {
     REQUIRE_FALSE(bad.map([&called] {
                          called = true;
                          return 5;
-                     }).ok());
+                     })
+                      .ok());
     REQUIRE_FALSE(called);
 
     const auto chained = good.andThen([]() -> Result<int> { return 9; });

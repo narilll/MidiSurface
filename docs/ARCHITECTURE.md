@@ -985,6 +985,8 @@ docs/                  this documentation
 ### 15.3 Formatter and linter (REQ-QUAL-016)
 - `.clang-format` at the root (LLVM base, 4-space indent, 100 columns, include blocks sorted: own module, `ms/`, third-party, standard). CTest test `format_check` runs `clang-format --dry-run --Werror` over sources.
 - `.clang-tidy` at the root: `bugprone-*`, `cert-*`, `concurrency-*`, `cppcoreguidelines-*`, `misc-*`, `modernize-*`, `performance-*`, `readability-*` with a short documented exclusion list; `WarningsAsErrors: '*'`; enabled through `CMAKE_CXX_CLANG_TIDY` in `macos-debug` and the CI lint job; `.mm` files excluded. `cppcoreguidelines-avoid-non-const-global-variables` backs REQ-ARCH-016.
+- `format_check` is `tools/format_check.cmake`; it skips `external/` and every `fixtures/` folder (they hold deliberately wrong files). The `.clang-tidy` exclusion list and its reasons are in the file.
+- Each check has fixtures that must be rejected for their own reason (`tests/lint/`, CTest names `lint.*`: `format_violation`, `global_mutable`, `colour_literal_*`, and `colour_clean`, which must pass).
 - CTest test `colour_literal_check` (a script in `tools/`) rejects hexadecimal colour literals and literal-built `juce::Colour` values under `adapters/ui_juce/src` (DESIGN_SYSTEM P5).
 
 ### 15.4 Presets (`CMakePresets.json`)
@@ -996,7 +998,7 @@ All nine presets are committed in `CMakePresets.json` (schema version 6); there 
 | `MS_CORE_ONLY` | `ON`/`OFF` (default `OFF`) | root `CMakeLists.txt`: skips `external/JUCE`, `adapters/`, `app/` and `tools/` targets |
 | `MS_SANITIZER` | `""` (default), `address` (ASan + UBSan), `thread` | `ms_add_module`: compile and link options on module, doubles and test targets |
 | `MS_COVERAGE` | `ON`/`OFF` | `ms_add_module`: `-fprofile-instr-generate -fcoverage-mapping`; root adds `coverage_gate` |
-| `MS_CLANG_TIDY` | `ON`/`OFF` | root `CMakeLists.txt` (wiring added by the linter task): finds `clang-tidy` from Homebrew `llvm@22` (§15.3) and sets `CMAKE_CXX_CLANG_TIDY` after `external/` is added, so only own C++ sources are checked (`.mm` files are OBJCXX and excluded) |
+| `MS_CLANG_TIDY` | `ON`/`OFF` | root `CMakeLists.txt` through `cmake/ClangTools.cmake`: finds `clang-tidy` from Homebrew `llvm@22` (§15.3; its keg is searched first, then the `PATH`; configure fails when it is missing) and sets `CMAKE_CXX_CLANG_TIDY` after `external/` is added, so only own C++ sources are checked (`.mm` files are OBJCXX and excluded) |
 | `BUILD_TESTING` | `ON`/`OFF` (CTest's variable) | `ms_add_module`: builds `ms_<name>_doubles` and `ms_<name>_tests` and calls `catch_discover_tests` only when `ON`; root adds `tests/` only when `ON` |
 
 | Preset | Platform, generator | `CMAKE_BUILD_TYPE` | Cache variables | Builds |

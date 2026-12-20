@@ -1,10 +1,9 @@
+#include "ArchitectureScan.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
 #include <string>
 #include <vector>
-
-#include "ArchitectureScan.h"
 
 namespace {
 
@@ -19,17 +18,19 @@ std::vector<Violation> scanFixture(const std::string& name, ms::archtest::Stats*
 }
 
 // A fixture breaks exactly one rule exactly once: the message names file, line and rule id.
-void requireOnly(const std::string& fixture, const std::string& rule, const std::string& file, int line) {
+void requireOnly(const std::string& fixture, const std::string& rule, const std::string& file,
+                 int line) {
     INFO("fixture " << fixture);
     const auto violations = scanFixture(fixture);
     REQUIRE(violations.size() == 1);
     CHECK(violations[0].rule == rule);
     CHECK(violations[0].file == file);
     CHECK(violations[0].line == line);
-    CHECK(violations[0].text().rfind(file + ":" + std::to_string(line) + ": " + rule + ": ", 0) == 0);
+    CHECK(violations[0].text().rfind(file + ":" + std::to_string(line) + ": " + rule + ": ", 0) ==
+          0);
 }
 
-} // namespace
+}  // namespace
 
 TEST_CASE("AR-1 reports an include outside the matrix row", "[architecture][AR-1]") {
     requireOnly("ar1", "AR-1", "modules/midi/src/B.cpp", 2);
@@ -69,7 +70,8 @@ TEST_CASE("AR-5 reports nlohmann outside storage src", "[architecture][AR-5]") {
     requireOnly("ar5_path", "AR-5", "adapters/midi_juce/src/J.cpp", 2);
 }
 
-TEST_CASE("AR-6 reports platform conditional compilation in a pure module", "[architecture][AR-6]") {
+TEST_CASE("AR-6 reports platform conditional compilation in a pure module",
+          "[architecture][AR-6]") {
     requireOnly("ar6", "AR-6", "modules/foundation/include/ms/foundation/A.h", 3);
     requireOnly("ar6_compile_fail", "AR-6", "modules/foundation/compile_fail/x.cpp", 2);
 }
@@ -93,7 +95,7 @@ TEST_CASE("AR-10 reports a module without tests", "[architecture][AR-10]") {
 }
 
 TEST_CASE("Clean fixture passes every rule", "[architecture][clean]") {
-    for (const char* fixture : {"clean", "clean_crlf"}) { // the second has Windows line endings
+    for (const char* fixture : {"clean", "clean_crlf"}) {  // the second has Windows line endings
         INFO("fixture " << fixture);
         ms::archtest::Stats stats;
         const auto violations = scanFixture(fixture, &stats);
@@ -121,7 +123,8 @@ TEST_CASE("Windows line endings do not hide a violation", "[architecture][manife
     requireOnly("ar1_crlf", "AR-1", "modules/midi/src/B.cpp", 2);
 }
 
-TEST_CASE("A scan without a module or a file is visible in the statistics", "[architecture][manifest]") {
+TEST_CASE("A scan without a module or a file is visible in the statistics",
+          "[architecture][manifest]") {
     ms::archtest::Stats stats;
     CHECK(scanFixture("noscan", &stats).empty());
     CHECK(stats.modules == 0);
@@ -132,11 +135,12 @@ TEST_CASE("The repository passes every rule", "[architecture][repository]") {
     const fs::path root = MS_SOURCE_DIR;
     REQUIRE(fs::exists(MS_MANIFEST));
     ms::archtest::Stats stats;
-    const auto violations = scan(Config{root, MS_MANIFEST, root / "tests/architecture/ports.txt"}, &stats);
+    const auto violations =
+        scan(Config{root, MS_MANIFEST, root / "tests/architecture/ports.txt"}, &stats);
     for (const auto& v : violations) {
         UNSCOPED_INFO(v.text());
     }
     CHECK(violations.empty());
-    CHECK(stats.modules >= 1); // a scan that saw nothing proves nothing
+    CHECK(stats.modules >= 1);  // a scan that saw nothing proves nothing
     CHECK(stats.files >= 1);
 }

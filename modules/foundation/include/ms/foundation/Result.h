@@ -1,12 +1,12 @@
 #pragma once
 
+#include "ms/foundation/Error.h"
+
 #include <cassert>
 #include <optional>
 #include <type_traits>
 #include <utility>
 #include <variant>
-
-#include "ms/foundation/Error.h"
 
 namespace ms::foundation {
 
@@ -88,6 +88,8 @@ public:
 
     [[nodiscard]] bool ok() const noexcept { return !error_.has_value(); }
 
+    // NOLINTBEGIN(bugprone-unchecked-optional-access): every access below follows the documented
+    // precondition on ok(), which is asserted, as in Result<T, E>.
     [[nodiscard]] E& error() & noexcept {
         assert(!ok());
         return *error_;
@@ -112,6 +114,7 @@ public:
         using R = std::invoke_result_t<F>;
         return ok() ? std::forward<F>(f)() : R{*error_};
     }
+    // NOLINTEND(bugprone-unchecked-optional-access)
 
 private:
     std::optional<E> error_;

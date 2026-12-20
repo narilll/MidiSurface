@@ -8,8 +8,8 @@
 namespace ms::archtest {
 
 struct Violation {
-    std::string rule; // "AR-1" ... "AR-10"
-    std::string file; // relative to the scanned root, '/' separators
+    std::string rule;  // "AR-1" ... "AR-10"
+    std::string file;  // relative to the scanned root, '/' separators
     int line = 0;
     std::string message;
     // "<file>:<line>: <rule>: <message>"
@@ -17,9 +17,9 @@ struct Violation {
 };
 
 struct Config {
-    std::filesystem::path root;     // repository (or fixture) root
-    std::filesystem::path manifest; // ms_module_manifest.txt
-    std::filesystem::path ports;    // ports.txt (AR-9); a missing file means no ports
+    std::filesystem::path root;      // repository (or fixture) root
+    std::filesystem::path manifest;  // ms_module_manifest.txt
+    std::filesystem::path ports;     // ports.txt (AR-9); a missing file means no ports
 };
 
 // What a scan looked at; a scan that saw no module or no file proves nothing.
@@ -30,4 +30,4 @@ struct Stats {
 
 std::vector<Violation> scan(const Config& config, Stats* stats = nullptr);
 
-} // namespace ms::archtest
+}  // namespace ms::archtest

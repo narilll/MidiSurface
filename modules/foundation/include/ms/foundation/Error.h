@@ -20,7 +20,8 @@ struct ValidationIssue {
 
 struct Error {
     ErrorCategory category;
-    std::string code;     // an E_* code from DATA_MODEL.md §11.2, or a dotted id such as storage.io.write_failed
+    std::string code;     // an E_* code from DATA_MODEL.md §11.2, or a dotted id such as
+                          // storage.io.write_failed
     std::string message;  // developer English
     std::string path;     // JSON Pointer or other locator; may be empty
     std::vector<ValidationIssue> issues;

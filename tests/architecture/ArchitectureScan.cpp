@@ -25,8 +25,10 @@ struct Module {
     std::vector<std::string> deps;
     std::vector<std::string> roots;
     int manifestLine = 0;
-    std::string dir; // relative to the root, parent of the first source root
-    bool pure() const { return layer == "domain" || layer == "application_logic" || layer == "presentation"; }
+    std::string dir;  // relative to the root, parent of the first source root
+    bool pure() const {
+        return layer == "domain" || layer == "application_logic" || layer == "presentation";
+    }
 };
 
 std::vector<std::string> split(const std::string& s, char sep) {
@@ -44,7 +46,7 @@ std::vector<std::string> readLines(const fs::path& file) {
     std::ifstream in(file);
     std::vector<std::string> lines;
     for (std::string l; std::getline(in, l);) {
-        if (!l.empty() && l.back() == '\r') { // CRLF checkouts
+        if (!l.empty() && l.back() == '\r') {  // CRLF checkouts
             l.pop_back();
         }
         lines.push_back(l);
@@ -56,43 +58,45 @@ std::string rel(const fs::path& root, const fs::path& p) {
     return p.lexically_relative(root).generic_string();
 }
 
-bool startsWith(const std::string& s, const std::string& prefix) {
-    return s.rfind(prefix, 0) == 0;
-}
+bool startsWith(const std::string& s, const std::string& prefix) { return s.starts_with(prefix); }
 
 // Inner layers first; an edge may point to the same or a smaller rank (AR-8).
 int layerRank(const std::string& layer) {
-    static const std::vector<std::string> order{"domain", "application_logic", "presentation", "adapter",
-                                                "composition"};
+    static const std::vector<std::string> order{"domain", "application_logic", "presentation",
+                                                "adapter", "composition"};
     return static_cast<int>(std::find(order.begin(), order.end(), layer) - order.begin());
 }
 
-const std::vector<std::string> kGuiJuce{"juce_graphics", "juce_gui_basics", "juce_gui_extra", "juce_audio_utils",
-                                        "juce_opengl"};
+// NOLINTBEGIN(cert-err58-cpp,bugprone-throwing-static-initialization): this test tool builds its
+// tables at start-up; a throw there aborts the run visibly.
+const std::vector<std::string> kGuiJuce{"juce_graphics", "juce_gui_basics", "juce_gui_extra",
+                                        "juce_audio_utils", "juce_opengl"};
 // lower case: matched case-insensitively; a trailing '/' means a directory component
-const std::vector<std::string> kOsHeaders{"coremidi/", "foundation/", "uikit/", "appkit/", "coreaudiokit/",
-                                          "windows.h",  "unistd.h",    "pthread.h", "dispatch/"};
-// ponytail: line scanner; block comments, #include through a macro, line continuations and macro-hidden
-// platform names are not recognised; add a comment stripper if a false positive appears
+const std::vector<std::string> kOsHeaders{"coremidi/", "foundation/",   "uikit/",
+                                          "appkit/",   "coreaudiokit/", "windows.h",
+                                          "unistd.h",  "pthread.h",     "dispatch/"};
+// ponytail: line scanner; block comments, #include through a macro, line continuations and
+// macro-hidden platform names are not recognised; add a comment stripper if a false positive
+// appears
 const std::regex kInclude(R"(^\s*#\s*include\s*([<"])([^>"]+)[>"])");
 const std::regex kCondition(
     R"(^\s*#\s*(if|ifdef|ifndef|elif)\b.*\b(__APPLE__|_WIN32|_MSC_VER|__ANDROID__|__linux__|TARGET_OS_\w+|JUCE_\w+))");
+// NOLINTEND(cert-err58-cpp,bugprone-throwing-static-initialization)
 
 // Files that cannot hold an include: everything else under a module folder is scanned,
 // whatever its extension (an .ipp or extensionless file can be included).
 bool skipFile(const fs::path& p) {
     static const std::set<std::string> ext{".cmake", ".md", ".txt", ".json"};
-    return ext.count(p.extension().string()) != 0;
+    return ext.contains(p.extension().string());
 }
 
 std::string lower(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return s;
 }
 
-std::vector<std::string> components(const std::string& path) {
-    return split(path, '/');
-}
+std::vector<std::string> components(const std::string& path) { return split(path, '/'); }
 
 class Scanner {
 public:
@@ -116,7 +120,8 @@ public:
 private:
     void add(const std::string& rule, const std::string& file, int line, const std::string& msg) {
         Violation v{rule, file, line, msg};
-        if (std::none_of(out_.begin(), out_.end(), [&](const Violation& o) { return o.text() == v.text(); })) {
+        if (std::none_of(out_.begin(), out_.end(),
+                         [&](const Violation& o) { return o.text() == v.text(); })) {
             out_.push_back(v);
         }
     }
@@ -132,7 +137,9 @@ private:
             }
             const auto col = split(l, ' ');
             if (col.size() != 4) {
-                add("manifest", mf, n, "expected 4 columns <module> <layer> <deps> <roots>, found " + std::to_string(col.size()));
+                add("manifest", mf, n,
+                    "expected 4 columns <module> <layer> <deps> <roots>, found " +
+                        std::to_string(col.size()));
                 continue;
             }
             Module m;
@@ -153,7 +160,8 @@ private:
             }
             m.dir = fs::path(m.roots.front()).parent_path().generic_string();
             if (!fs::is_directory(cfg_.root / m.dir)) {
-                add("manifest", mf, n, "module directory " + m.dir + " of " + m.name + " does not exist");
+                add("manifest", mf, n,
+                    "module directory " + m.dir + " of " + m.name + " does not exist");
                 continue;
             }
             modules_.push_back(m);
@@ -183,7 +191,8 @@ private:
     void scanFile(const Module& m, const fs::path& file) {
         const std::string name = rel(cfg_.root, file);
         if (file.extension() == ".mm" && m.name != "platform_apple") {
-            add("AR-4", name, 1, "Objective-C++ file outside platform_apple (module " + m.name + ")");
+            add("AR-4", name, 1,
+                "Objective-C++ file outside platform_apple (module " + m.name + ")");
         }
         int n = 0;
         for (const auto& line : readLines(file)) {
@@ -194,7 +203,8 @@ private:
             }
             std::smatch cond;
             if (m.pure() && std::regex_search(line, cond, kCondition)) {
-                add("AR-6", name, n, "conditional compilation on " + cond[2].str() + " in pure module " + m.name);
+                add("AR-6", name, n,
+                    "conditional compilation on " + cond[2].str() + " in pure module " + m.name);
             }
         }
     }
@@ -213,23 +223,30 @@ private:
     }
 
     // AR-1 for an include that reaches a file of another module by path.
-    bool checkReach(const Module& m, const std::string& file, int line, const std::string& path, const std::string& resolved) {
+    bool checkReach(const Module& m, const std::string& file, int line, const std::string& path,
+                    const std::string& resolved) {
         for (const auto& x : modules_) {
             if (x.name == m.name || !startsWith(resolved, x.dir + "/")) {
                 continue;
             }
             const std::string sub = resolved.substr(x.dir.size() + 1);
             if (!allowedDep(m, x.name)) {
-                add("AR-1", file, line, m.name + " includes \"" + path + "\" of " + x.name + ", which is not in its matrix row");
-            } else if (!startsWith(sub, "include/") && !(isTestCode(m, file) && startsWith(sub, "tests/doubles/"))) {
-                add("AR-1", file, line, m.name + " includes \"" + path + "\", inside " + x.name + "/" + sub.substr(0, sub.find('/')) + "/, which is not public");
+                add("AR-1", file, line,
+                    m.name + " includes \"" + path + "\" of " + x.name +
+                        ", which is not in its matrix row");
+            } else if (!startsWith(sub, "include/") &&
+                       !(isTestCode(m, file) && startsWith(sub, "tests/doubles/"))) {
+                add("AR-1", file, line,
+                    m.name + " includes \"" + path + "\", inside " + x.name + "/" +
+                        sub.substr(0, sub.find('/')) + "/, which is not public");
             }
             return true;
         }
         return false;
     }
 
-    void checkInclude(const Module& m, const std::string& file, int line, const std::string& raw, bool quoted) {
+    void checkInclude(const Module& m, const std::string& file, int line, const std::string& raw,
+                      bool quoted) {
         // normalise: "./x", "a/../b" and the like
         const std::string path = fs::path(raw).lexically_normal().generic_string();
         const auto parts = components(path);
@@ -238,24 +255,29 @@ private:
         if (std::regex_search(path, ms, own)) {
             const std::string x = ms[1].str();
             if (!allowedDep(m, x)) {
-                add("AR-1", file, line, m.name + " includes <" + raw + ">, but " + x + " is not in its matrix row");
+                add("AR-1", file, line,
+                    m.name + " includes <" + raw + ">, but " + x + " is not in its matrix row");
             }
         } else {
             if (fs::path(path).is_absolute()) {
-                checkReach(m, file, line, raw, fs::path(path).lexically_relative(cfg_.root).generic_string());
+                checkReach(m, file, line, raw,
+                           fs::path(path).lexically_relative(cfg_.root).generic_string());
             } else if (startsWith(path, "..")) {
                 resolveUp(m, file, line, raw, path, quoted);
             } else if (!resolvesInOwnModule(m, file, path)) {
                 checkDoubles(m, file, line, path);
             }
         }
-        const bool juce = std::any_of(parts.begin(), parts.end(), [](const std::string& c) { return startsWith(c, "juce_"); }) ||
-                          (!parts.empty() && parts.back() == "JuceHeader.h");
+        const bool juce =
+            std::any_of(parts.begin(), parts.end(),
+                        [](const std::string& c) { return startsWith(c, "juce_"); }) ||
+            (!parts.empty() && parts.back() == "JuceHeader.h");
         if (juce && m.pure()) {
             add("AR-2", file, line, "JUCE include <" + raw + "> in pure module " + m.name);
         }
         for (const auto& gui : kGuiJuce) {
-            const bool hit = std::any_of(parts.begin(), parts.end(), [&](const std::string& c) { return startsWith(c, gui); });
+            const bool hit = std::any_of(parts.begin(), parts.end(),
+                                         [&](const std::string& c) { return startsWith(c, gui); });
             if (hit && m.name != "ui_juce" && m.name != "app") {
                 add("AR-3", file, line, "JUCE GUI module include <" + raw + "> in " + m.name);
                 break;
@@ -269,15 +291,18 @@ private:
                 const std::string key = dirEntry ? h.substr(0, h.size() - 1) : h;
                 // a framework header is <Framework/Header.h>: only the first component counts
                 // (<ms/foundation/..> is ours); a plain header is matched by its file name
-                const bool hit = dirEntry ? (lparts.size() > 1 && lparts[0] == key) : lparts.back() == key;
+                const bool hit =
+                    dirEntry ? (lparts.size() > 1 && lparts[0] == key) : lparts.back() == key;
                 if (hit) {
                     add("AR-4", file, line, "OS header <" + raw + "> in pure module " + m.name);
                 }
             }
         } else if (m.name != "platform_apple" && lparts.size() > 1 && lparts[0] == "coremidi") {
-            add("AR-4", file, line, "CoreMIDI header <" + raw + "> outside platform_apple (module " + m.name + ")");
+            add("AR-4", file, line,
+                "CoreMIDI header <" + raw + "> outside platform_apple (module " + m.name + ")");
         }
-        if (std::find(parts.begin(), parts.end(), "nlohmann") != parts.end() && !startsWith(file, "modules/storage/src/")) {
+        if (std::find(parts.begin(), parts.end(), "nlohmann") != parts.end() &&
+            !startsWith(file, "modules/storage/src/")) {
             add("AR-5", file, line, "nlohmann include <" + raw + "> outside modules/storage/src/");
         }
     }
@@ -285,8 +310,11 @@ private:
     // A "../x" include is judged by the file the compiler finds, in its search order: the including
     // file's folder (quoted form), then the include roots the module sees (its own and the public
     // include and doubles folders of every module, which transitive linking makes visible).
-    void resolveUp(const Module& m, const std::string& file, int line, const std::string& raw, const std::string& path, bool quoted) {
-        const auto norm = [&](const fs::path& base) { return (base / path).lexically_normal().generic_string(); };
+    void resolveUp(const Module& m, const std::string& file, int line, const std::string& raw,
+                   const std::string& path, bool quoted) {
+        const auto norm = [&](const fs::path& base) {
+            return (base / path).lexically_normal().generic_string();
+        };
         if (quoted) {
             const std::string c = norm(fs::path(file).parent_path());
             if (checkReach(m, file, line, raw, c) || fs::exists(cfg_.root / c)) {
@@ -312,9 +340,11 @@ private:
         }
     }
 
-    bool resolvesInOwnModule(const Module& m, const std::string& file, const std::string& path) const {
-        for (const fs::path& base : std::initializer_list<fs::path>{fs::path(file).parent_path(), fs::path(m.dir) / "include", fs::path(m.dir) / "src",
-                                    fs::path(m.dir) / "tests/doubles"}) {
+    bool resolvesInOwnModule(const Module& m, const std::string& file,
+                             const std::string& path) const {
+        for (const fs::path& base : std::initializer_list<fs::path>{
+                 fs::path(file).parent_path(), fs::path(m.dir) / "include", fs::path(m.dir) / "src",
+                 fs::path(m.dir) / "tests/doubles"}) {
             if (fs::exists(cfg_.root / base / path)) {
                 return true;
             }
@@ -330,7 +360,9 @@ private:
                 continue;
             }
             if (!allowedDep(m, x.name) || !isTestCode(m, file)) {
-                add("AR-1", file, line, m.name + " includes \"" + path + "\" from the doubles of " + x.name + ", not allowed here");
+                add("AR-1", file, line,
+                    m.name + " includes \"" + path + "\" from the doubles of " + x.name +
+                        ", not allowed here");
             }
             return;
         }
@@ -342,11 +374,13 @@ private:
         if (fs::is_directory(dir)) {
             for (const auto& e : fs::recursive_directory_iterator(dir)) {
                 const std::string r = rel(dir, e.path());
-                found = found || (e.is_regular_file() && e.path().extension() == ".cpp" && !startsWith(r, "doubles/"));
+                found = found || (e.is_regular_file() && e.path().extension() == ".cpp" &&
+                                  !startsWith(r, "doubles/"));
             }
         }
         if (!found) {
-            add("AR-10", rel(cfg_.root, cfg_.manifest), m.manifestLine, "module " + m.name + " has no tests/ folder with a test file");
+            add("AR-10", rel(cfg_.root, cfg_.manifest), m.manifestLine,
+                "module " + m.name + " has no tests/ folder with a test file");
         }
     }
 
@@ -357,12 +391,14 @@ private:
             for (const auto& d : m.deps) {
                 const Module* t = find(d);
                 if (t && layerRank(t->layer) > layerRank(m.layer)) {
-                    add("AR-8", file, m.manifestLine, m.name + " (" + m.layer + ") depends on " + d + " (" + t->layer + "), an outer layer");
+                    add("AR-8", file, m.manifestLine,
+                        m.name + " (" + m.layer + ") depends on " + d + " (" + t->layer +
+                            "), an outer layer");
                 }
             }
         }
         // AR-8: acyclic; one violation per back edge
-        std::map<std::string, int> colour; // 0 new, 1 on the stack, 2 done
+        std::map<std::string, int> colour;  // 0 new, 1 on the stack, 2 done
         std::function<void(const Module&)> visit = [&](const Module& m) {
             colour[m.name] = 1;
             for (const auto& d : m.deps) {
@@ -396,10 +432,11 @@ private:
                 todo.pop_back();
                 for (const auto& d : m->deps) {
                     if (d == "presentation" || d == "ui_juce") {
-                        add("AR-7", file, s->manifestLine, std::string(start) + " has a path to " + d + " (via " + m->name + ")");
+                        add("AR-7", file, s->manifestLine,
+                            std::string(start) + " has a path to " + d + " (via " + m->name + ")");
                     }
                     const Module* t = find(d);
-                    if (t && seen.insert(d).second) {
+                    if (t != nullptr && seen.insert(d).second) {
                         todo.push_back(t);
                     }
                 }
@@ -415,7 +452,8 @@ private:
                 continue;
             }
             if (!fs::exists(cfg_.root / "tests/contract" / (l + "Contract.h"))) {
-                add("AR-9", rel(cfg_.root, cfg_.ports), n, "port " + l + " has no tests/contract/" + l + "Contract.h");
+                add("AR-9", rel(cfg_.root, cfg_.ports), n,
+                    "port " + l + " has no tests/contract/" + l + "Contract.h");
             }
         }
     }
@@ -427,10 +465,10 @@ private:
     std::vector<Violation> out_;
 };
 
-} // namespace
+}  // namespace
 
 std::vector<Violation> scan(const Config& config, Stats* stats) {
     return Scanner(config, stats).run();
 }
 
-} // namespace ms::archtest
+}  // namespace ms::archtest
