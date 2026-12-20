@@ -1550,7 +1550,7 @@ Tasks of this stage whose only prerequisite is the end of Stage 0 depend on T-05
 **Depends on:** T-084, T-066
 **Requirements:** REQ-DATA-020, REQ-DATA-021, REQ-DATA-026, REQ-ARCH-023
 **Spec:** DATA_MODEL.md §1, §10.1, §11.1 (stage 0), §11.2; ARCHITECTURE.md §5.12, §11; TESTING.md §8.12
-**Scope:** `ProjectCodec` skeleton with nlohmann/json linked privately: size limit, UTF-8, JSON syntax, duplicate keys, `format`, `schemaVersion`. Every refusal is an `Error` of category validation carrying `E_*` issues.
+**Scope:** The root adds `external/nlohmann_json` in its third-party block, before `modules/` (the helper refuses a matrix library whose target does not exist, ARCHITECTURE.md §6.3). `ProjectCodec` skeleton with nlohmann/json linked privately: size limit, UTF-8, JSON syntax, duplicate keys, `format`, `schemaVersion`. Every refusal is an `Error` of category validation carrying `E_*` issues.
 **Tests first:** one fixture per stage-0 code (`E_FILE_TOO_LARGE`, `E_ENCODING`, `E_JSON_SYNTAX`, `E_DUPLICATE_KEY`, `E_NOT_A_PROJECT`, `E_VERSION_INVALID`); `no nlohmann header is visible in public headers` (architecture test).
 **Acceptance criteria:**
 - AC1 Module tests of `storage` pass.
