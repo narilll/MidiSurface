@@ -1,4 +1,14 @@
 cmake_minimum_required(VERSION 3.25)
+# Minimum OS versions (ADR-19, provisional until G2). Before project(): it fixes the compiler flags.
+# CMAKE_SYSTEM_NAME comes from the iOS presets; the variable also sets the iOS minimum.
+if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "16.0" CACHE STRING "Minimum iOS/iPadOS version" FORCE)
+    else()
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version" FORCE)
+    endif()
+endif()
+
 project(MidiSurface LANGUAGES C CXX) # C: JUCE requires it
 
 if(APPLE)

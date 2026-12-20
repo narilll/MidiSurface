@@ -80,6 +80,8 @@ The minimum OS values are the owner's proposal (K12). They stay provisional unti
 
 `CMAKE_OSX_DEPLOYMENT_TARGET` also sets the minimum iOS version on iOS builds.
 
+**Bundle settings of the `MidiSurface` target** (`app/CMakeLists.txt`, T-008). Bundle identifier `org.midisurface.app`, set in exactly one place (`MS_BUNDLE_ID`); **provisional until the owner confirms it before gate G1**. Deployment targets (ADR-19, provisional → G2): the root `CMakeLists.txt` sets `CMAKE_OSX_DEPLOYMENT_TARGET` to 12.0 for macOS and 16.0 when `CMAKE_SYSTEM_NAME` is `iOS`, unless the command line gives one. iPad orientations: all four (`IPAD_SCREEN_ORIENTATIONS`); iPhone keeps JUCE's default until the iPhone release. No usage descriptions, background modes or other capabilities yet (E-05). The iOS part is `Unverified → G1` (written without full Xcode).
+
 **JUCE CMake target properties relevant to MidiSurface:** `BLUETOOTH_PERMISSION_ENABLED` / `BLUETOOTH_PERMISSION_TEXT`, `BACKGROUND_AUDIO_ENABLED`, `BACKGROUND_BLE_ENABLED`, `FILE_SHARING_ENABLED`, `DOCUMENT_BROWSER_ENABLED`, `NETWORK_MULTICAST_ENABLED`, `IPHONE_SCREEN_ORIENTATIONS`, `IPAD_SCREEN_ORIENTATIONS`, `TARGETED_DEVICE_FAMILY` (default `1,2`), `REQUIRES_FULL_SCREEN`, `STATUS_BAR_HIDDEN`, `PLIST_TO_MERGE`, `APP_GROUPS_ENABLED`, `ICLOUD_PERMISSIONS_ENABLED`. Keys with no property go through `PLIST_TO_MERGE`.
 
 **Exact commands are confirmed by gate G1** (command-line builds for macOS, iOS simulator and a real device on a free account). The facts above are the starting point, not a tested procedure. Whether the free account permits the device build is `Unverified → G1`/`G6`.

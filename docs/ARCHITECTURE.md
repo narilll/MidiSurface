@@ -957,7 +957,7 @@ CMakeLists.txt  CMakePresets.json
 cmake/                 helper functions (ModuleMatrix.cmake, MsModule.cmake, warnings, sanitizers, coverage)
 modules/<name>/        pure C++20 modules: CMakeLists.txt, include/ms/<name>/, src/, tests/ (tests/doubles/)
 adapters/<name>/       midi_juce, platform_apple, ui_juce (same inner layout)
-app/                   composition root, GUI application target
+app/                   composition root, GUI application target `MidiSurface`; `ms_app_root` (static library: `CompositionRoot`) is no matrix module, so tests/integration links it
 tests/                 cross-module suites: contract/, integration/, architecture/, golden/, smoke/
 tools/                 developer scripts (coverage report) and two tool targets:
   gate_bench/          device-side gate application `gate_bench` (gates G2, G3, G4, G5, G7)
