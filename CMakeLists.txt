@@ -13,13 +13,17 @@ option(MS_CLANG_TIDY "Run clang-tidy on own sources (wired by T-005)" OFF)
 
 include(CTest) # declares BUILD_TESTING (default ON)
 
+# Third-party code first, so T-005 can switch clang-tidy on after this block.
 if(NOT MS_CORE_ONLY)
     add_subdirectory(external/JUCE)
-    # tools/ is added here once it exists (T-007, T-008).
 endif()
-
 if(BUILD_TESTING)
     add_subdirectory(external/Catch2)
     list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/external/Catch2/extras")
+endif()
+
+# Own code.
+# tools/ is added here when it exists (T-007, T-008), unless MS_CORE_ONLY.
+if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
