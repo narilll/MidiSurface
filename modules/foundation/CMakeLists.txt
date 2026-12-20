@@ -22,7 +22,7 @@ if(BUILD_TESTING)
     add_test(NAME foundation.id_conversion
         COMMAND ${CMAKE_COMMAND}
             -DBINARY_DIR=${CMAKE_BINARY_DIR} -DTARGET=ms_foundation_id_conversion
-            -DCONFIG=$<CONFIG> "-DEXPECT=no viable overloaded '='|no match for 'operator='|C2679"
+            -DCONFIG=$<CONFIG> "-DEXPECT=no viable overloaded '='|no match for .*operator=|C2679"
             -P ${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/expect_compile_fail.cmake)
     set_tests_properties(foundation.id_conversion PROPERTIES LABELS "unit;foundation"
                          RESOURCE_LOCK ms_build_tree)

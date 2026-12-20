@@ -35,9 +35,13 @@ public:
         : state_(std::exchange(other.state_, {})), id_(other.id_) {}
     Connection& operator=(Connection&& other) noexcept {
         if (this != &other) {
-            disconnect();
-            state_ = std::exchange(other.state_, {});
-            id_ = other.id_;
+            // Take the new state in first and disconnect the old one last, from locals: that can
+            // destroy a slot that owned *this, so no member is touched after it.
+            auto oldState = std::exchange(state_, std::exchange(other.state_, {}));
+            const auto oldId = std::exchange(id_, other.id_);
+            if (const auto state = oldState.lock()) {
+                state->disconnect(oldId);
+            }
         }
         return *this;
     }

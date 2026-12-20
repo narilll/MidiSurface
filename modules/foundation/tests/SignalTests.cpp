@@ -329,3 +329,15 @@ TEST_CASE("A throwing slot leaves the Signal usable", "[unit][foundation]") {
     signal.emit();
     REQUIRE(calls == 1);
 }
+
+TEST_CASE("Move assignment may destroy the object that holds the target", "[unit][foundation]") {
+    Signal<> signal;
+    int fresh = 0;
+    auto owner = std::make_shared<Holder>();
+    Holder* raw = owner.get();
+    raw->connection = signal.connect([owner] {});
+    owner.reset();                                       // the slot is now the last owner of *raw
+    raw->connection = signal.connect([&] { ++fresh; });  // destroys *raw: no member access after
+    signal.emit();
+    REQUIRE(fresh == 0);  // *raw died with the Connection it had just taken in
+}
