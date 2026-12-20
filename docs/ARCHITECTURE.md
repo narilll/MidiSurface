@@ -1047,6 +1047,8 @@ Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-d
 
 `ios-device` builds and device scenarios run locally on the owner's Mac (REQ-DEV-004).
 
+The workflows are `.github/workflows/ci.yml`; one job per row, named as in the table. They use only GitHub's own actions (`actions/checkout@v4` with submodules, `actions/upload-artifact@v4` for the coverage report). `tools/ci_local.sh` runs the macOS jobs and the schema check in the same order on the Mac and lists every step it had to skip (no full Xcode, no Node.js) instead of passing it silently. `tools/check_workflows.rb`, run by CTest test `ci.workflows` (registered with the `tests/lint` tests, when `ruby` is found), checks that the workflow files parse, that each preset and repository path a step names exists and that every job of the table is present; `ci.workflows_bad_preset` is its fixture.
+
 Whether CoreMIDI virtual ports work on hosted macOS CI runners is unverified. If they do, the `midi_juce` loopback tests (contract suites against the real backend, `tests_integration` loopback) run in the macOS CI jobs; otherwise they are excluded there by CTest label and run on the developer's Mac only. The outcome is recorded with gate G1 (§16.0).
 
 ---
