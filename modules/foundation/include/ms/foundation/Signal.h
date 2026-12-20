@@ -47,10 +47,10 @@ public:
 
     // Idempotent. Does nothing once the Signal is gone.
     void disconnect() noexcept {
-        if (const auto state = state_.lock()) {
+        // No member access after state->disconnect: a destroyed slot may have owned *this.
+        if (const auto state = std::exchange(state_, {}).lock()) {
             state->disconnect(id_);
         }
-        state_.reset();
     }
 
 private:
@@ -94,7 +94,7 @@ private:
     class State final : public detail::SignalState {
     public:
         std::uint64_t add(Slot slot) {
-            entries_.push_back(std::make_shared<Entry>(Entry{nextId_, std::move(slot)}));
+            entries_.push_back(std::make_shared<Entry>(Entry{nextId_, std::move(slot), true}));
             return nextId_++;
         }
 
@@ -126,10 +126,24 @@ private:
         }
 
     private:
-        // Entries are erased only when no delivery is running, so indices stay valid.
+        // Entries are erased only when no delivery is running, so indices stay valid. Live entries
+        // are compacted first and each dead one is destroyed after entries_ is consistent again:
+        // a slot's destructor may connect to or disconnect from this Signal.
         void sweep() noexcept {
-            if (depth_ == 0) {
-                std::erase_if(entries_, [](const auto& e) { return !e->active; });
+            if (depth_ != 0) {
+                return;
+            }
+            std::size_t keep = 0;
+            for (std::size_t i = 0; i < entries_.size(); ++i) {
+                if (entries_[i]->active) {
+                    std::swap(entries_[keep], entries_[i]);
+                    ++keep;
+                }
+            }
+            // Stops at a live entry that a destructor appended.
+            while (!entries_.empty() && !entries_.back()->active) {
+                const auto doomed = std::move(entries_.back());
+                entries_.pop_back();
             }
         }
 

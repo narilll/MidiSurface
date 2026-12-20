@@ -196,7 +196,7 @@ Real implementations that show system UI (`JuceFileExchangeUi`, `JuceBluetoothMi
 Each entry lists the behaviours that must have tests, the kinds used and notable edge cases. Specification rows are referenced, not copied.
 
 ### 8.1 `foundation`
-- **Behaviours:** `Result` (`map`, `andThen`, `Result<void>`, `[[nodiscard]]` compile check); `Error` and `ValidationIssue` fields; `Id<Tag>` distinct types; geometry (`Rect` intersection, containment, scaling); `clamp01`; `Signal`/`Connection` disconnect on destruction; `SnapshotSlot` publish/acquire/collect; `SpscQueue` FIFO, capacity, overflow drops newest and counts.
+- **Behaviours:** `Result` (`map`, `andThen`, `Result<void>`, `[[nodiscard]]` compile check); `Error` and `ValidationIssue` fields; `Id<Tag>` distinct types; geometry (`Rect` containment, intersection, union, inset); `clamp01`; `Signal`/`Connection` disconnect on destruction; `SnapshotSlot` publish/acquire/collect; `SpscQueue` FIFO, capacity, overflow drops newest and counts.
 - **Kinds:** unit, contract (`Clock`, `Logger`), stress.
 - **Edge cases:** `SpscQueue` wrap-around at capacity; `collect` with a reader holding a retired snapshot; `clamp01` of NaN (defined result asserted); `is_always_lock_free` for every atomic type used (`MIDI_SPEC.md` §15.2).
 

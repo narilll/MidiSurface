@@ -28,8 +28,11 @@ struct Rect {
     [[nodiscard]] float right() const noexcept { return x + width; }
     [[nodiscard]] float bottom() const noexcept { return y + height; }
 
-    // True when width or height is <= 0; a negative size is legal input and counts as empty.
-    [[nodiscard]] bool isEmpty() const noexcept { return width <= 0 || height <= 0; }
+    // True unless width > 0 and height > 0: a zero, negative or NaN size is empty. A NaN in x or y
+    // is not handled and propagates.
+    [[nodiscard]] bool isEmpty() const noexcept {
+        return !(width > 0 && height > 0);  // NOLINT(readability-simplify-boolean-expr): NaN
+    }
 
     // Half-open: left and top edges are inside, right and bottom edges outside, so adjacent
     // rects never both contain a point. An empty rect contains nothing.

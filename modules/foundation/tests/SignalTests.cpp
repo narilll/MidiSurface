@@ -2,6 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -224,4 +225,107 @@ TEST_CASE("Signal is neither copyable nor movable and Connection is move-only",
     STATIC_REQUIRE_FALSE(std::is_copy_assignable_v<Connection>);
     STATIC_REQUIRE(std::is_nothrow_move_constructible_v<Connection>);
     STATIC_REQUIRE(std::is_nothrow_move_assignable_v<Connection>);
+}
+
+namespace {
+// Owned by a slot's captures: its destructor runs when that slot is destroyed.
+struct Holder {
+    Connection connection;
+};
+}  // namespace
+
+TEST_CASE("A slot's destructor may disconnect from the same Signal", "[unit][foundation]") {
+    Signal<> signal;
+    int calls = 0;
+    auto holder = std::make_shared<Holder>();
+    Connection first = signal.connect([holder] {});
+    holder->connection = signal.connect([&] { ++calls; });
+    holder.reset();      // the first slot is now the only owner
+    first.disconnect();  // destroying the first slot disconnects the second
+    signal.emit();
+    REQUIRE(calls == 0);
+}
+
+TEST_CASE("Destroying a Signal whose slot owns a Connection to it is safe", "[unit][foundation]") {
+    {
+        Signal<> signal;
+        auto holder = std::make_shared<Holder>();
+        holder->connection = signal.connect([holder] {});  // the subscription keeps its owner alive
+        auto first = std::make_shared<Holder>();
+        auto second = std::make_shared<Holder>();
+        first->connection = signal.connect([first, second] {});
+        second->connection = signal.connect([first, second] {});
+    }
+    SUCCEED();
+}
+
+TEST_CASE("Self move-assignment keeps the slot", "[unit][foundation]") {
+    Signal<> signal;
+    int calls = 0;
+    Connection c = signal.connect([&] { ++calls; });
+    Connection& alias = c;
+    c = std::move(alias);  // NOLINT(bugprone-use-after-move) self-move must be harmless
+    signal.emit();
+    REQUIRE(calls == 1);
+}
+
+TEST_CASE("A Signal destroyed during a nested emit stops the outer delivery",
+          "[unit][foundation]") {
+    auto signal = std::make_unique<Signal<int>>();
+    int outerLater = 0;
+    int after = 0;
+    const Connection c1 = signal->connect([&](int v) {
+        if (v == 1) {
+            signal->emit(0);
+            ++after;  // the slot that emitted resumes safely
+        } else {
+            signal.reset();
+        }
+    });
+    const Connection c2 = signal->connect([&](int) { ++outerLater; });
+    signal->emit(1);
+    REQUIRE(outerLater == 0);
+    REQUIRE(after == 1);
+}
+
+TEST_CASE("A slot connected during a delivery is called by a nested emit in it",
+          "[unit][foundation]") {
+    Signal<int> signal;
+    int added = 0;
+    Connection extra;
+    const Connection c = signal.connect([&](int v) {
+        if (v == 1) {
+            extra = signal.connect([&](int) { ++added; });
+            signal.emit(0);  // a nested emit is a next emit
+        }
+    });
+    signal.emit(1);
+    REQUIRE(added == 1);
+}
+
+TEST_CASE("A slot may disconnect and reconnect itself", "[unit][foundation]") {
+    Signal<> signal;
+    int calls = 0;
+    Connection self;
+    std::function<void()> slot = [&] {
+        ++calls;
+        self.disconnect();
+        self = signal.connect(slot);
+    };
+    self = signal.connect(slot);
+    signal.emit();
+    signal.emit();
+    REQUIRE(calls == 2);
+}
+
+TEST_CASE("A throwing slot leaves the Signal usable", "[unit][foundation]") {
+    Signal<> signal;
+    int calls = 0;
+    Connection thrower = signal.connect([] { throw 1; });
+    const Connection counter = signal.connect([&] { ++calls; });
+    REQUIRE_THROWS(signal.emit());
+    REQUIRE(calls == 0);
+    thrower.disconnect();  // the delivery depth was restored, so this sweeps
+    signal.emit();
+    REQUIRE(calls == 1);
 }

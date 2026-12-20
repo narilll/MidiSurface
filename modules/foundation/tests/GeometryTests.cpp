@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <limits>
+#include <type_traits>
 
 using ms::foundation::clamp01;
 using ms::foundation::Point;
@@ -11,7 +12,6 @@ using ms::foundation::Rect;
 using ms::foundation::Size;
 
 namespace {
-constexpr float kInf = std::numeric_limits<float>::infinity();
 constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
 }  // namespace
 
@@ -132,14 +132,55 @@ TEST_CASE("Rect inset collapses an axis to its centre", "[unit][foundation]") {
     REQUIRE(Rect{0, 0, -4, 10}.inset(1) == Rect{-2, 1, 0, 8});   // negative size keeps centre
 }
 
-TEST_CASE("clamp01 clamps NaN to 0", "[unit][foundation]") { REQUIRE(clamp01(kNaN) == 0.0F); }
+template <class T>
+static void checkClamp01() {
+    constexpr T inf = std::numeric_limits<T>::infinity();
+    REQUIRE(clamp01(std::numeric_limits<T>::quiet_NaN()) == T{0});
+    REQUIRE(clamp01(-inf) == T{0});
+    REQUIRE(clamp01(inf) == T{1});
+    REQUIRE(clamp01(T{-0.25}) == T{0});
+    REQUIRE(clamp01(T{1.25}) == T{1});
+    REQUIRE(clamp01(T{0}) == T{0});
+    REQUIRE(clamp01(T{1}) == T{1});
+    REQUIRE(clamp01(T{0.5}) == T{0.5});
+    STATIC_REQUIRE(std::is_same_v<decltype(clamp01(T{})), T>);
+}
 
-TEST_CASE("clamp01 maps the infinities and clamps the rest", "[unit][foundation]") {
-    REQUIRE(clamp01(-kInf) == 0.0F);
-    REQUIRE(clamp01(kInf) == 1.0F);
-    REQUIRE(clamp01(-0.25F) == 0.0F);
-    REQUIRE(clamp01(1.25F) == 1.0F);
-    REQUIRE(clamp01(0.0F) == 0.0F);
-    REQUIRE(clamp01(1.0F) == 1.0F);
-    REQUIRE(clamp01(0.5F) == 0.5F);
+TEST_CASE("clamp01 clamps NaN to 0", "[unit][foundation]") {
+    REQUIRE(clamp01(kNaN) == 0.0F);
+    REQUIRE(clamp01(std::numeric_limits<double>::quiet_NaN()) == 0.0);
+}
+
+TEST_CASE("clamp01 maps the infinities and clamps the rest for float", "[unit][foundation]") {
+    checkClamp01<float>();
+}
+
+TEST_CASE("clamp01 maps the infinities and clamps the rest for double", "[unit][foundation]") {
+    checkClamp01<double>();
+}
+
+TEST_CASE("A Rect with a NaN size is empty and behaves as such", "[unit][foundation]") {
+    const Rect a{0, 0, 10, 10};
+    const Rect nanWidth{0, 0, kNaN, 5};
+    const Rect nanHeight{0, 0, 5, kNaN};
+    for (const Rect& n : {nanWidth, nanHeight}) {
+        REQUIRE(n.isEmpty());
+        REQUIRE_FALSE(n.contains({1, 1}));
+        REQUIRE_FALSE(n.intersects(a));
+        REQUIRE_FALSE(a.intersects(n));
+        REQUIRE(n.intersection(a) == Rect{});
+        REQUIRE(a.united(n) == a);
+        REQUIRE(n.united(a) == a);
+    }
+}
+
+TEST_CASE("Point, Size and Rect compare field by field", "[unit][foundation]") {
+    REQUIRE(Point{1, 2} != Point{0, 2});
+    REQUIRE(Size{1, 2} != Size{1, 3});
+    REQUIRE(Rect{1, 2, 3, 4} != Rect{0, 2, 3, 4});
+    REQUIRE(Rect{1, 2, 3, 4} != Rect{1, 0, 3, 4});
+    REQUIRE(Rect{1, 2, 3, 4} != Rect{1, 2, 0, 4});
+    REQUIRE(Rect{1, 2, 3, 4} == Rect{1, 2, 3, 4});
+    REQUIRE(Point{1, 2} == Point{1, 2});
+    REQUIRE(Size{1, 2} == Size{1, 2});
 }

@@ -36,6 +36,8 @@ TEST_CASE("Ids compare by text and are case-sensitive", "[unit][foundation]") {
     REQUIRE(IdA{"vol-1"} != IdA{"Vol-1"});
     REQUIRE(IdA{"a"} < IdA{"b"});
     REQUIRE_FALSE(IdA{"b"} < IdA{"a"});
+    REQUIRE(IdA{"a"} <= IdA{"a"});
+    REQUIRE(IdA{"a"} >= IdA{"a"});
 }
 
 TEST_CASE("Ids hash by text", "[unit][foundation]") {
