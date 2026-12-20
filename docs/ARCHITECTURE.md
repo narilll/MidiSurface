@@ -205,9 +205,9 @@ Each entry names the brief §12 module it implements; together they record the m
 
 ### 5.9 `control_engine` — application logic
 - **Purpose:** the live loop: gestures → values → mapping → outgoing events, and incoming events → values (REQ-MAP-002 to REQ-MAP-004, REQ-MAP-006 to REQ-MAP-009, REQ-PERF-003).
-- **Responsibilities:** `ValueStore` (atomic normalised values, dirty flags, touched flags); `PointerEvent`; `ControlBehavior` interface; `BehaviorRegistry`; `Engine` that applies gestures, sends through the `MidiEventSink` port, applies incoming events with feedback and touch priority, runs learn, and produces the per-frame change set.
+- **Responsibilities:** `ValueStore` (atomic normalised values, dirty flags, touched flags); `PointerEvent` (with `Modifiers`) and `WheelEvent`; `ControlBehavior` interface; `BehaviorRegistry`; `Engine` that applies gestures, sends through the `MidiEventSink` port, applies incoming events with feedback and touch priority, runs learn, and produces the per-frame change set.
 - **Must not:** depend on `routing` (it emits to `MidiEventSink`; `application` connects the sink to the router); know screens or JUCE.
-- **Types:** `ValueStore`, `ValueOrigin`, `PointerEvent`, `PointerPhase`, `PointerState`, `ControlBehavior`, `BehaviorContext`, `BehaviorOutput`, `BehaviorRegistry`, `Engine`, `EngineSnapshot`, `InboundEvent`, `OutgoingMidi`, `MidiEventSink`, `FrameChanges`.
+- **Types:** `ValueStore`, `ValueOrigin`, `PointerEvent`, `PointerPhase`, `Modifiers`, `WheelEvent`, `PointerState`, `ControlBehavior`, `BehaviorContext`, `BehaviorOutput`, `BehaviorRegistry`, `Engine`, `EngineSnapshot`, `InboundEvent`, `OutgoingMidi`, `MidiEventSink`, `FrameChanges`.
 - **Depends on:** foundation, midi, model, registry, mapping.
 - **Brief §12:** Control Engine.
 - **Tests:** gesture → MIDI scenarios with a recording sink; feedback, touch priority, no-send-back and dedup rules; stress test of concurrent `applyIncoming` and gestures under ThreadSanitizer.
@@ -234,7 +234,7 @@ Each entry names the brief §12 module it implements; together they record the m
 - **Purpose:** every persisted file: projects, runtime state, device settings (REQ-DATA-013 to REQ-DATA-026, REQ-CONN-012).
 - **Responsibilities:** `ProjectCodec` (JSON ↔ model); `Migrator` (ordered migrations over JSON); the read and structural validation stages on JSON, including `E_MESSAGE_NOT_SUPPORTED`, reported by `ProjectCodec` when a `message.type` valid in the schema has no binding-target alternative in this build's `model` (an MVP build has only the MVP message types); semantic validation by decoding through the `model` factories and then calling `registry::validate` (no rule re-implemented here); all issues (up to 100) are collected as `foundation::ValidationIssue` (severity, code, JSON Pointer path, message; `DATA_MODEL.md` §11.1) — any error fails the load with an `Error` carrying the issue list, warnings never block loading; the ports `ProjectRepository`, `RuntimeStateStore` and `SettingsStore` and their `std::filesystem` implementations with atomic writes; `DeviceSettings` as plain data (`DATA_MODEL.md` §9.2).
 - **Must not:** let nlohmann/json types or exceptions leave the module (headers in `include/` never include nlohmann); interpret endpoints or build port maps (`DeviceSettings` holds endpoint references as data only).
-- **Types:** `ProjectCodec`, `Migrator`, `Migration` (private), `ProjectRepository`, `FileProjectRepository`, `LoadedProject` (project + warning issues), `ProjectSummary`, `RuntimeState`, `RuntimeStateStore`, `FileRuntimeStateStore`, `DeviceSettings`, `StoredEndpointRef`, `SettingsStore`, `FileSettingsStore`, `kCurrentSchemaVersion`. The file stores take their directory as a constructor argument from the composition root.
+- **Types:** `ProjectCodec`, `Migrator`, `Migration` (private), `ProjectRepository`, `FileProjectRepository`, `LoadedProject` (project + warning issues), `ProjectSummary` (id, name, optional `modifiedAt` from `meta.modifiedAt`; nothing else), `RuntimeState`, `RuntimeStateStore`, `FileRuntimeStateStore`, `DeviceSettings`, `StoredEndpointRef`, `SettingsStore`, `FileSettingsStore`, `kCurrentSchemaVersion`. The file stores take their directory as a constructor argument from the composition root.
 - **Depends on:** foundation, midi, design, model, registry; nlohmann/json (private).
 - **Brief §12:** Project Storage.
 - **Tests:** round-trip of every example; one fixture per migration; one fixture per read and structural validation code, plus end-to-end fixtures showing that model and registry issues surface with their paths (REQ-DATA-026); warnings do not block loading; newer-version refusal (REQ-DATA-023); settings file round trip and invalid-file handling; atomic write integration test.
@@ -252,16 +252,16 @@ Each entry names the brief §12 module it implements; together they record the m
 - **Purpose:** the use cases and their wiring (Application Core).
 - **Responsibilities:** application state machine (library, Edit Mode, Performance Mode); project lifecycle and autosave; runtime state save/restore; wiring of `Engine`, `Router` and `MidiMonitor` (`RouterSink`, `InboundDispatcher`); device-local settings in use: reads `storage::DeviceSettings` and builds the `routing::PortMap`, writes changes back through `storage::SettingsStore`; owns the platform ports `AppPaths`, `Scheduler`, `KeepAwake`, `BluetoothMidiUi`, `BluetoothPeripheral`, `NetworkMidiSession`, `FileExchangeUi`; exposes one facade, `AppFacade`, to `presentation`.
 - **Must not:** contain screen logic or text formatting; know JUCE or JSON; hold global state.
-- **Types:** `AppFacade`, `AppMode` (`std::variant<LibraryMode, EditMode, PerformanceMode>`), `ProjectSession`, `Autosaver`, `RouterSink`, `InboundDispatcher`, `UserNotice`, the seven platform port interfaces.
+- **Types:** `AppFacade`, `AppMode` (`std::variant<LibraryMode, EditMode, PerformanceMode>`), `ProjectSession`, `Autosaver`, `RouterSink`, `InboundDispatcher`, `UserNotice`, `BuildInfo` (version, build, licence notices; supplied by `app`), the seven platform port interfaces.
 - **Depends on:** all domain and all application-logic modules above.
 - **Brief §12:** Application Core, Platform Abstraction (ports).
 - **Tests:** use-case scenarios through `AppFacade` with all ports as doubles and a `ManualScheduler` + `ManualClock` (deterministic autosave, suspend/resume, hot-plug, mode switching).
 
 ### 5.15 `presentation` — presentation
 - **Purpose:** everything the user sees, as testable data (REQ-ARCH-014, REQ-ARCH-015, REQ-QUAL-007).
-- **Responsibilities:** presentation models for every screen (library, editor canvas, inspector, binding editor, connections, monitor, performance surface); gesture recognition for the editor and for the Performance Mode exit gesture; per control type a painter that produces a static and a dynamic `DrawList` from (rect, style, resolved theme, values, visual state); static-cache keys (DESIGN_SYSTEM R3); user-facing text for errors.
+- **Responsibilities:** presentation models for every screen (library, editor canvas, inspector, binding editor, connections, monitor, settings, performance surface); `SettingsModel` edits the default endpoints of the device settings and shows app version, build, project format version (`storage::kCurrentSchemaVersion`) and the licence notices of bundled components (from `application::BuildInfo`, injected by `app`); gesture recognition for the editor and for the Performance Mode exit gesture; per control type a painter that produces a static and a dynamic `DrawList` from (rect, style, resolved theme, values, visual state); static-cache keys (DESIGN_SYSTEM R3); user-facing text for errors.
 - **Must not:** include JUCE or any platform header; draw pixels; call ports directly (only through `AppFacade`).
-- **Types:** `LibraryModel`, `EditorCanvasModel`, `InspectorModel`, `BindingEditorModel`, `ConnectionsModel`, `MonitorModel`, `PerformanceSurfaceModel`, `NoticeModel`; `DrawList`, `DrawCommand`, `Paint` (`Fill`/`Stroke`), `FontSpec`, `ControlVisualState`, `StaticPaintInput`, `DynamicPaintInput`, `ControlPainter`, `PainterRegistry`, `registerBuiltinPainters`, `toText(const DrawList&)`.
+- **Types:** `LibraryModel`, `EditorCanvasModel`, `InspectorModel`, `BindingEditorModel`, `ConnectionsModel`, `MonitorModel`, `SettingsModel`, `PerformanceSurfaceModel`, `NoticeModel`; `DrawList`, `DrawCommand`, `Paint` (`Fill`/`Stroke`), `FontSpec`, `ControlVisualState`, `StaticPaintInput`, `DynamicPaintInput`, `ControlPainter`, `PainterRegistry`, `registerBuiltinPainters`, `toText(const DrawList&)`.
 - **Depends on:** application and every module below it.
 - **Brief §12:** Surface Renderer (geometry, state), Surface Editor (models).
 - **Tests:** screen models driven through a real `AppFacade` with port doubles; display-list text snapshots per control type × visual state × value (REQ-QUAL-007).
@@ -286,9 +286,9 @@ Each entry names the brief §12 module it implements; together they record the m
 
 ### 5.18 `ui_juce` — adapter
 - **Purpose:** the JUCE user interface and JUCE-backed platform services.
-- **Responsibilities:** one generic `ControlView` (static layer cached as an image, dynamic layer repainted, forwards pointer events); `DrawListRenderer`; `MsLookAndFeel` built from tokens; screens as thin views over presentation models; `EditorOverlay`, `AppChrome`; per-frame tick via VBlank; implementations of `AppPaths`, `Scheduler`, `KeepAwake`, `FileExchangeUi` and `BluetoothMidiUi` (JUCE's BLE central pairing dialogue).
+- **Responsibilities:** one generic `ControlView` (static layer cached as an image, dynamic layer repainted, forwards pointer events); `DrawListRenderer`; `MsLookAndFeel` built from tokens; screens as thin views over presentation models; `EditorOverlay`, `AppChrome`; per-frame tick via VBlank; Performance Mode window chrome on iPadOS and iOS: while `PerformanceView` is shown, hide the status bar, let the home indicator auto-hide and defer system edge gestures on all edges (REQ-PERF-001, REQ-PERF-007) — through JUCE's kiosk mode where it covers this, otherwise through native calls in the adapter; no port is involved; device scenario DT-19 verifies it; implementations of `AppPaths`, `Scheduler`, `KeepAwake`, `FileExchangeUi` and `BluetoothMidiUi` (JUCE's BLE central pairing dialogue).
 - **Must not:** contain any per-control-type code (REQ-ARCH-006), any decision a presentation model can make, literal colours or sizes (DESIGN_SYSTEM P5).
-- **Types:** `ControlView`, `DrawListRenderer`, `MsLookAndFeel`, `EditorOverlay`, `AppChrome`, `MainWindow`, `LibraryView`, `EditorView`, `InspectorView`, `BindingEditorView`, `ConnectionsView`, `MonitorView`, `PerformanceView`, `JuceAppPaths`, `JuceScheduler`, `JuceKeepAwake`, `JuceFileExchangeUi`, `JuceBluetoothMidiUi`.
+- **Types:** `ControlView`, `DrawListRenderer`, `MsLookAndFeel`, `EditorOverlay`, `AppChrome`, `MainWindow`, `LibraryView`, `EditorView`, `InspectorView`, `BindingEditorView`, `ConnectionsView`, `MonitorView`, `SettingsView`, `PerformanceView`, `JuceAppPaths`, `JuceScheduler`, `JuceKeepAwake`, `JuceFileExchangeUi`, `JuceBluetoothMidiUi`.
 - **Depends on:** presentation and public types of lower modules; JUCE GUI modules.
 - **Brief §12:** Surface Renderer and Surface Editor (views), Theme and Design System (LookAndFeel).
 - **Tests:** golden images through `DrawListRenderer` (REQ-QUAL-008); contract suites for its port implementations; frame-time harness for G2.
@@ -497,6 +497,7 @@ class ProjectRepository {
 public:
     virtual ~ProjectRepository() = default;
     [[nodiscard]] virtual foundation::Result<std::vector<ProjectSummary>> list() = 0;
+    // ProjectSummary { model::ProjectId id; std::string name; std::optional<std::string> modifiedAt; } (ISO 8601 text from meta.modifiedAt)
     [[nodiscard]] virtual foundation::Result<LoadedProject> load(model::ProjectId) = 0;   // project + warnings
     [[nodiscard]] virtual foundation::Result<void> save(const model::Project&) = 0;    // atomic
     [[nodiscard]] virtual foundation::Result<void> remove(model::ProjectId) = 0;
@@ -557,11 +558,22 @@ public:
     virtual ~NetworkMidiSession() = default;
     [[nodiscard]] virtual bool available() const = 0;
     virtual void setEnabled(bool) = 0;
-    [[nodiscard]] virtual NetworkSessionState state() const = 0;      // enabled, session name, connections
-    [[nodiscard]] virtual foundation::Result<void> connect(const NetworkPeer&) = 0;
+    [[nodiscard]] virtual NetworkSessionState state() const = 0;
+    [[nodiscard]] virtual foundation::Result<void> connect(const NetworkPeer&) = 0;   // a peer from state().peers
     virtual void disconnect(const NetworkPeer&) = 0;
-    virtual void setListener(std::function<void()> stateChanged) = 0; // invoked on main
+    virtual void setListener(std::function<void()> stateChanged) = 0; // on main; also when peers change
 };   // Thread: main
+struct NetworkPeer {
+    std::string name;          // display name
+    std::string address;       // host:port or service identity, as the platform gives it
+    bool connected;
+};
+struct NetworkSessionState {
+    bool enabled;
+    std::string sessionName;
+    std::vector<NetworkPeer> connections;   // established connections
+    std::vector<NetworkPeer> peers;         // discovered peers (REQ-CONN-003: join from within the app)
+};
 class FileExchangeUi {
 public:
     virtual ~FileExchangeUi() = default;
@@ -597,6 +609,22 @@ public:
     [[nodiscard]] virtual BehaviorOutput onPointer(const PointerEvent&, const BehaviorContext&,
                                                    PointerState&) const = 0;
     virtual void onCancel(const BehaviorContext&, PointerState&, BehaviorOutput&) const = 0;
+    // Mouse wheel / trackpad scroll over the control; default: no change. Thread: main.
+    [[nodiscard]] virtual BehaviorOutput onWheel(const WheelEvent&, const BehaviorContext&) const { return {}; }
+};
+struct Modifiers { bool shift; bool alt; bool command; bool control; };   // alt = Option on Apple
+struct PointerEvent {
+    PointerId pointerId; PointerPhase phase;          // down, move, up, cancel
+    Point position; Size controlSize;                 // control-local logical points
+    foundation::TimePoint timestamp; PointerKind kind; // touch, mouse, pen
+    Modifiers modifiers;
+};
+struct WheelEvent {
+    Point position;                                   // control-local (or canvas-local in the editor)
+    float deltaX; float deltaY;                       // logical points; positive = right / down
+    bool precise;                                     // true for trackpad scroll, false for wheel notches
+    Modifiers modifiers;
+    foundation::TimePoint timestamp;
 };
 }
 namespace ms::editing {
@@ -625,14 +653,14 @@ Thread in brackets. All flows are covered by scenario tests in `application` wit
 
 ### (a) Touch → MIDI out (REQ-PERF-003, REQ-MAP-006, REQ-MAP-008, REQ-NFR-002)
 
-1. [main] JUCE delivers a touch (each touch is its own `MouseInputSource`) to the `ControlView` under it, which converts it to `PointerEvent{pointerId, phase, position (control-local points), controlSize, timestamp, kind}` and calls `PerformanceSurfaceModel::pointer(controlId, event)` → `AppFacade::pointer` → `Engine::pointer`.
+1. [main] JUCE delivers a touch (each touch is its own `MouseInputSource`) to the `ControlView` under it, which converts it to `PointerEvent{pointerId, phase, position (control-local points), controlSize, timestamp, kind, modifiers}` and calls `PerformanceSurfaceModel::pointer(controlId, event)` → `AppFacade::pointer` → `Engine::pointer`.
 2. [main] `Engine` finds the control in its current `EngineSnapshot` and calls its `ControlBehavior::onPointer` with the pointer's `PointerState`. Output: value-channel changes and discrete events (note on/off, trigger).
 3. [main] On `down`/`up` the engine sets/clears the channel's touched flag (touch priority). Each change is written with `ValueStore::set(channel, value, ValueOrigin::gesture)`.
 4. [main] For every outgoing binding of the channel: `TransformChain::forward`, scale to the binding's MIDI range and resolution, skip if equal to the binding's last sent value (REQ-MAP-008), apply the V1 rate limiter, call `MidiEventSink::send`.
 5. [main] `RouterSink` calls `Router::send(port, event)`: per open output of the logical port, `Midi1Codec` encodes into `EncodedBytes` and `MidiSender::send` hands them to JUCE (`sendMessageNow`). `RouterSink` records a `MonitorEntry` in the main-thread producer slot.
 6. [main, next display frame] The frame pull (flow b, step 5) repaints the control's dynamic layer (REQ-PERF-004).
 
-Steps 1–5 are synchronous; nothing waits for a frame. Gate G3 measures them. Fallback (ADR-08): step 5 moves to a sender thread fed by an SPSC queue.
+Mouse wheel and trackpad scroll take the same path as `WheelEvent`: `ControlView` → `PerformanceSurfaceModel::wheel(controlId, event)` → `AppFacade::wheel` → `Engine::wheel` → `ControlBehavior::onWheel`; wheel adjustments do not set the touched flag. In Edit Mode, `EditorOverlay` forwards `WheelEvent`s to `EditorCanvasModel`, which scrolls the canvas. Steps 1–5 are synchronous; nothing waits for a frame. Gate G3 measures them. Fallback (ADR-08): step 5 moves to a sender thread fed by an SPSC queue.
 
 ### (b) MIDI in → screen (REQ-MAP-002 to REQ-MAP-004, REQ-ARCH-012, REQ-ARCH-013)
 
@@ -645,7 +673,7 @@ Steps 1–5 are synchronous; nothing waits for a frame. Gate G3 measures them. F
 
 ### (c) Edit command → new document → UI and autosave (REQ-EDIT-014, REQ-DATA-014)
 
-1. [main] `EditorOverlay` forwards pointer events to `EditorCanvasModel`, whose gesture state machine (idle → pressing → dragging/resizing/marquee) produces a command, e.g. `MoveControlsCommand` with a `CoalesceKey` for the gesture.
+1. [main] `EditorOverlay` forwards pointer events (with modifiers) and wheel events to `EditorCanvasModel`, whose gesture state machine (idle → pressing → dragging/resizing/marquee) produces a command, e.g. `MoveControlsCommand` with a `CoalesceKey` for the gesture.
 2. [main] `AppFacade::execute(command, key)` → `DocumentHistory::apply`: `command.apply(current)` builds the new `Project` through the `model` factories and runs `registry::validate`; any error-severity issue returns an `Error` carrying the issues and the history is unchanged. A command of the same `CoalesceKey` replaces the top history entry instead of pushing.
 3. [main] On success: `mapping::compile(project, registry)` → new `CompiledSurface`; the `ValueStore` is reused if the channel layout is unchanged, otherwise a new one is built and values are copied by (control id, channel); `Engine::publish(EngineSnapshot)`.
 4. [main] `AppFacade` emits `changed(ChangeSet)`. Presentation models refresh; `ControlView`s whose static-cache key changed re-render their static layer.
@@ -749,7 +777,7 @@ Presets are recalled by writing their values into `ValueStore` with `ValueOrigin
 - **Real-time path.** No `Error` is created on the MIDI input thread or in `MidiSender::send`; status enums and atomic counters are used instead.
 - **Validation is implemented once.** Registry-independent rules live in the `model` factories, registry-dependent rules in `registry::validate`; `storage` (load) and `editing` (commands) both call them, so a document that loads is exactly a document an edit can produce. Only the read and structural JSON stages are specific to `storage`.
 - **Programming errors** (violated preconditions, wrong thread) are not `Error`s: they `assert` in debug builds and are covered by tests. Allocation failure terminates.
-- **User-facing errors.** `application` turns failures into `UserNotice{severity, code, parameters}`; presentation models map `code` to user text (`UI_UX_SPEC.md`). Views only display them.
+- **User-facing errors.** `application` turns failures into `UserNotice{severity, code, parameters}`; `NoticeModel` maps `code` to user text. The stable notice codes and their texts are catalogued in `UI_UX_SPEC.md` §11, and `application` emits exactly those codes. Views only display them.
 
 ---
 
@@ -1110,3 +1138,4 @@ Details and risk ratings are in `RISKS.md`.
 | 5 | Does any MIDI work continue while the app is backgrounded or the screen locked? | No teardown on suspend, refresh on resume | G5, G6 |
 | 6 | If rung 3 of the G2 ladder is taken, the JUCE-backed implementations of `AppPaths`, `Scheduler`, `KeepAwake`, `FileExchangeUi` and `BluetoothMidiUi` go with `ui_juce` and are re-implemented in the platform adapter (ADR-01); Swift–C++ interop for presentation models is unverified. | Keep presentation APIs to plain structs, `std::string`, `std::vector`, `std::span` | G2 outcome |
 | 7 | Licence of the own code and Starter's permission to publish it. | ADR-18 | Owner |
+| 8 | Does JUCE's kiosk mode hide the status bar, auto-hide the home indicator and defer system edge gestures on all edges on current iPadOS and iOS? | `ui_juce` adds native calls for whatever it does not cover | Device scenario DT-19 |

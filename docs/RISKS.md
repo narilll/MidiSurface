@@ -444,6 +444,7 @@ Every item is unverified in Draft 1 and must not be treated as fact in any docum
 | U24 | Android BLE peripheral support (PS #24) | FUT platform | At FUT planning | Absent on Android |
 | U25 | Third-party AGPLv3 JUCE builds versus the permissive licence (PS #25) | Licence clarity | Follow-up | README notice |
 | U26 | USB hardware needed on iPad and iPhone (PS #26) | User documentation | G4 | Documentation only |
+| U27 | JUCE's kiosk mode on iPadOS and iOS hides the status bar, lets the home indicator auto-hide and defers system edge gestures | Protection against leaving Performance Mode by accident (REQ-PERF-007) | Stage 0 on the owner's iPad; device scenario DT-19 | `ui_juce` adds the native calls itself |
 
 ---
 
@@ -482,6 +483,8 @@ Each question must be answered by the latest point shown. "Stage 0 code" means a
 **15. Velocity sensitivity of drum pads and keyboard keys.** Context: the brief does not ask for it; velocity is fixed per binding (DATA_MODEL.md open question Q2). Options: fixed velocity; velocity from the touch position inside the pad or key. Recommendation: fixed in MVP and V1. Decide: before V1 planning.
 
 **16. "Send all values" and "panic" actions.** Context: the brief does not ask for either, so neither is specified. Without them, values reach the target only through gestures and preset recall, and a note left sounding after a lost connection is stopped by playing that note again. Options: none; add "send all values" (re-send every current value to the connected ports) and "panic" (all notes off on every channel) as user actions. Recommendation: add both in V1; they are small and common in MIDI controllers. Decide: before V1 planning.
+
+**17. Interaction questions UQ1–UQ4 of UI_UX_SPEC.md section 15.** Context: UQ1 the Performance Mode strip stays in place and collapses its content instead of hiding fully (hiding would re-fit the surface or cover controls); UQ2 exit hold of 1000 ms, fixed; UQ3 double-tap does not reset faders; UQ4 Performance Mode does not lock the screen orientation. Recommendation: accept the proposals in the draft. Decide: before the MVP user-interface epics start.
 
 ---
 

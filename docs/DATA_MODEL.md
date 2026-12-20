@@ -19,6 +19,7 @@ Release labels: `MVP`, `V1`, `FUT` as defined in PRD.md §6. A release label on 
 | Keys | lowerCamelCase ASCII. Every object is closed: a key not listed in this document is an error (`E_UNKNOWN_KEY`). There is no extension mechanism in schema version 1. |
 | Duplicate keys | A JSON object with the same key twice is an error (`E_DUPLICATE_KEY`). JSON Schema cannot see this; `storage` detects it while parsing. |
 | Ids | Strings matching `^[A-Za-z0-9_-]{1,64}$`. Human-readable ids are allowed (`"vol-1"`). Ids are case-sensitive. |
+| Ids created by the app | The project id is a random UUID v4 (§3.1). Every other id the editor creates is `<prefix>-<n>`: the prefix is `page`, `binding`, `variant`, `preset` or `port`, and for a control its type id (`knob`, `xyPad`, …); `n` is one more than the highest integer `m` among existing ids of the form `<prefix>-<m>` in the same scope (1 if there is none). Ids from files are kept as written, including readable ids from external generators, and existing ids are never renumbered. Copy, paste and duplicate give every new control a new id by the same rule, in paste order with children depth-first, and remap its placements; bindings keep their ids because their scope is the control. Duplicating a project changes only the project id. |
 | Id scopes | Control ids are unique among all controls of all pages, including nested children. Page ids are unique among pages. Binding ids are unique within their control. Port, layout variant and preset ids are unique within their list. The scopes are separate: a page and a control may share an id. |
 | Numbers | Integer fields accept only numbers without a fractional part (`7` or `7.0`; `7.5` is `E_TYPE`). Normalised values are numbers in [0, 1]. |
 | MIDI numbers in JSON | MIDI channels are 1–16. Note, controller and program numbers are 0–127. 14-bit values are 0–16383. |
@@ -761,7 +762,7 @@ One file per device: `<settings directory>/settings.json`. The settings director
       }
     }
   },
-  "preferences": { "lastProjectId": "example-mixer" }
+  "preferences": { "lastProjectId": "example-mixer", "networkSessionEnabled": false }
 }
 ```
 
@@ -772,11 +773,13 @@ One file per device: `<settings directory>/settings.json`. The settings director
 | `defaultEndpoints.input`, `.output` | endpoint ref or `null` | yes | Endpoints assigned to a logical port that has no mapping on this device yet (first open of an imported project). | MVP |
 | `projects` | object | yes | Keyed by project id. | MVP |
 | `projects.<id>.ports` | object | yes | Keyed by logical port id; value `{ "input": ref \| null, "output": ref \| null }` (REQ-CONN-011, REQ-CONN-012). | MVP |
-| `preferences` | object | yes | Application preferences. Schema version 1 defines `lastProjectId` (id or `null`). New keys are added only with a settings `schemaVersion` bump; UI_UX_SPEC.md defines them. | MVP |
+| `preferences` | object | yes | Application preferences; the keys below (UI_UX_SPEC.md §9.4). Both are optional and take their default when absent; any other key makes the file invalid. New keys are added only with a settings `schemaVersion` bump. | MVP |
+| `preferences.lastProjectId` | id or `null` | no (default `null`) | Last opened project, highlighted at launch. | MVP |
+| `preferences.networkSessionEnabled` | boolean | no (default `false`) | The network MIDI session is enabled at launch and re-asserted on resume. Ignored on platforms where the network session is unavailable; the value is kept. | MVP |
 
 **Endpoint ref:** `{ "identifier": string, "name": string }`. `identifier` is the system identifier as text (on CoreMIDI the decimal `kMIDIPropertyUniqueID`); `name` is the display name at the time of mapping. Re-matching when an endpoint appears: first by identifier, then by name (REQ-CONN-016, plan K4); a match by name updates the stored identifier. A port whose endpoint is missing stays mapped and is shown as disconnected (REQ-CONN-017).
 
-**Written:** immediately after the user changes a mapping, the default endpoints or a preference, and when re-matching by name updates an identifier. **Read:** at start-up. An unreadable or invalid file is renamed to `settings.invalid.json`, the user is told once, and empty settings are used. Entries for a deleted project are removed. Duplicating a project copies its `ports` entry under the new id.
+**Written:** immediately after the user changes a mapping, the default endpoints or a preference, and when re-matching by name updates an identifier. **Read:** at start-up. The file is invalid if it is not well-formed JSON, has another `format` or a newer `schemaVersion`, contains a key not listed above, or has a value of the wrong type (for example a non-boolean `networkSessionEnabled`). An unreadable or invalid file is renamed to `settings.invalid.json`, the user is told once, and empty settings are used. Entries for a deleted project are removed. Duplicating a project copies its `ports` entry under the new id.
 
 ---
 
@@ -1045,7 +1048,7 @@ DeviceSettings   { EndpointPair defaultEndpoints; Map<ProjectId, ProjectPortMap>
 EndpointPair     { std::optional<EndpointRef> input, output; }
 EndpointRef      { std::string identifier, name; }        // opaque data; storage never interprets it
 ProjectPortMap   { Map<PortId, EndpointPair> ports; }
-Preferences      { std::optional<ProjectId> lastProjectId; }
+Preferences      { std::optional<ProjectId> lastProjectId; bool networkSessionEnabled = false; }
 SettingsStore    { load() -> Result<DeviceSettings>; save(const DeviceSettings&) -> Result<void>; }  // io-worker, atomic
 ```
 
