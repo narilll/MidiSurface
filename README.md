@@ -67,7 +67,7 @@ Projects are single JSON files. The schema is [`docs/schema/project.schema.json`
 
 ## Open decisions
 
-The open questions are in [`docs/RISKS.md`](docs/RISKS.md); one concerns licensing: written confirmation of the JUCE licence terms for a public repository has not been obtained ([`docs/LICENSING.md`](docs/LICENSING.md)).
+The open questions are in [`docs/RISKS.md`](docs/RISKS.md); the licensing ones are questions 2 to 4: written confirmation of the JUCE terms for a public repository (not obtained), the JUCE tier, and outside contributions ([`docs/LICENSING.md`](docs/LICENSING.md)).
 
 ## Licence
 
