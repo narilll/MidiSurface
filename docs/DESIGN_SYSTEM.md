@@ -461,6 +461,8 @@ Every control implements six visual states. Rows in the per-control tables add o
 | learn-armed | Overlay: 2 pt dashed outline (dash 6, gap 4) in `state.learnArmed`, offset 3 pt outside the frame, alpha pulsing 1.0 → 0.4 → 1.0 per `learnPulse`; badge "LEARN" (`2xs` semibold caps, `text.onColor` on `state.learnArmed`, `radius.full`, height 18, padding 6) centred on the top edge. On capture: solid outline in `state.learnCaptured` with `check` badge for 600 ms | overlay | dashed outline + text badge |
 | selected in editor | Overlay: 2 pt solid `state.selected` outline offset 2 pt; 8 handles (corners and edge midpoints) 8 × 8 pt, `editor.handleFill` with 1.5 pt `state.selected` border, `radius.sm`/2. Multi-selection: outlines without handles plus a 1 pt dashed `state.selected` bounding box with handles. Hover (pointer): 1 pt `editor.hover` outline | overlay | outline + handles |
 
+The **disabled** state is reserved. No requirement in `PRD.md` lets the user or the app disable a control, and `DATA_MODEL.md` has no property for it, so MVP and V1 do not implement it for controls and golden tests omit it. Its tokens are used by disabled chrome elements (for example Undo with an empty history).
+
 Disconnected (Edit Mode only, overlay): a control whose bindings use a logical port with no connected endpoint shows a 16 pt circular badge with the `disconnected` icon in `text.onColor` on `state.disconnected`, centred on the top-right corner of the frame. In Performance Mode the connection state appears only in the chrome indicator (§12.8).
 
 The label row is drawn only when the label is non-empty and the frame is tall enough (body minimum + label row); otherwise the label is hidden, never shrunk below 11 pt.
@@ -701,7 +703,9 @@ The guarantees in §5.4 are unit-tested in `ms_design` for `builtin.dark`. Custo
 - `zones` meter colours (green/amber/red) are redundant with position: the zone thresholds are fixed and the fill length carries the value.
 - Golden tests render every control state also through a greyscale filter; two states that produce identical greyscale images fail (§15).
 
-### 14.3 VoiceOver — basic level, MVP for MVP controls, V1 for V1 controls
+### 14.3 VoiceOver — FUT (owner decision)
+
+No requirement in `PRD.md` asks for screen-reader support, so it is not part of MVP or V1 (see the open questions in `RISKS.md`). The mapping below is the proposal to implement if the owner adds it.
 
 Implemented with `juce::AccessibilityHandler` in `ms_ui_juce`; strings come from the presentation model.
 
@@ -719,7 +723,9 @@ Implemented with `juce::AccessibilityHandler` in `ms_ui_juce`; strings come from
 
 Chrome: every icon-only button has a text label equal to its tooltip.
 
-### 14.4 Text scaling for chrome — V1
+### 14.4 Text scaling for chrome — FUT (owner decision)
+
+Not part of MVP or V1 for the same reason as §14.3; it would also need a new platform port. The proposal:
 
 On iOS and iPadOS, `platform_apple` reports the content size category; chrome text sizes are multiplied by: XS 0.82, S 0.88, M 0.94, L 1.00 (default), XL 1.12, XXL 1.24, XXXL and all accessibility sizes 1.35 (cap, Q5). Row heights grow with text; hit targets never shrink. On macOS the scale is 1.00. Surface text never scales (§6.4).
 
@@ -759,7 +765,7 @@ Computes per-control geometry and state from the model, the `ValueStore` and the
 
 ### 15.4 Golden-image tests
 
-Every control type has golden images for each state in §11.0 (idle, touched, disabled, feedback, learn-armed, selected) and each variant, at value 0, 0.5 and 1, at minimum and default size, at 1x and 2x scale, plus greyscale copies for §14.2. Images are rendered off-screen through `DrawListRenderer` with JUCE's software renderer for determinism; the device renderer is covered by on-device frame-time measurement. Matrix, tolerance and update procedure are in `TESTING.md`.
+Every control type has golden images for each implemented state in §11.0 (idle, touched, feedback, learn-armed, selected) and each variant, at value 0, 0.5 and 1, at minimum and default size, at 1x and 2x scale, plus greyscale copies for §14.2. Images are rendered off-screen through `DrawListRenderer` with JUCE's software renderer for determinism; the device renderer is covered by on-device frame-time measurement. Matrix, tolerance and update procedure are in `TESTING.md`.
 
 ---
 
@@ -774,3 +780,4 @@ Every control type has golden images for each state in §11.0 (idle, touched, di
 | Q5 | Is capping chrome text scaling at 1.35× acceptable? | Yes, to keep the editor usable on iPad |
 | Q6 | Should meters get peak-hold markers? | Not included; it would be a new feature beyond brief §6 |
 | Q7 | Default colour for new controls: one colour (`amber`) or rotating through the palette as controls are added? | One colour |
+| Q8 | Should the app support the screen reader (§14.3) and system text scaling (§14.4)? The brief does not ask for either. | Not in MVP or V1; proposal: screen-reader labels before an App Store release |
