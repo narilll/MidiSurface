@@ -9,4 +9,4 @@ target_compile_definitions(tests_architecture PRIVATE
     MS_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 ms_apply_warnings(tests_architecture)
 # The manifest is rewritten at every configure; re-run the test after one.
-catch_discover_tests(tests_architecture TEST_PREFIX "architecture." ADD_TAGS_AS_LABELS)
+catch_discover_tests(tests_architecture TEST_PREFIX "architecture." ADD_TAGS_AS_LABELS EXTRA_ARGS ${MS_CATCH_EXTRA_ARGS})

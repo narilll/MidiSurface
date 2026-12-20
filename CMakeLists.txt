@@ -15,6 +15,17 @@ set_property(CACHE MS_SANITIZER PROPERTY STRINGS "" address thread)
 option(MS_COVERAGE "Instrument for source-based coverage" OFF)
 option(MS_CLANG_TIDY "Run clang-tidy on own sources" OFF)
 
+set(MS_EXPECT_COMPILER_ID "" CACHE STRING "Compiler family the preset needs (CMAKE_CXX_COMPILER_ID), empty: any")
+if(MS_EXPECT_COMPILER_ID AND NOT CMAKE_CXX_COMPILER_ID STREQUAL MS_EXPECT_COMPILER_ID)
+    message(FATAL_ERROR "This preset expects a ${MS_EXPECT_COMPILER_ID} compiler, but the C++ compiler "
+        "${CMAKE_CXX_COMPILER} is ${CMAKE_CXX_COMPILER_ID}")
+endif()
+set(MS_TEST_SEED "" CACHE STRING "Catch2 rng seed for every test (CI: the run number), empty: Catch2 default")
+set(MS_CATCH_EXTRA_ARGS "")
+if(NOT MS_TEST_SEED STREQUAL "")
+    set(MS_CATCH_EXTRA_ARGS "--rng-seed ${MS_TEST_SEED}") # one string: Catch.cmake quotes the list; it appends "--order decl" itself
+endif()
+
 include(CTest) # declares BUILD_TESTING (default ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")

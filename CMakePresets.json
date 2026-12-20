@@ -86,6 +86,7 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug",
                 "MS_CORE_ONLY": "ON",
+                "MS_EXPECT_COMPILER_ID": "GNU",
                 "BUILD_TESTING": "ON"
             }
         },
@@ -96,6 +97,7 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug",
                 "MS_CORE_ONLY": "ON",
+                "MS_EXPECT_COMPILER_ID": "MSVC",
                 "BUILD_TESTING": "ON"
             }
         }

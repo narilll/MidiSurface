@@ -206,5 +206,6 @@ function(ms_add_module)
     ms_apply_sanitizer(ms_${name}_tests PRIVATE)
     ms_apply_coverage(ms_${name}_tests PRIVATE)
     # every Catch2 tag becomes a CTest label: unit, contract, stress, integration, adapter, snapshot
-    catch_discover_tests(ms_${name}_tests TEST_PREFIX "${name}." ADD_TAGS_AS_LABELS)
+    catch_discover_tests(ms_${name}_tests TEST_PREFIX "${name}." ADD_TAGS_AS_LABELS
+        EXTRA_ARGS ${MS_CATCH_EXTRA_ARGS})
 endfunction()

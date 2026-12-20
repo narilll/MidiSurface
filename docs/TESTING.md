@@ -428,7 +428,7 @@ GitHub Actions, using the same presets as local commands. A change is mergeable 
 | Tools | macOS | `macos-release` | build `gate_bench` and `midi_peer` (no gate run) | yes |
 | Schema check | Ubuntu | — | validates `docs/examples/*.midisurface` against `docs/schema/project.schema.json` with `npx --yes ajv-cli@5.0.0` (section 11.3) | yes |
 
-Catch2 runs with `--order rand --rng-seed <run number>`; failures print the seed. CI never retries a failed test. Adapter integration needs a working CoreMIDI server on the hosted macOS runner; if Stage 0 finds it missing, the adapter tests run in the local pre-commit check only, the CI job marks them skipped, and the decision is recorded in `ARCHITECTURE.md` §16.0 under G1. `ios-device` builds, gate runs and device scenarios are local (REQ-DEV-004).
+Catch2 runs with `--order rand --rng-seed <run number>`; failures print the seed. The workflow configures with `-DMS_TEST_SEED=<run number>` (ARCHITECTURE.md §15.4), which passes `--rng-seed <run number>` to every test executable. `--order rand` itself is not passed: `catch_discover_tests` runs each test case as its own CTest test and always appends `--order decl`, which wins. The order across tests comes from `ctest --schedule-random`, and the seed feeds Catch2's generators and `Catch::rngSeed()`. CI never retries a failed test. Adapter integration needs a working CoreMIDI server on the hosted macOS runner; if Stage 0 finds it missing, the adapter tests run in the local pre-commit check only, the CI job marks them skipped, and the decision is recorded in `ARCHITECTURE.md` §16.0 under G1. `ios-device` builds, gate runs and device scenarios are local (REQ-DEV-004).
 
 ---
 
