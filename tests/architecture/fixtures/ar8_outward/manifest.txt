@@ -1,0 +1,3 @@
+foundation domain - modules/foundation/include,modules/foundation/src
+design domain foundation,mapping modules/design/include,modules/design/src
+mapping application_logic foundation modules/mapping/include,modules/mapping/src

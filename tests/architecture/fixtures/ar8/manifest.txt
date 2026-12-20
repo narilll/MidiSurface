@@ -1,0 +1,3 @@
+foundation domain - modules/foundation/include,modules/foundation/src
+design domain foundation,model modules/design/include,modules/design/src
+model domain foundation,design modules/model/include,modules/model/src

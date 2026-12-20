@@ -1,0 +1,93 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "ArchitectureScan.h"
+
+namespace {
+
+using ms::archtest::Config;
+using ms::archtest::scan;
+using ms::archtest::Violation;
+namespace fs = std::filesystem;
+
+std::vector<Violation> scanFixture(const std::string& name) {
+    const fs::path root = fs::path(MS_FIXTURES_DIR) / name;
+    return scan(Config{root, root / "manifest.txt", root / "ports.txt"});
+}
+
+// A fixture breaks exactly one rule exactly once: the message names file, line and rule id.
+void requireOnly(const std::string& fixture, const std::string& rule, const std::string& file, int line) {
+    INFO("fixture " << fixture);
+    const auto violations = scanFixture(fixture);
+    REQUIRE(violations.size() == 1);
+    CHECK(violations[0].rule == rule);
+    CHECK(violations[0].file == file);
+    CHECK(violations[0].line == line);
+    CHECK(violations[0].text().rfind(file + ":" + std::to_string(line) + ": " + rule + ": ", 0) == 0);
+}
+
+} // namespace
+
+TEST_CASE("AR-1 reports an include outside the matrix row", "[architecture][AR-1]") {
+    requireOnly("ar1", "AR-1", "modules/midi/src/B.cpp", 2);
+}
+
+TEST_CASE("AR-2 reports a JUCE include in a pure module", "[architecture][AR-2]") {
+    requireOnly("ar2", "AR-2", "modules/foundation/include/ms/foundation/A.h", 2);
+}
+
+TEST_CASE("AR-3 reports a JUCE GUI module outside ui_juce and app", "[architecture][AR-3]") {
+    requireOnly("ar3", "AR-3", "adapters/midi_juce/src/J.cpp", 2);
+}
+
+TEST_CASE("AR-4 reports an OS header in a pure module and a .mm file outside platform_apple",
+          "[architecture][AR-4]") {
+    requireOnly("ar4", "AR-4", "modules/foundation/include/ms/foundation/A.h", 3);
+    requireOnly("ar4_mm", "AR-4", "adapters/midi_juce/src/X.mm", 1);
+}
+
+TEST_CASE("AR-5 reports nlohmann outside storage src", "[architecture][AR-5]") {
+    requireOnly("ar5", "AR-5", "adapters/midi_juce/src/J.cpp", 2);
+}
+
+TEST_CASE("AR-6 reports platform conditional compilation in a pure module", "[architecture][AR-6]") {
+    requireOnly("ar6", "AR-6", "modules/foundation/include/ms/foundation/A.h", 3);
+}
+
+TEST_CASE("AR-7 reports a path from midi_juce to ui_juce", "[architecture][AR-7]") {
+    requireOnly("ar7", "AR-7", "manifest.txt", 3);
+}
+
+TEST_CASE("AR-8 reports a cycle and an edge to an outer layer", "[architecture][AR-8]") {
+    requireOnly("ar8", "AR-8", "manifest.txt", 3);
+    requireOnly("ar8_outward", "AR-8", "manifest.txt", 2);
+}
+
+TEST_CASE("AR-9 reports a port without a contract suite", "[architecture][AR-9]") {
+    requireOnly("ar9", "AR-9", "ports.txt", 1);
+}
+
+TEST_CASE("AR-10 reports a module without tests", "[architecture][AR-10]") {
+    requireOnly("ar10", "AR-10", "manifest.txt", 2);
+}
+
+TEST_CASE("Clean fixture passes every rule", "[architecture][clean]") {
+    const auto violations = scanFixture("clean");
+    for (const auto& v : violations) {
+        UNSCOPED_INFO(v.text());
+    }
+    CHECK(violations.empty());
+}
+
+TEST_CASE("The repository passes every rule", "[architecture][repository]") {
+    const fs::path root = MS_SOURCE_DIR;
+    REQUIRE(fs::exists(MS_MANIFEST));
+    const auto violations = scan(Config{root, MS_MANIFEST, root / "tests/architecture/ports.txt"});
+    for (const auto& v : violations) {
+        UNSCOPED_INFO(v.text());
+    }
+    CHECK(violations.empty());
+}

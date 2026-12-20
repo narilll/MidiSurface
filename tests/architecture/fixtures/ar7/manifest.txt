@@ -1,0 +1,4 @@
+foundation domain - modules/foundation/include,modules/foundation/src
+midi domain foundation modules/midi/include,modules/midi/src
+midi_juce adapter foundation,midi,ui_juce adapters/midi_juce/include,adapters/midi_juce/src
+ui_juce adapter foundation adapters/ui_juce/include,adapters/ui_juce/src
