@@ -401,6 +401,8 @@ CMake alone cannot enforce the matrix: PUBLIC linkage is transitive, so `layout`
 
 Self-test: `tests/architecture/fixtures/` holds a miniature tree with one deliberate violation per rule; the test asserts each is detected.
 
+The header and macro names in AR-4 and AR-6 are the enforced set, not a list of every platform name. Other platform-specific code in a pure module is caught by building the pure modules with three compilers (§15.4, the `core-*` presets).
+
 ---
 
 ## 7. Ports catalogue
