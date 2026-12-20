@@ -1,5 +1,5 @@
 # Jobs of ARCHITECTURE.md §15.7 and TESTING.md §12; every job uses the presets of CMakePresets.json,
-# the same commands as tools/ci_local.sh. tests/ci checks this file (tools/check_workflows.rb).
+# the same presets as tools/ci_local.sh (CI adds the seed and --schedule-random). tests/ci checks this file (tools/check_workflows.rb).
 # Only GitHub's own actions are used (actions/checkout, actions/upload-artifact), each pinned to a
 # commit; both await the owner's approval (ARCHITECTURE.md §15.7). ajv-cli is pinned by exact version
 # and not vendored (ADR-07). Tests run in random order: configure with the run number as seed
