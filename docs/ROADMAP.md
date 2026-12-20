@@ -84,7 +84,7 @@ Task counts per epic:
 - [ ] CI is green on every job on the close-out commit.
 
 **Owner actions and decisions.**
-- Before Stage 0 code is published: licence of own code and JUCE written confirmation (RISKS.md §6 questions 1 and 2; T-054).
+- Licence of own code: decided, Apache-2.0 (2026-12-20). JUCE written confirmation: not requested, repository already public; still open (RISKS.md §6 question 2; `docs/LICENSING.md`).
 - Before T-007: repository host and CI (question 5).
 - At gate runs: run and record G1 to G7 and the scenarios they include (DT-01 to DT-06, DT-08 to DT-11).
 - End of Stage 0: minimum OS (question 7; T-052); answers to questions 10, 11 and 17 before MVP UI work (T-055); decision on the window-chrome ADR drafted in T-053 (RISKS.md U27).

@@ -270,7 +270,7 @@ JUCE 9 pricing and EULA terms are the same as JUCE 8. A perpetual licence covers
 
 ### 8.2 The chosen open-source path
 
-The plan chose: MidiSurface's own code under a permissive licence, and JUCE under the Starter tier for distributed binaries. AGPLv3 for JUCE was rejected because of App Store doubts (8.6). The permissive licence itself is an owner decision (8.8).
+The plan chose: MidiSurface's own code under a permissive licence, and JUCE under the Starter tier for distributed binaries. AGPLv3 for JUCE was rejected because of App Store doubts (8.6). The permissive licence is Apache-2.0, decided by the owner on 2026-12-20 (`docs/LICENSING.md`).
 
 | Question | Finding | Status |
 |---|---|---|
@@ -311,14 +311,14 @@ Only permissively licensed dependencies are allowed. Exactly three are planned, 
 | Catch2 (v3) | Tests | Test targets |
 | nlohmann/json | JSON storage | `ms_storage` only |
 
-Licence texts for Catch2 and nlohmann/json are not in the evidence. Checking them is a follow-up before they are added. JUCE is not permissively licensed in the sense of this policy; it is the one exception, confined to adapters.
+The licence texts of Catch2 (Boost Software License 1.0) and nlohmann/json (MIT) were read in `external/` and are recorded in `docs/LICENSING.md`. JUCE is not permissively licensed in the sense of this policy; it is the one exception, confined to adapters.
 
 ### 8.8 Decisions that remain with the owner
 
-- The licence of MidiSurface's own code. The plan recommends Apache-2.0 or MIT, because a copyleft licence would complicate the App Store.
+- Decided 2026-12-20: the licence of MidiSurface's own code is Apache-2.0 (`docs/LICENSING.md`).
 - The final minimum OS, after the G2 measurement (K12).
 - Whether to release the app free or paid. Above USD 20k annual revenue a JUCE Indie licence is needed (USD 800 perpetual per developer).
-- Repository hosting. The CI compiler matrix assumes GitHub Actions.
+- Repository hosting: decided 2026-12-20, GitHub with Actions (`docs/RISKS.md` §6 question 5).
 
 ---
 
@@ -374,7 +374,7 @@ Licence texts for Catch2 and nlohmann/json are not in the evidence. Checking the
 | 20 | Whether outside pull-request authors need seats; cap aggregation across unaffiliated contributors | Contributor policy | Follow-up with JUCE |
 | 21 | Whether `juce_core` carries the same dual licence as other modules | Licence analysis | Follow-up |
 | 22 | Current Apple terms on copyleft apps | Distribution of any copyleft build | Follow-up |
-| 23 | Licences of Catch2 and nlohmann/json | Dependency policy | Follow-up before adding |
+| 23 | Licences of Catch2 and nlohmann/json | Dependency policy | Read 2026-12-20, see `docs/LICENSING.md` |
 | 24 | Android BLE peripheral support | `FUT` platform | Follow-up at `FUT` planning |
 | 25 | Interaction of third-party AGPLv3 JUCE builds with the permissive licence | Licensing clarity | Follow-up |
 | 26 | USB connection hardware needed on iPad/iPhone | User documentation | G4 |

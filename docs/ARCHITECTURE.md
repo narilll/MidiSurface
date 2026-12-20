@@ -50,7 +50,7 @@ The owner's priorities (plan, "Engineering principles"): clean code, correct arc
 | JSON | nlohmann/json, only inside `storage` | Portable, no JUCE; `ValueTree` has no official JSON conversion (REQ-ARCH-023). |
 | Tests | Catch2 v3 and CTest | Better diagnostics than `juce::UnitTest`; tests are the agents' main feedback loop. |
 | MIDI I/O | `juce::MidiInput`/`juce::MidiOutput` in `midi_juce`; Objective-C++ in `platform_apple` where JUCE does not cover the platform (network session on a device, BLE peripheral) | REQ-CONN-008, REQ-ARCH-022. |
-| Licence | Own code permissive; JUCE under the free Starter licence | AGPLv3 JUCE is doubtful on the App Store (ADR-18). |
+| Licence | Own code Apache-2.0; JUCE under the free Starter licence | AGPLv3 JUCE is doubtful on the App Store (ADR-18). |
 
 ### 3.2 Framework comparison
 
@@ -1124,7 +1124,7 @@ Each gate run is recorded in `docs/gates/` (one record per run: date, build, dev
 - **Context:** Reproducible, offline builds with minimal dependencies.
 - **Decision:** JUCE, Catch2 and nlohmann/json as git submodules in `external/`, each pinned to a release tag (versions recorded here at G1). No package manager, no download at configure time. Adding a dependency requires an ADR. Tools that are not linked into the product (documentation and CI checks such as `ajv-cli`) are pinned by exact version in the CI definition and are not vendored in `external/`.
 - **Alternatives:** CMake `FetchContent` (network at configure); system packages (not reproducible).
-- **Consequences:** builds work offline; updates are explicit commits. Licence texts of Catch2 and nlohmann/json are checked before adding them (`PLATFORM_SUPPORT.md` §8.7).
+- **Consequences:** builds work offline; updates are explicit commits. Licence texts of Catch2 and nlohmann/json were checked (`docs/LICENSING.md`).
 - **Related:** REQ-DEV-004, REQ-DEV-006, REQ-DEV-007, REQ-DEV-011.
 
 ### ADR-08 — Threading model and snapshot publication
@@ -1208,11 +1208,11 @@ Each gate run is recorded in `docs/gates/` (one record per run: date, build, dev
 - **Related:** REQ-QUAL-002 to REQ-QUAL-004, REQ-QUAL-010, REQ-QUAL-012, REQ-QUAL-014, REQ-QUAL-016.
 
 ### ADR-18 — Licensing path
-- **Status:** Accepted; the licence of the own code is an owner decision (pending).
+- **Status:** Accepted; the licence of the own code is Apache-2.0 (owner decision, 2026-12-20; `docs/LICENSING.md`).
 - **Context:** Open-source project, App Store distribution later.
-- **Decision:** own code under a permissive licence (Apache-2.0 or MIT recommended); JUCE under the free Starter licence (revenue cap USD 20k); AGPLv3 JUCE not used.
+- **Decision:** own code under Apache-2.0; JUCE under the free Starter licence (revenue cap USD 20k); AGPLv3 JUCE not used.
 - **Alternatives:** AGPLv3 JUCE (doubtful on the App Store); paid JUCE tiers (needed above the cap).
-- **Consequences:** whether Starter permits publishing the app's own source is unverified and must be settled before Stage 0 code is published (PRD §10, conflict 9); contributor seats per JUCE clause 1.7.
+- **Consequences:** whether Starter permits publishing the app's own source is unverified: the vendor confirmation was not requested and the repository was published without it (PRD §10, conflict 9; `docs/LICENSING.md` §2); contributor seats per JUCE clause 1.7.
 - **Related:** REQ-DEV-010, REQ-DEV-011.
 
 ### ADR-19 — Minimum OS versions
@@ -1237,6 +1237,6 @@ Details and risk ratings are in `RISKS.md`.
 | 4 | Is `MidiOutput::sendMessageNow` cheap enough on the main thread under G2 load (its CoreMIDI path takes a lock)? | Synchronous send | G3 |
 | 5 | Does any MIDI work continue while the app is backgrounded or the screen locked? | No teardown on suspend, refresh on resume | G5, G6 |
 | 6 | If rung 3 of the G2 ladder is taken, the JUCE-backed implementations of `AppPaths`, `Scheduler`, `KeepAwake`, `FileExchangeUi` and `BluetoothMidiUi` go with `ui_juce` and are re-implemented in the platform adapter (ADR-01); Swift–C++ interop for presentation models is unverified. | Keep presentation APIs to plain structs, `std::string`, `std::vector`, `std::span` | G2 outcome |
-| 7 | Licence of the own code and Starter's permission to publish it. | ADR-18 | Owner |
+| 7 | Starter's permission to publish the own code (the own-code licence is decided: Apache-2.0). | ADR-18 | Owner |
 | 8 | Does JUCE's kiosk mode hide the status bar, auto-hide the home indicator and defer system edge gestures on all edges on current iPadOS and iOS? | `ui_juce` stays on kiosk mode only (no Objective-C++); a gap found by the Stage 0 check (RISKS.md U27) is decided by an ADR: a limitation in PLATFORM_SUPPORT.md, or a new port in `application` implemented by `platform_apple` | Stage 0 check, device scenario DT-19 |
 | 9 | Do CoreMIDI virtual ports work on hosted macOS CI runners, so the `midi_juce` loopback tests can run in CI? | Run in CI if they do, otherwise on the developer's Mac only | G1 |

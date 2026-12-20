@@ -107,7 +107,7 @@ All risks are `Open` or `Gate pending` in Draft 1. Nothing has been implemented 
 - **Likelihood:** Medium. No clause forbidding publication was found, but the reading is unconfirmed.
 - **Impact:** Critical. It decides whether the repository can be public and whether JUCE can be used at all under the owner's goals.
 - **Early warning:** The vendor's written answer is negative, ambiguous or late; a clause is found to restrict publication of code that links JUCE.
-- **Mitigation:** The question is a pre-condition for publication: no code is published before the vendor confirms in writing (open question 2). The core does not depend on JUCE, so a licence outcome does not change its code.
+- **Mitigation:** The question was planned as a pre-condition for publication (open question 2). On 2026-12-20 the owner made the repository public without the confirmation, which has not been requested; the risk therefore stays open (`docs/LICENSING.md` §2). The core does not depend on JUCE, so a licence outcome does not change its code.
 - **Fallback:** The owner chooses between (a) a paid JUCE tier, (b) AGPLv3 for JUCE without App Store distribution, or (c) the native Swift UI fallback without JUCE.
 - **Settled by:** Owner decision: written confirmation from the JUCE vendor (open question 2), before code is published.
 - **Related:** REQ-DEV-010, REQ-DEV-011; ADR-18; PLATFORM_SUPPORT.md section 8.2; PRD.md section 10 row 9; RISK-04, RISK-05.
@@ -131,9 +131,9 @@ All risks are `Open` or `Gate pending` in Draft 1. Nothing has been implemented 
 - **Likelihood:** Low. The plan avoids the copyleft route. The risk materialises only if the owner chooses a copyleft licence or the vendor forces AGPLv3 (RISK-03).
 - **Impact:** High. A copyleft build could not go to the App Store, the main route to iPad and iPhone users.
 - **Early warning:** A dependency with a copyleft licence is proposed; a contributor supplies code under an incompatible licence.
-- **Mitigation:** The own-code licence is limited to Apache-2.0 or MIT (open question 1). REQ-DEV-011 requires dependencies whose licences allow publishing the source and App Store distribution. Only three dependencies are allowed (REQ-DEV-007). The licences of Catch2 and nlohmann/json are not in the evidence and are checked before they are added.
+- **Mitigation:** The own-code licence is Apache-2.0 (owner decision 1, 2026-12-20; `docs/LICENSING.md`). REQ-DEV-011 requires dependencies whose licences allow publishing the source and App Store distribution. Only three dependencies are allowed (REQ-DEV-007). The licences of Catch2 (Boost Software License 1.0) and nlohmann/json (MIT) are recorded in `docs/LICENSING.md`.
 - **Fallback:** If the vendor route ends at AGPLv3 (RISK-03), distribute outside the App Store or choose a paid JUCE tier or the native Swift UI fallback.
-- **Settled by:** Owner decision 1 (licence of the own code); current Apple terms remain unverified and are re-checked before each release (REQ-DEV-010).
+- **Settled by:** Owner decision 1 (Apache-2.0, decided 2026-12-20); current Apple terms remain unverified and are re-checked before each release (REQ-DEV-010).
 - **Related:** REQ-DEV-007, REQ-DEV-010, REQ-DEV-011; ADR-18; PLATFORM_SUPPORT.md sections 8.6, 8.7; RISK-03.
 
 ### RISK-06 — Free Apple developer account limits
@@ -404,7 +404,7 @@ PRD.md section 10 is the source of truth. This table restates it; if the two dif
 | 6 | §6 "group/container" and §5 "grouping" read as one feature. | Group control MVP (REQ-CTRL-015); wrap-into-group command V1 (REQ-EDIT-012). | PRD.md §10 | RISK-24 |
 | 7 | §6 "absolute or relative control": touch behaviour or MIDI output? | Proposal: both; REQ-CFG-017, REQ-CFG-018 (MVP), REQ-MAP-005 (V1). | PRD.md §10 | none; open question 10 |
 | 8 | §7 "transport and real-time messages as needed" names no messages. | Proposal: Start, Continue, Stop only (REQ-MIDI-013); no clock. | PRD.md §10 | none; open question 9 |
-| 9 | Open source chosen; Starter permission to publish source unverified; AGPLv3 disputed for the App Store. | Not resolved; verify before code is published; owner picks a paid licence, AGPLv3 without App Store, or native Swift UI. | PRD.md §10; ADR-18 | RISK-03, RISK-04, RISK-05 |
+| 9 | Open source chosen; Starter permission to publish source unverified; AGPLv3 disputed for the App Store. | Own-code licence decided (Apache-2.0, 2026-12-20). Starter permission to publish source still unconfirmed by the vendor (not requested; repository already public); if refused, owner picks a paid licence, AGPLv3 without App Store, or native Swift UI. | PRD.md §10; ADR-18 | RISK-03, RISK-04, RISK-05 |
 | 10 | §4 low latency may fail with JUCE's CPU renderer on iPad. | Gate G2 first; ladder: caching and Metal layer, GPU surface inside JUCE, native Swift UI. | PRD.md §10; ADR-01 | RISK-01 |
 | 11 | §15 free Apple account versus features that may need a paid one. | Gate G6; paid account for affected features if it fails (REQ-DEV-005). | PRD.md §10 | RISK-06, RISK-07, RISK-08 |
 | 12 | §2 and §16 mention iOS from the start; §15 verifies iPhone after iPad and Mac. | K11: iPhone in V1; G1 still builds for iOS in Stage 0. | PRD.md §10 | RISK-22, RISK-24 |
@@ -435,12 +435,12 @@ Every item is unverified in Draft 1 and must not be treated as fact in any docum
 | U15 | Free account supports background audio, BLE, local network (PS #15) | When to pay | G6 | Paid account (RISK-06) |
 | U16 | App Review accepts `audio` background mode for MIDI-only app (PS #16) | Virtual ports on App Store | Follow-up at V1 preparation | Ports limited (RISK-08) |
 | U17 | Mac feedback without loops or jitter (PS #17) | Rules K9 | G7 | Change rules (RISK-15) |
-| U18 | Starter permits publishing own source (PS #18) | Open-source plan | Written vendor confirmation, before publication | Other licence path (RISK-03) |
+| U18 | Starter permits publishing own source (PS #18) | Open-source plan | Written vendor confirmation (not requested; repository already public, 2026-12-20) | Other licence path (RISK-03) |
 | U19 | Git submodule is not distribution, clause 1.17 (PS #19) | Repository layout | Same confirmation | Other delivery of JUCE |
 | U20 | Outside PR authors need no seat; cap not aggregated across unaffiliated contributors (PS #20) | Contributor policy | Same confirmation; before opening to contributors | Seats or no outside code (RISK-04) |
 | U21 | `juce_core` has the same dual licence as other modules (PS #21) | Licence analysis | Vendor follow-up | Analysis adjusted |
 | U22 | Current Apple terms on copyleft apps (PS #22) | Copyleft builds | Before each release | Route stays closed (RISK-05) |
-| U23 | Catch2 and nlohmann/json licences fit (PS #23) | Dependency policy | Before adding | Replace dependency |
+| U23 | Catch2 and nlohmann/json licences fit (PS #23) | Dependency policy | Read in `docs/LICENSING.md` (2026-12-20): Boost 1.0 and MIT | Replace dependency |
 | U24 | Android BLE peripheral support (PS #24) | FUT platform | At FUT planning | Absent on Android |
 | U25 | Third-party AGPLv3 JUCE builds versus the permissive licence (PS #25) | Licence clarity | Follow-up | README notice |
 | U26 | USB hardware needed on iPad and iPhone (PS #26) | User documentation | G4 | Documentation only |
@@ -454,9 +454,9 @@ Every item is unverified in Draft 1 and must not be treated as fact in any docum
 
 Each question must be answered by the latest point shown. "Stage 0 code" means any code published in the repository.
 
-**1. Licence of the project's own code.** Context: JUCE Starter and the App Store both require a permissive licence for the own code (RISK-05). Options: Apache-2.0 or MIT. Recommendation: Apache-2.0 for its patent grant; both work. Decide: before Stage 0 code is published.
+**1. Licence of the project's own code.** Context: JUCE Starter and the App Store both require a permissive licence for the own code (RISK-05). Options: Apache-2.0 or MIT. Recommendation: Apache-2.0 for its patent grant; both work. Decide: before Stage 0 code is published. **Decided 2026-12-20:** Apache-2.0, copyright holder "the MidiSurface authors"; recorded in `docs/LICENSING.md` and the root `LICENSE`.
 
-**2. Written vendor confirmation of the Starter tier for a public repository.** Context: RISK-03; the permissive-licence reading of clause 2.3 and the submodule reading of clause 1.17 are inferences. Options: ask the JUCE vendor to confirm in writing that the Starter tier allows a public repository of the app's own source with JUCE as a git submodule. If refused: a paid tier, AGPLv3 without App Store distribution, or native Swift UI without JUCE. Recommendation: ask now; it costs one email and removes the largest legal uncertainty. Decide: before Stage 0 code is published.
+**2. Written vendor confirmation of the Starter tier for a public repository.** Context: RISK-03; the permissive-licence reading of clause 2.3 and the submodule reading of clause 1.17 are inferences. Options: ask the JUCE vendor to confirm in writing that the Starter tier allows a public repository of the app's own source with JUCE as a git submodule. If refused: a paid tier, AGPLv3 without App Store distribution, or native Swift UI without JUCE. Recommendation: ask now; it costs one email and removes the largest legal uncertainty. Decide: before Stage 0 code is published. **Status 2026-12-20:** the confirmation has not been requested or obtained; the owner made the repository public without it. This question and RISK-03 stay open (`docs/LICENSING.md` §2).
 
 **3. Free or paid app, donations, and the JUCE tier.** Context: RISK-04; the Starter cap is USD 20k of revenue or funding in 12 months and donations count. Options: free without donations (Starter); free with donations (Starter, watch the cap); paid app (Indie, USD 800 perpetual per developer, once the cap is passed). Recommendation: stay on Starter until the cap is approached and plan the Indie purchase from the first revenue. Decide: before the MVP release.
 

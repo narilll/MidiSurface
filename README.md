@@ -67,8 +67,8 @@ Projects are single JSON files. The schema is [`docs/schema/project.schema.json`
 
 ## Open decisions
 
-The open questions are in [`docs/RISKS.md`](docs/RISKS.md); two block publishing code: the licence of the project's own code, and written confirmation of the JUCE licence terms for a public repository.
+The open questions are in [`docs/RISKS.md`](docs/RISKS.md); one concerns licensing: written confirmation of the JUCE licence terms for a public repository has not been obtained ([`docs/LICENSING.md`](docs/LICENSING.md)).
 
 ## Licence
 
-Not yet chosen. See `docs/RISKS.md`.
+The project's own code is licensed under Apache-2.0; see [`LICENSE`](LICENSE) and [`docs/LICENSING.md`](docs/LICENSING.md), which also lists the dependency licences. Building the app needs your own JUCE licence; this is not legal advice.
