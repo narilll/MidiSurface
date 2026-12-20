@@ -11,7 +11,9 @@
 #                                                         tokens and test vectors are literals
 #   cppcoreguidelines-pro-bounds-avoid-unchecked-container-access
 #                                                         operator[] is allowed; tests index freely
-#   misc-include-cleaner                                  cannot see through Catch2 macros
+#   misc-include-cleaner                                  cannot name the header of a Catch2 macro
+#                                                         (only test files use them; revisit with
+#                                                         a tests/.clang-tidy)
 #   misc-use-anonymous-namespace                          fires on TEST_CASE's generated statics
 #   modernize-use-designated-initializers, modernize-use-ranges, modernize-use-nodiscard,
 #   modernize-use-trailing-return-type                    style choices the project does not make
@@ -49,6 +51,11 @@ Checks: >
   -readability-use-anyofallof
 WarningsAsErrors: '*'
 HeaderFilterRegex: '.*/(modules|adapters|app|tools|tests)/.*'
+# external/JUCE/modules matches the filter above; third-party headers are never reported.
+ExcludeHeaderFilterRegex: '.*/external/.*'
+# Reasons for the options below: the default cognitive-complexity threshold of 25 is exceeded by
+# the architecture scanner (37) and by Catch2 test cases, whose macros add nesting; pointer
+# conditions (`if (p)`) are idiomatic; plain aggregates (structs of public fields) are intended.
 CheckOptions:
   readability-function-cognitive-complexity.Threshold: 40
   readability-implicit-bool-conversion.AllowPointerConditions: true

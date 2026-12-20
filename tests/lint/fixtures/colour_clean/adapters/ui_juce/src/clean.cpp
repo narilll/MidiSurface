@@ -8,3 +8,10 @@ void draw(const Theme& theme, juce::Graphics& g, int index)
     constexpr unsigned mask = 0xff;
     constexpr unsigned flags = 0x10000;
 }
+// Accepted: indexing and expressions without literal arguments.
+void more(const Theme& theme, juce::Graphics& g, int i)
+{
+    g.setColour(juce::Colour(theme.track[0]));
+    juce::Colour c{theme.slot[i]};
+    juce::Colour toColour(const Rgba& rgba);
+}

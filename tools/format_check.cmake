@@ -8,7 +8,8 @@ endif()
 set(files "")
 foreach(dir IN ITEMS modules adapters app tools tests)
     file(GLOB_RECURSE found "${ROOT}/${dir}/*.cpp" "${ROOT}/${dir}/*.h" "${ROOT}/${dir}/*.hpp"
-                            "${ROOT}/${dir}/*.mm")
+                            "${ROOT}/${dir}/*.ipp" "${ROOT}/${dir}/*.inl" "${ROOT}/${dir}/*.cc"
+                            "${ROOT}/${dir}/*.cxx" "${ROOT}/${dir}/*.mm")
     list(APPEND files ${found})
 endforeach()
 list(FILTER files EXCLUDE REGEX "/fixtures/")

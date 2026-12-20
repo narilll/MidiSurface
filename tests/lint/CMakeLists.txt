@@ -20,8 +20,8 @@ ms_lint_fixture(format_violation "format_violation.cpp:[0-9]+:[0-9]+: error: cod
 ms_lint_fixture(global_mutable "cppcoreguidelines-avoid-non-const-global-variables"
     ${MS_CLANG_TIDY_EXECUTABLE} --quiet ${lint_dir}/fixtures/global_mutable.cpp -- -std=c++20)
 
-foreach(kind IN ITEMS hex_string hex_int juce_ctor juce_factory)
-    ms_lint_fixture(colour_literal_${kind} "(hex colour literal|literal-built juce::Colour)"
+foreach(kind IN ITEMS hex_string hex_int juce_ctor juce_factory named grey cast_brace cast_static)
+    ms_lint_fixture(colour_literal_${kind} "(hex colour literal|literal-built juce::Colour|named juce::Colours colour)"
         ${CMAKE_COMMAND} -DROOT=${lint_dir}/fixtures/colour_${kind} -P ${PROJECT_SOURCE_DIR}/tools/colour_literal_check.cmake)
 endforeach()
 add_test(NAME lint.colour_clean

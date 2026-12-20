@@ -985,9 +985,10 @@ docs/                  this documentation
 ### 15.3 Formatter and linter (REQ-QUAL-016)
 - `.clang-format` at the root (LLVM base, 4-space indent, 100 columns, include blocks sorted: own module, `ms/`, third-party, standard). CTest test `format_check` runs `clang-format --dry-run --Werror` over sources.
 - `.clang-tidy` at the root: `bugprone-*`, `cert-*`, `concurrency-*`, `cppcoreguidelines-*`, `misc-*`, `modernize-*`, `performance-*`, `readability-*` with a short documented exclusion list; `WarningsAsErrors: '*'`; enabled through `CMAKE_CXX_CLANG_TIDY` in `macos-debug` and the CI lint job; `.mm` files excluded. `cppcoreguidelines-avoid-non-const-global-variables` backs REQ-ARCH-016.
+- The `tests/lint` tests are registered only when `MS_CORE_ONLY` is `OFF`: they need `llvm@22`, which the GCC and MSVC core jobs lack (§15.7 runs formatting in the macOS Format job).
 - `format_check` is `tools/format_check.cmake`; it skips `external/` and every `fixtures/` folder (they hold deliberately wrong files). The `.clang-tidy` exclusion list and its reasons are in the file.
 - Each check has fixtures that must be rejected for their own reason (`tests/lint/`, CTest names `lint.*`: `format_violation`, `global_mutable`, `colour_literal_*`, and `colour_clean`, which must pass).
-- CTest test `colour_literal_check` (a script in `tools/`) rejects hexadecimal colour literals and literal-built `juce::Colour` values under `adapters/ui_juce/src` (DESIGN_SYSTEM P5).
+- CTest test `colour_literal_check` (a script in `tools/`) rejects hexadecimal colour literals, named `juce::Colours::*` colours and `juce::Colour` values built from literals (constructor, brace form or factory such as `fromRGB` or `greyLevel`, also behind a cast) under `adapters/ui_juce/src`; it is a text scan with the known gaps listed in the script header (DESIGN_SYSTEM P5).
 
 ### 15.4 Presets (`CMakePresets.json`)
 
