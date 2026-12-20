@@ -37,7 +37,7 @@ Catch2 naming for every kind: the test case name is `<Subject> <behaviour>[ when
 
 ### 3.2 Contract
 - **Purpose:** prove that every implementation of a port, real or double, is substitutable (REQ-QUAL-005).
-- **Location:** suite `tests/contract/<Port>Contract.h` exposing `run<Port>Contract(Factory)`; instantiated in `<Implementation>ContractTests.cpp` of the implementer's test target (doubles in the owner module, real implementations in their module or adapter).
+- **Location:** suite `tests/contract/<Port>Contract.h` exposing `run<Port>Contract(Factory)`, which uses `SECTION`s and runs inside one `TEST_CASE` per implementation named `contract.<Port>: <Implementation>` with tags `[contract][<Port>]` (the owner's test target has `tests/contract` on its include path); instantiated in `<Implementation>ContractTests.cpp` of the implementer's test target (doubles in the owner module, real implementations in their module or adapter).
 - **May touch:** only the port interface. Real implementations of file-backed ports use a fresh temporary directory per case. **Must not:** depend on implementation details or on a specific implementation's timing.
 - **Example:** `"contract.MidiReceiver: no callback runs after close returns"`, tags `[contract][MidiReceiver]`.
 - **Runs:** doubles and pure implementations on all CI jobs; adapter implementations on macOS only (label `adapter`).
