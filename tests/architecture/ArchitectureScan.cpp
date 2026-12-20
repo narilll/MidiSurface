@@ -369,6 +369,9 @@ private:
     }
 
     void checkTests(const Module& m) {
+        if (m.layer == "composition") {
+            return;  // AR-10: the composition layer is tested in tests/integration/ (§6.4, §15.6)
+        }
         const fs::path dir = cfg_.root / m.dir / "tests";
         bool found = false;
         if (fs::is_directory(dir)) {

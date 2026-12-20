@@ -1,0 +1,2 @@
+foundation domain - modules/foundation/include,modules/foundation/src
+app composition foundation app/include,app/src

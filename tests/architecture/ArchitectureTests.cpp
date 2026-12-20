@@ -62,6 +62,7 @@ TEST_CASE("AR-4 reports an OS header in a pure module and a .mm file outside pla
           "[architecture][AR-4]") {
     requireOnly("ar4", "AR-4", "modules/foundation/include/ms/foundation/A.h", 3);
     requireOnly("ar4_mm", "AR-4", "adapters/midi_juce/src/X.mm", 1);
+    requireOnly("ar4_mm_app", "AR-4", "app/src/X.mm", 1);
     requireOnly("ar4_case", "AR-4", "modules/foundation/include/ms/foundation/A.h", 3);
     requireOnly("ar4_coremidi", "AR-4", "adapters/midi_juce/src/J.cpp", 1);
 }
@@ -69,6 +70,7 @@ TEST_CASE("AR-4 reports an OS header in a pure module and a .mm file outside pla
 TEST_CASE("AR-5 reports nlohmann outside storage src", "[architecture][AR-5]") {
     requireOnly("ar5", "AR-5", "adapters/midi_juce/src/J.cpp", 2);
     requireOnly("ar5_path", "AR-5", "adapters/midi_juce/src/J.cpp", 2);
+    requireOnly("ar5_app", "AR-5", "app/src/A.cpp", 2);  // app is scanned like a module
 }
 
 TEST_CASE("AR-6 reports platform conditional compilation in a pure module",
@@ -93,6 +95,9 @@ TEST_CASE("AR-9 reports a port without a contract suite", "[architecture][AR-9]"
 
 TEST_CASE("AR-10 reports a module without tests", "[architecture][AR-10]") {
     requireOnly("ar10", "AR-10", "manifest.txt", 2);
+    // only the composition layer is exempt (its tests are in tests/integration/)
+    requireOnly("ar10_adapter", "AR-10", "manifest.txt", 2);
+    CHECK(scanFixture("ar10_composition").empty());
 }
 
 TEST_CASE("Clean fixture passes every rule", "[architecture][clean]") {

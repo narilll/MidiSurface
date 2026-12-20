@@ -4,13 +4,12 @@
 #include <juce_events/juce_events.h>
 
 TEST_CASE("CompositionRoot constructs and shuts down cleanly", "[integration]") {
-    // Not a JUCE application process: the test brings up the message manager itself.
+    // Not a JUCE application process: the test brings up the message manager itself. It needs a GUI
+    // session with a screen, because the root opens the main window exactly as the application
+    // does.
     const juce::ScopedJuceInitialiser_GUI juce;
     {
-        ms::app::CompositionRoot root{{.showMainWindow = false}};
-        REQUIRE(root.hasMainWindow());
-        REQUIRE_FALSE(root.mainWindowVisible());
-        root.shutdown();
-        REQUIRE_FALSE(root.hasMainWindow());
-    }
+        const ms::app::CompositionRoot root;
+        REQUIRE(root.mainWindowVisible());
+    }  // the destructor is the shutdown; sanitizers and JUCE's leak detector watch it
 }

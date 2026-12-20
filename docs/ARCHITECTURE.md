@@ -334,7 +334,7 @@ A module may include public headers only of the modules listed; CMake links only
 | `midi_juce` | adapter | foundation, midi, routing; JUCE non-GUI modules (through `ms_juce`) |
 | `platform_apple` | adapter | foundation, application; Apple system frameworks (link items `-framework <Name>`) |
 | `ui_juce` | adapter | presentation and public types of lower modules; JUCE GUI modules (through `ms_juce`) |
-| `app` | composition | everything |
+| `app` | composition | everything; JUCE (through `ms_juce`) |
 
 ### 6.2 Rules
 
@@ -397,7 +397,7 @@ CMake alone cannot enforce the matrix: PUBLIC linkage is transitive, so `layout`
 | AR-7 | `midi`, `routing` and `midi_juce` have no path to `presentation` or `ui_juce` in the manifest graph | REQ-ARCH-008 |
 | AR-8 | The manifest graph is acyclic and every edge points to the same or an inner layer | REQ-ARCH-002 |
 | AR-9 | Every port listed in `tests/architecture/ports.txt` (one name per line, mirroring §7.2; it starts empty and the task that adds a port adds its line) has `tests/contract/<Port>Contract.h` | REQ-QUAL-005 |
-| AR-10 | Every module has a `tests/` folder with at least one test file | REQ-QUAL-001 |
+| AR-10 | Every module has a `tests/` folder with at least one test file; the composition layer (`app`) is exempt, its tests are in `tests/integration/` (§15.6) | REQ-QUAL-001 |
 
 Self-test: `tests/architecture/fixtures/` holds a miniature tree with one deliberate violation per rule; the test asserts each is detected.
 
@@ -957,7 +957,7 @@ CMakeLists.txt  CMakePresets.json
 cmake/                 helper functions (ModuleMatrix.cmake, MsModule.cmake, warnings, sanitizers, coverage)
 modules/<name>/        pure C++20 modules: CMakeLists.txt, include/ms/<name>/, src/, tests/ (tests/doubles/)
 adapters/<name>/       midi_juce, platform_apple, ui_juce (same inner layout)
-app/                   composition root, GUI application target `MidiSurface`; `ms_app_root` (static library: `CompositionRoot`) is no matrix module, so tests/integration links it
+app/                   composition root (module `app`, library `ms_app`) and the GUI application target `MidiSurface`; `main` and the application class are in app/main/
 tests/                 cross-module suites: contract/, integration/, architecture/, golden/, smoke/
 tools/                 developer scripts (coverage report) and two tool targets:
   gate_bench/          device-side gate application `gate_bench` (gates G2, G3, G4, G5, G7)
@@ -1000,6 +1000,7 @@ All nine presets are committed in `CMakePresets.json` (schema version 6); there 
 | `MS_SANITIZER` | `""` (default), `address` (ASan + UBSan), `thread` | `ms_add_module`: compile and link options on module, doubles and test targets |
 | `MS_EXPECT_COMPILER_ID` | `""` (default), `GNU`, `MSVC` | root `CMakeLists.txt`: configure fails when `CMAKE_CXX_COMPILER_ID` differs; `core-linux-gcc` sets `GNU`, `core-windows-msvc` sets `MSVC`, so a core job cannot pass under another compiler; `-DMS_EXPECT_COMPILER_ID=` (empty) on the command line switches the check off for a local core-only configure with another compiler |
 | `MS_TEST_SEED` | empty (default) or an integer | root `CMakeLists.txt`: when set, every `catch_discover_tests` call passes `--rng-seed <seed>` (CI: the run number; TESTING.md §12) |
+| `CMAKE_OSX_DEPLOYMENT_TARGET` | empty (default) or a version | root `CMakeLists.txt`, before `project()`: empty becomes 12.0, or 16.0 when `CMAKE_SYSTEM_NAME` is `iOS` (ADR-19; the core presets on Linux and Windows also store 12.0 and ignore it) |
 | `MS_COVERAGE` | `ON`/`OFF` | `ms_add_module`: `-fprofile-instr-generate -fcoverage-mapping`; `tests/` adds `coverage_gate` when `BUILD_TESTING` is `ON` |
 | `MS_CLANG_TIDY` | `ON`/`OFF` | root `CMakeLists.txt` through `cmake/ClangTools.cmake`: finds `clang-tidy` from Homebrew `llvm@22` (§15.3; its keg is searched first, then the `PATH`; configure fails when it is missing) and sets `CMAKE_CXX_CLANG_TIDY` after `external/` is added, so only own C++ sources are checked (`.mm` files are OBJCXX and excluded) |
 | `BUILD_TESTING` | `ON`/`OFF` (CTest's variable) | `ms_add_module`: builds `ms_<name>_doubles` and `ms_<name>_tests` and calls `catch_discover_tests` only when `ON`; root adds `tests/` only when `ON` |
@@ -1026,7 +1027,7 @@ Intended commands: `cmake --preset macos-debug`, `cmake --build --preset macos-d
 ### 15.6 Test layout
 - `modules/<name>/tests/` → `ms_<name>_tests` (labels `unit`, `contract`, `stress`).
 - `tests/contract/` → header-only contract suites, instantiated by implementers' test targets.
-- `tests/integration/` → `tests_integration`: MIDI loopback through virtual ports on macOS (REQ-QUAL-006, REQ-NFR-005), atomic file writes, composition-root smoke test.
+- `tests/integration/` → `tests_integration`: MIDI loopback through virtual ports on macOS (REQ-QUAL-006, REQ-NFR-005), atomic file writes, composition-root smoke test (it needs a GUI session with a screen: it opens the main window; hosted macOS runners have one, taken from the JUCE sources, to be confirmed by the first CI run).
 - `tests/architecture/` → `tests_architecture` (§6.4).
 - `tests/smoke/` → `tests_smoke`: toolchain smoke test (C++20 compiles and runs); CTest prefix `smoke.`, label `unit`; built in every preset with tests.
 - `tests/golden/` → `tests_golden` (macOS): every control type in every visual state through `DrawListRenderer` with JUCE's software renderer, plus whole screens; matrix and tolerance in `TESTING.md` (REQ-QUAL-008).

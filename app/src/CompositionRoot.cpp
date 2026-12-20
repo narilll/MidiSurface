@@ -14,8 +14,12 @@ public:
                                juce::LookAndFeel::getDefaultLookAndFeel().findColour(
                                    juce::ResizableWindow::backgroundColourId),
                                juce::DocumentWindow::allButtons) {
+#if JUCE_IOS
+        setFullScreen(true);
+#else
         setResizable(true, false);
         centreWithSize(1024, 768);
+#endif
     }
 
     void closeButtonPressed() override {
@@ -27,21 +31,12 @@ public:
 
 }  // namespace
 
-CompositionRoot::CompositionRoot(const Options& options)
-    : mainWindow_(std::make_unique<MainWindow>()) {
-    if (options.showMainWindow) {
-        mainWindow_->setVisible(true);
-    }
+CompositionRoot::CompositionRoot() : mainWindow_(std::make_unique<MainWindow>()) {
+    mainWindow_->setVisible(true);
 }
 
 CompositionRoot::~CompositionRoot() = default;
 
-bool CompositionRoot::hasMainWindow() const { return mainWindow_ != nullptr; }
-
-bool CompositionRoot::mainWindowVisible() const {
-    return mainWindow_ != nullptr && mainWindow_->isVisible();
-}
-
-void CompositionRoot::shutdown() { mainWindow_.reset(); }
+bool CompositionRoot::mainWindowVisible() const { return mainWindow_->isVisible(); }
 
 }  // namespace ms::app

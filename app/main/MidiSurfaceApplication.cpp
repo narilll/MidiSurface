@@ -3,7 +3,7 @@
 namespace ms::app {
 
 void MidiSurfaceApplication::initialise(const juce::String& /*commandLine*/) {
-    root_ = std::make_unique<CompositionRoot>(CompositionRoot::Options{});
+    root_ = std::make_unique<CompositionRoot>();
 }
 
 void MidiSurfaceApplication::shutdown() { root_.reset(); }
