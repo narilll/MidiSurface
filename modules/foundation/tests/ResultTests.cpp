@@ -40,6 +40,79 @@ TEST_CASE("Result moves its value out of an rvalue", "[unit][foundation]") {
     REQUIRE(moved == "payload");
 }
 
+namespace {
+Result<std::vector<std::string>> makeNames() { return std::vector<std::string>{"alpha", "beta", "gamma"}; }
+Result<std::vector<std::string>> makeFailure() { return makeError("E_NONE"); }
+}  // namespace
+
+TEST_CASE("Result keeps a value usable in a range-for over a temporary", "[unit][foundation]") {
+    std::string joined;
+    for (const auto& name : makeNames().value()) {
+        joined += name;
+    }
+    REQUIRE(joined == "alphabetagamma");
+}
+
+TEST_CASE("Result keeps an error usable in a range-for over a temporary", "[unit][foundation]") {
+    Error e = makeError("E_LOOP");
+    e.issues.push_back({IssueSeverity::error, "E_A", "/a", "a"});
+    e.issues.push_back({IssueSeverity::error, "E_B", "/b", "b"});
+    const auto fail = [&e]() -> Result<int> { return e; };
+    const auto failVoid = [&e]() -> Result<void> { return e; };
+    std::string codes;
+    for (const auto& issue : fail().error().issues) {
+        codes += issue.code;
+    }
+    for (const auto& issue : failVoid().error().issues) {
+        codes += issue.code;
+    }
+    REQUIRE(codes == "E_AE_BE_AE_B");
+    REQUIRE(makeFailure().error().code == "E_NONE");
+}
+
+TEST_CASE("map on a named Result transforms only values", "[unit][foundation]") {
+    const Result<int> good{21};
+    const auto doubled = good.map([](int v) { return v * 2; });
+    REQUIRE(doubled.ok());
+    REQUIRE(doubled.value() == 42);
+    REQUIRE(good.value() == 21);  // the source is untouched
+
+    bool called = false;
+    const Result<int> bad{makeError("E_X")};
+    const auto failed = bad.map([&called](int v) {
+        called = true;
+        return v;
+    });
+    REQUIRE_FALSE(failed.ok());
+    REQUIRE(failed.error().code == "E_X");
+    REQUIRE_FALSE(called);
+}
+
+TEST_CASE("andThen on a named Result stops at the first error", "[unit][foundation]") {
+    const auto half = [](int v) -> Result<int> {
+        if (v % 2 != 0) {
+            return makeError("E_ODD");
+        }
+        return v / 2;
+    };
+    const Result<int> good{8};
+    REQUIRE(good.andThen(half).andThen(half).value() == 2);
+
+    const Result<int> odd{3};
+    const auto failed = odd.andThen(half);
+    REQUIRE_FALSE(failed.ok());
+    REQUIRE(failed.error().code == "E_ODD");
+
+    int calls = 0;
+    const Result<int> bad{makeError("E_FIRST")};
+    const auto skipped = bad.andThen([&calls, &half](int v) {
+        ++calls;
+        return half(v);
+    });
+    REQUIRE(skipped.error().code == "E_FIRST");
+    REQUIRE(calls == 0);
+}
+
 TEST_CASE("map transforms only values", "[unit][foundation]") {
     const auto doubled = Result<int>{21}.map([](int v) { return v * 2; });
     REQUIRE(doubled.ok());

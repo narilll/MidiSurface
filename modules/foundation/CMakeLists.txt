@@ -6,10 +6,12 @@ if(BUILD_TESTING)
     add_library(ms_foundation_discarded_result OBJECT EXCLUDE_FROM_ALL compile_fail/discarded_result.cpp)
     target_link_libraries(ms_foundation_discarded_result PRIVATE ms_foundation)
     ms_apply_warnings(ms_foundation_discarded_result)
-    add_test(NAME discarded_result
+    add_test(NAME foundation.discarded_result
         COMMAND ${CMAKE_COMMAND}
             -DBINARY_DIR=${CMAKE_BINARY_DIR} -DTARGET=ms_foundation_discarded_result
             -DCONFIG=$<CONFIG> "-DEXPECT=nodiscard|unused-result|ignoring return value|C4834"
             -P ${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/expect_compile_fail.cmake)
-    set_tests_properties(discarded_result PROPERTIES LABELS "unit;foundation")
+    # the script runs a nested build of this tree: serialise it with other such tests under ctest -j
+    set_tests_properties(foundation.discarded_result PROPERTIES LABELS "unit;foundation"
+                         RESOURCE_LOCK ms_build_tree)
 endif()

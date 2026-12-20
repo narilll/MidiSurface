@@ -31,7 +31,9 @@ public:
         assert(ok());
         return *std::get_if<0>(&data_);
     }
-    [[nodiscard]] T&& value() && noexcept {
+    // The rvalue overloads return by value: a reference into a temporary Result would dangle in
+    // `for (auto& x : f().value())`.
+    [[nodiscard]] T value() && noexcept(std::is_nothrow_move_constructible_v<T>) {
         assert(ok());
         return std::move(*std::get_if<0>(&data_));
     }
@@ -44,7 +46,7 @@ public:
         assert(!ok());
         return *std::get_if<1>(&data_);
     }
-    [[nodiscard]] E&& error() && noexcept {
+    [[nodiscard]] E error() && noexcept(std::is_nothrow_move_constructible_v<E>) {
         assert(!ok());
         return std::move(*std::get_if<1>(&data_));
     }
@@ -94,7 +96,7 @@ public:
         assert(!ok());
         return *error_;
     }
-    [[nodiscard]] E&& error() && noexcept {
+    [[nodiscard]] E error() && noexcept(std::is_nothrow_move_constructible_v<E>) {
         assert(!ok());
         return std::move(*error_);
     }

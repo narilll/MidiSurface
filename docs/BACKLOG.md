@@ -71,7 +71,7 @@ Tasks not listed are `todo`. Agents add or update a row when a task changes stat
 |---|---|---|---|
 | T-001 | awaiting human | 2026-12-20 | AC1 to AC5 pass on macOS (AppleClang 21, CMake 4.5). AC6 `[iOS]` (`cmake --preset ios-sim`) left for the owner: needs full Xcode, here the Xcode generator is unavailable (command-line tools only). |
 | T-002 | done | 2026-12-20 | AC1 to AC4 pass on macOS (fixture tests `cmake.*`, core-only configure, asan and coverage flags). |
-| T-003 | done | 2026-12-20 | AC1 and AC2 pass on macOS (9 foundation tests; `discarded_result` fails to compile as expected). GCC and MSVC not run here (CI later). |
+| T-003 | done | 2026-12-20 | AC1 and AC2 pass on macOS (9 foundation tests; `discarded_result` fails to compile as expected). GCC and MSVC not run here (CI later). Compile-fail fixtures use `modules/foundation/compile_fail/expect_compile_fail.cmake` (build must fail with a matching diagnostic) instead of a bare `WILL_FAIL`; the CTest name is `foundation.discarded_result`. |
 
 ---
 
