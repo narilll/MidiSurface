@@ -379,7 +379,7 @@ All risks are `Open` or `Gate pending` in Draft 1. Nothing has been implemented 
 ### RISK-26 — Three-compiler builds depend on hosted CI
 
 - **Category:** Process
-- **Description:** GCC and MSVC builds run only in CI (GitHub Actions); the owner develops on a Mac with AppleClang. The repository host is not yet chosen. Without CI the portability guarantee is unchecked. Source: plan (Portability, owner decisions).
+- **Description:** GCC and MSVC builds run only in CI (GitHub Actions); the owner develops on a Mac with AppleClang. The repository host is GitHub (owner decision, 2026-12-20). Without CI the portability guarantee is unchecked. Source: plan (Portability, owner decisions).
 - **Likelihood:** Medium.
 - **Impact:** Medium. The core can drift to one compiler.
 - **Early warning:** CI is not configured by the start of Stage 0; a core change builds only with AppleClang.
@@ -462,7 +462,7 @@ Each question must be answered by the latest point shown. "Stage 0 code" means a
 
 **4. Whether outside contributions are accepted.** Context: every person modifying JUCE-dependent code needs a seat (clause 1.7); outside authors are unverified (U20). Options: accept contributions to the pure modules only; accept all; accept none. Recommendation: no outside code contributions until the vendor answers question 2 and the seat question. Decide: before the repository is opened to contributors.
 
-**5. Repository host and CI.** Context: RISK-26; the three-compiler matrix assumes GitHub Actions. Options: GitHub with Actions; another host with equivalent CI. Recommendation: GitHub with Actions, as the plan assumes. Decide: before Stage 0 starts.
+**5. Repository host and CI.** Context: RISK-26; the three-compiler matrix assumes GitHub Actions. Options: GitHub with Actions; another host with equivalent CI. Recommendation: GitHub with Actions, as the plan assumes. Decide: before Stage 0 starts. **Decided 2026-12-20:** GitHub with Actions; the repository is public.
 
 **6. When to join the paid Apple Developer Program.** Context: RISK-06; USD 99 per year; needed for TestFlight, the App Store and notarisation. Options: now; when G6 fails; at V1. Recommendation: wait for G6 and join earlier if it fails. Decide: at the latest before V1; earlier if gate G6 fails.
 
