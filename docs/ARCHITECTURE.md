@@ -331,9 +331,9 @@ A module may include public headers only of the modules listed; CMake links only
 | `diagnostics` | application logic | foundation, midi |
 | `application` | application logic | all domain modules and all application-logic modules above |
 | `presentation` | presentation | application and every module below it |
-| `midi_juce` | adapter | foundation, midi, routing; JUCE non-GUI modules |
-| `platform_apple` | adapter | foundation, application; Apple system frameworks |
-| `ui_juce` | adapter | presentation and public types of lower modules; JUCE GUI modules |
+| `midi_juce` | adapter | foundation, midi, routing; JUCE non-GUI modules (through `ms_juce`) |
+| `platform_apple` | adapter | foundation, application; Apple system frameworks (link items `-framework <Name>`) |
+| `ui_juce` | adapter | presentation and public types of lower modules; JUCE GUI modules (through `ms_juce`) |
 | `app` | composition | everything |
 
 ### 6.2 Rules
@@ -372,11 +372,13 @@ The root adds modules with `ms_add_modules_from(<dir> <layers...>)`, which calls
 `ms_add_module` (in `cmake/MsModule.cmake`):
 
 - creates `ms_<name>` and alias `ms::<name>`; `include/` PUBLIC, `src/` private;
-- links `ms_<dep>` PUBLIC as the matrix says; third-party libraries are linked PRIVATE (JUCE modules must be) and their include paths and compile definitions are re-exported as INTERFACE for `THIRD_PARTY` (not `THIRD_PARTY_PRIVATE`); a module missing from the matrix is a configure error, and so is any link of `ms_<name>` to a library outside its matrix row, checked at the end of configure (also when a module's own `CMakeLists.txt` adds it) and a third-party target that does not exist; `OBJCXX ON` is refused for every module but `platform_apple`, and the root enables `OBJC OBJCXX` at file scope on Apple hosts;
+- links `ms_<dep>` PUBLIC as the matrix says; third-party libraries of the row are linked PRIVATE and, for `THIRD_PARTY` (not `THIRD_PARTY_PRIVATE`), their include paths and compile definitions are re-exported as INTERFACE; the row of `midi_juce` and `ui_juce` names `ms_juce` (below), never a JUCE module; a row flagged `APPLE_FRAMEWORKS` (`platform_apple` only, mirroring §6.1) may also link items of the form `"-framework <Name>"` in its module's own `CMakeLists.txt`, which every other row may not; a module missing from the matrix is a configure error, and so is any link of `ms_<name>` to a library outside its matrix row, checked at the end of configure (also when a module's own `CMakeLists.txt` adds it) and a third-party target that does not exist; `OBJCXX ON` is refused for every module but `platform_apple`, and the root enables `OBJC OBJCXX` at file scope on Apple hosts;
 - supports incremental build-up: modules are added in matrix order, and a matrix dependency is linked only if its target already exists, so adding a later module never changes this helper or an earlier module's `CMakeLists.txt`; `adapters/` and `app/` are skipped when `MS_CORE_ONLY=ON`;
-- applies warnings (§15.2) and the preset's cache variables `MS_SANITIZER` and `MS_COVERAGE` (§15.4) as compile and link options of `ms_<name>`, `ms_<name>_doubles` and `ms_<name>_tests`; refuses `OBJCXX` and unlisted third-party libraries for pure layers;
+- applies warnings (§15.2) and the preset's cache variables `MS_SANITIZER` and `MS_COVERAGE` (§15.4) as compile and link options of `ms_<name>`, `ms_<name>_doubles` and `ms_<name>_tests`;
 - only when `BUILD_TESTING` is `ON`: builds `ms_<name>_doubles` from `tests/doubles/` and `ms_<name>_tests` from `tests/*.cpp` with `Catch2::Catch2WithMain`, registered by `catch_discover_tests(... TEST_PREFIX "<name>." ADD_TAGS_AS_LABELS)`: every Catch2 tag becomes a CTest label (`unit`, `contract`, `stress`, `integration`, `adapter`, `snapshot`, ids);
 - writes `<build>/ms_module_manifest.txt` (module, layer, allowed dependencies, source roots) for the architecture test: one line per added module, four columns separated by one space: `<module> <layer> <dependencies comma-separated, - if none> <source roots comma-separated, relative to the source root>`, for example `midi domain foundation modules/midi/include,modules/midi/src`.
+
+**JUCE is built once.** `cmake/MsJuce.cmake`, included by the root right after `add_subdirectory(external/JUCE juce SYSTEM)` (never with `MS_CORE_ONLY=ON`), defines the static library `ms_juce`: it links the JUCE modules listed in `MS_JUCE_MODULES` PRIVATE (default `juce_core`, `juce_events`, `juce_audio_basics`, `juce_audio_devices`, `juce_graphics`, `juce_gui_basics`, `juce_audio_utils`), carries none of the project's warning or coverage flags (JUCE sources are not our own code, §15.2) but the `MS_SANITIZER` flags, exports its include directories as `SYSTEM INTERFACE` and its compile definitions as `INTERFACE` (JUCE's documented pattern for static libraries), and is `EXCLUDE_FROM_ALL`, so it compiles only once a target links it. A `midi_juce`, `ui_juce` or `app` task that needs another JUCE module adds it to `MS_JUCE_MODULES` in `cmake/MsJuce.cmake`; this is within that task's scope. Which JUCE headers a module may include is not a linking matter: the architecture test enforces it (AR-2, AR-3).
 
 CMake alone cannot enforce the matrix: PUBLIC linkage is transitive, so `layout` (allowed: foundation, model) sees the include path of `midi` through `model`. The architecture test closes this gap.
 
@@ -958,7 +960,7 @@ tests/                 cross-module suites: contract/, integration/, architectur
 tools/                 developer scripts (coverage report) and two tool targets:
   gate_bench/          device-side gate application `gate_bench` (gates G2, G3, G4, G5, G7)
   midi_peer/           command-line MIDI peer on the Mac `midi_peer` (gates G4, G5, G7; REQ-NFR-005)
-external/              JUCE (git submodule, pinned tag), Catch2, nlohmann_json (pinned)
+external/              JUCE (git submodule, pinned tag; added `SYSTEM`, built once as `ms_juce`), Catch2, nlohmann_json (pinned)
 docs/                  this documentation
   gates/               one record per gate run (§16.0)
   device-tests/        recorded device-scenario results (REQ-QUAL-011, REQ-DEV-008)
@@ -973,7 +975,7 @@ docs/                  this documentation
 - CMake 3.25 or later (presets schema 6); Ninja for macOS, Linux and Windows builds; Xcode generator for iOS. On the Mac, CMake and Ninja come from Homebrew.
 - Tool sources on the Mac: `clang-tidy` and `clang-format` from Homebrew `llvm@22` (the Xcode command-line tools ship no `clang-tidy`; one source keeps formatting identical on the developer's Mac and in CI); `llvm-cov` and `llvm-profdata` from the Xcode toolchain through `xcrun`, because they must match AppleClang's profile format.
 
-### 15.2 Warnings (own targets only; third-party headers are `SYSTEM`)
+### 15.2 Warnings (own targets only; third-party headers are `SYSTEM`; JUCE is compiled once as `ms_juce` without these flags, §6.3)
 - Clang/AppleClang: `-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wnon-virtual-dtor -Wold-style-cast -Woverloaded-virtual -Wnull-dereference -Wdouble-promotion -Wimplicit-fallthrough -Wswitch-enum -Werror`.
 - GCC: the same plus `-Wduplicated-cond -Wlogical-op -Wuseless-cast`.
 - MSVC: `/W4 /WX /permissive- /utf-8 /Zc:__cplusplus /EHsc`.

@@ -23,7 +23,8 @@ include(ModuleMatrix)
 
 # Third-party code first, so T-005 can switch clang-tidy on after this block.
 if(NOT MS_CORE_ONLY)
-    add_subdirectory(external/JUCE)
+    add_subdirectory(external/JUCE juce SYSTEM)
+    include(MsJuce)
 endif()
 if(BUILD_TESTING)
     add_subdirectory(external/Catch2)

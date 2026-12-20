@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.25)
+project(fixture LANGUAGES C CXX)
+include(${MS_REPO}/tests/cmake/fixture_prelude.cmake)
+ms_matrix_entry(midi_juce LAYER adapter DEPENDS "")
+ms_add_module(NAME midi_juce)
+target_link_libraries(ms_midi_juce PRIVATE "-framework Foundation")

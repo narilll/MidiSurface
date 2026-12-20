@@ -22,9 +22,10 @@ ms_matrix_entry(diagnostics    LAYER application_logic DEPENDS foundation midi)
 ms_matrix_entry(application    LAYER application_logic DEPENDS ${_ms_domain} ${_ms_logic})
 ms_matrix_entry(presentation   LAYER presentation      DEPENDS ${_ms_domain} ${_ms_logic} application)
 ms_matrix_entry(midi_juce      LAYER adapter           DEPENDS foundation midi routing
-                               THIRD_PARTY juce::juce_audio_devices)
-ms_matrix_entry(platform_apple LAYER adapter           DEPENDS foundation application)
+                               THIRD_PARTY ms_juce)
+ms_matrix_entry(platform_apple LAYER adapter           DEPENDS foundation application
+                               APPLE_FRAMEWORKS)
 ms_matrix_entry(ui_juce        LAYER adapter           DEPENDS ${_ms_domain} ${_ms_logic} application presentation
-                               THIRD_PARTY juce::juce_graphics juce::juce_gui_basics)
+                               THIRD_PARTY ms_juce)
 ms_matrix_entry(app            LAYER composition       DEPENDS ${_ms_domain} ${_ms_logic} application presentation
                                                                midi_juce platform_apple ui_juce)
