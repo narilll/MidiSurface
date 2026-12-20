@@ -150,6 +150,7 @@ Every backlog task names its tests under "Tests first". An agent follows these s
 | Adapters | `midi_juce`, `platform_apple`, `ui_juce` are measured from their contract, adapter integration and golden tests and reported, not gated. `macos-coverage` builds every macOS module, adapters included (`ARCHITECTURE.md` §15.4); `coverage_gate` enforces the thresholds on the pure modules only and prints adapter coverage without a threshold. |
 | Excluded | `app`, `tools/`, test code and `tests/doubles/`. |
 | Exclusions in code | Only for lines that cannot execute in a test (for example a debug-only assertion handler). Written as a region `// coverage-exclude: <reason>` … `// coverage-exclude-end`, which `tools/coverage_report.sh` removes from the figures; a marker without a reason fails the report. File-level exclusions are listed in the script with a reason per entry. Reviewers reject exclusions used to hide untested logic. |
+| Assertions | The branches of an `assert(...)` statement are not counted: its failing side aborts the process and cannot execute in a test (`ARCHITECTURE.md` §11, programming errors). `tools/coverage_report.sh` applies this to every measured file; the line itself still counts for line coverage. |
 
 Run the report:
 

@@ -7,6 +7,7 @@
 # adapters are printed and never gated. A pure module without coverage data fails the gate.
 # Regions between "// coverage-exclude: <reason>" and "// coverage-exclude-end" are left out of the
 # figures; a marker without a reason, or without its end, is an error.
+# Needs python3 (JSON of llvm-cov export, which keeps every condition of a line apart).
 # HTML reports are written to <build-dir>/coverage/html/<module>.
 set -u
 export LC_ALL=C # decimal point
@@ -65,34 +66,78 @@ while read -r name layer _deps roots; do
     if [ -z "$fail" ]; then
         # roots as absolute paths for the awk filter
         abs=$(echo "$roots" | tr ',' '\n' | while read -r r; do echo "$src/$r"; done | tr '\n' ',')
-        res=$(awk -v roots="$abs" '
-            BEGIN { n = split(roots, R, ","); }
-            function inroots(f,   i) { for (i = 1; i < n; i++) if (index(f, R[i] "/") == 1) return 1; return 0 }
-            function scan(f,   l, no, open, reason) {   # fills ex[f, line]
-                no = 0; open = 0
-                while ((getline l < f) > 0) {
-                    no++
-                    if (l ~ /\/\/ *coverage-exclude-end/) { if (!open) { err = f ":" no ": coverage-exclude-end without a start"; } open = 0; ex[f, no] = 1; continue }
-                    if (l ~ /\/\/ *coverage-exclude/) {
-                        reason = l; sub(/.*coverage-exclude:?/, "", reason); gsub(/[ \t]/, "", reason)
-                        if (l !~ /coverage-exclude:/ || reason == "") err = f ":" no ": coverage-exclude needs a reason"
-                        open = 1
-                    }
-                    if (open) ex[f, no] = 1
-                }
-                close(f)
-                if (open) err = f ": coverage-exclude without coverage-exclude-end"
-            }
-            /^SF:/ { file = substr($0, 4); use = inroots(file); if (use) scan(file); next }
-            !use { next }
-            /^DA:/ { split(substr($0, 4), a, ","); if (!((file, a[1]) in ex)) { k = file SUBSEP a[1]; if (!(k in da) || a[2] + 0 > da[k]) da[k] = a[2] + 0 } next }
-            /^BRDA:/ { split(substr($0, 6), b, ","); if (!((file, b[1]) in ex)) { k = file SUBSEP b[1] SUBSEP b[2] SUBSEP b[3]; t = (b[4] == "-") ? 0 : b[4] + 0; if (!(k in br) || t > br[k]) br[k] = t } next }
-            END {
-                if (err != "") { print "ERROR " err; exit }
-                for (k in da) { lt++; if (da[k] > 0) lc++ }
-                for (k in br) { bt++; if (br[k] > 0) bc++ }
-                printf "%d %d %d %d\n", lt, lc, bt, bc
-            }' "$out/$name.lcov")
+        "$llvm_cov" export -instr-profile="$out/$name.profdata" "$bin" >"$out/$name.json" 2>>"$out/$name.err"
+        res=$(python3 -I - "$abs" "$out/$name.lcov" "$out/$name.json" <<'PY'
+import json, re, sys
+def die(m):
+    print("ERROR " + m)
+    sys.exit(0)
+roots = [r for r in sys.argv[1].split(",") if r]
+def inroots(f): return any(f.startswith(r + "/") for r in roots)
+text = {}
+skip = {}    # file -> lines left out of the figures (coverage-exclude regions)
+noassert = {}  # file -> lines of assert(...) statements: their branches are not counted
+def scan(f):
+    if f in text: return
+    lines = open(f, encoding="utf-8", errors="replace").read().split("\n")
+    text[f] = lines
+    ex, asr, is_open = set(), set(), False
+    for n, l in enumerate(lines, 1):
+        if re.search(r"//\s*coverage-exclude-end", l):
+            if not is_open: die("%s:%d: coverage-exclude-end without a start" % (f, n))
+            is_open = False; ex.add(n); continue
+        if re.search(r"//\s*coverage-exclude", l):
+            if not re.search(r"coverage-exclude:\s*\S", l): die("%s:%d: coverage-exclude needs a reason" % (f, n))
+            is_open = True
+        if is_open: ex.add(n)
+    if is_open: die("%s: coverage-exclude without coverage-exclude-end" % f)
+    # assert( ... ): from the line it starts on to the line whose parenthesis closes it
+    src = "\n".join(lines)
+    for m in re.finditer(r"(?<![A-Za-z0-9_])assert\s*\(", src):
+        i, depth, q = m.end(), 1, None
+        while i < len(src) and depth:
+            c = src[i]
+            if q:
+                if c == "\\": i += 1
+                elif c == q: q = None
+            elif c in "\"'": q = c
+            elif src.startswith("//", i): i = src.find("\n", i) - 1
+            elif src.startswith("/*", i): i = src.find("*/", i) + 1
+            elif c == "(": depth += 1
+            elif c == ")": depth -= 1
+            i += 1
+        asr.update(range(src.count("\n", 0, m.start()) + 1, src.count("\n", 0, i) + 2))
+    skip[f], noassert[f] = ex, asr
+da = {}
+f = None
+for l in open(sys.argv[2]):
+    l = l.rstrip("\n")
+    if l.startswith("SF:"):
+        f = l[3:]
+        if inroots(f): scan(f)
+    elif l.startswith("DA:") and f and inroots(f):
+        n, c = l[3:].split(",")[:2]
+        n = int(n)
+        if n not in skip[f]: da[(f, n)] = max(da.get((f, n), 0), int(c))
+br = {}
+d = json.load(open(sys.argv[3]))["data"][0]
+for fn in d["functions"]:
+    seen = {}   # conditions of one line can share coordinates (macro expansions): number them
+    for b in fn.get("branches", []):
+        f = fn["filenames"][b[6]]
+        if not inroots(f): continue
+        scan(f)
+        if b[0] in skip[f] or b[0] in noassert[f]: continue
+        c = (f,) + tuple(b[:4]) + (b[8],)
+        seen[c] = seen.get(c, 0) + 1
+        k = c + (seen[c],)
+        t, e = br.get(k, (0, 0))
+        br[k] = (max(t, b[4]), max(e, b[5]))   # instantiations of one template count once
+bt = 2 * len(br)
+bc = sum((t > 0) + (e > 0) for t, e in br.values())
+print(len(da), sum(1 for c in da.values() if c > 0), bt, bc)
+PY
+)
         case $res in
             ERROR*) fail="${res#ERROR }" ;;
             *)
