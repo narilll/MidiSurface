@@ -278,7 +278,7 @@ The plan chose: MidiSurface's own code under a permissive licence, and JUCE unde
 | Public source under Starter | No clause was found that forbids publishing the app's own source. | `Unverified` (not confirmed by JUCE; follow-up) |
 | Submodule | Clause 1.17: "You may not sell, sub-license, or otherwise Distribute the Framework, or any subset of the Framework, on its own." A submodule pointing at the official JUCE repository copies nothing. Whether it counts as distribution is open. | `Unverified` (follow-up) |
 | Starter extras | No splash screen, "Made with JUCE" mark or online activation clause was found. Clause 10.2 lets the vendor use the licensee's name and logo (opt-out by email). Clause 2.9 forbids removing JUCE copyright notices. | `Verified (docs)` |
-| Per-module licences | Headers of `juce_data_structures`, `juce_gui_basics` and `juce_events` declare "AGPLv3/Commercial". `juce_core.h` declares `AGPLv3/Commercial` too (read 2026-12-20, JUCE 9.0.7). | `Verified (repository)` |
+| Per-module licences | Headers of `juce_data_structures`, `juce_gui_basics` and `juce_events` declare "AGPLv3/Commercial". `juce_core.h` declares `AGPLv3/Commercial` too (read 2026-12-20, JUCE 9.0.7). | `Verified (source)` |
 
 ### 8.3 Seats for contributors
 
