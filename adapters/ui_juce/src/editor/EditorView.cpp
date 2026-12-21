@@ -394,10 +394,7 @@ public:
         int y = m;
         title(c.title, c.subtitle, y);
         // Sections (§12.3): the name, then position, properties, style, MIDI.
-        const char* current = c.subtitle.empty() && !c.hasControl ? "PROJECT" : nullptr;
-        if (current != nullptr) {
-            section(current, y);
-        }
+        const char* current = nullptr;  // the project's fields need no legend under its title
         for (std::size_t k = 0; k < c.fields.size(); ++k) {
             const auto& f = c.fields[k];
             const char* want = current;

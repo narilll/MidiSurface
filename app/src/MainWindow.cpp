@@ -50,7 +50,7 @@ MainWindow::~MainWindow() {
 // MS_DEBUG_START=edit|performance opens the first project in that mode, MS_DEBUG_SELECT=1 then
 // selects all, MS_DEBUG_PAGE=n shows page n (0-based, with MS_DEBUG_START),
 // MS_DEBUG_TAP=x,y taps the window at that point (e.g. selects one control),
-// MS_DEBUG_PANEL=connections opens Connections, MS_DEBUG_SIZE=WxH sizes the macOS window,
+// MS_DEBUG_PANEL=connections|settings opens that panel, MS_DEBUG_SIZE=WxH sizes the macOS window,
 // MS_DEBUG_SNAPSHOT=<file.png> writes the window content 3 s after start (the window may be off
 // screen). Pass them with SIMCTL_CHILD_ on `xcrun simctl launch`.
 void MainWindow::debugStart() {
@@ -84,6 +84,9 @@ void MainWindow::debugStart() {
         if (tap.isNotEmpty()) {
             safe->root_->debugTap({tap.upToFirstOccurrenceOf(",", false, false).getFloatValue(),
                                    tap.fromFirstOccurrenceOf(",", false, false).getFloatValue()});
+        }
+        if (panel == "settings") {
+            safe->root_->debugKey(juce::KeyPress(',', juce::ModifierKeys::commandModifier, 0));
         }
         if (panel == "connections") {
             safe->root_->debugKey(juce::KeyPress(

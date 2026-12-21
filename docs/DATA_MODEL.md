@@ -125,7 +125,7 @@ Key order when the app writes a file is the order of this table (§3.8).
 |---|---|---|---|---|---|---|
 | `name` | string | yes | — | 1–100 chars (S) | Project name shown in the library. | MVP |
 | `description` | string | no | `""` | 0–2000 chars (S) | Free text. | MVP |
-| `author` | string | no | `""` | 0–100 chars (S) | Free text; the app never fills it from an account (REQ-PLAT-008). | MVP |
+| `author` | string | no | `""` | 0–100 chars (S) | Free text; the app never fills it from an account (REQ-PLAT-008). The built-in projects carry "MidiSurface", which the library shows as a BUILT-IN tag (UI_UX_SPEC UX-LIB-02); a duplicate clears it. | MVP |
 | `createdAt` | string | no | absent | RFC 3339 date-time (S) | Set by the app when the project is created. | MVP |
 | `modifiedAt` | string | no | absent | RFC 3339 date-time (S) | Set by the app on every save. | MVP |
 

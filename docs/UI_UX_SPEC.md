@@ -20,7 +20,7 @@
 | UX-PRIN-03 | **Playing can never edit or exit.** | Performance Mode has no editing gesture; leaving it needs a 1000 ms hold on one small control (REQ-PERF-002, REQ-PERF-007). |
 | UX-PRIN-04 | **Every edit is undoable and saved.** | Every document change is one undo step; there is no Save button; the save state is always visible (REQ-EDIT-014, REQ-DATA-014). Only project deletion asks for confirmation. |
 | UX-PRIN-05 | **Touch and pointer for everything; keyboard where it fits.** | Every rule in section 5.5 has touch and pointer triggers; shortcuts are in section 12 (REQ-LAYOUT-007 to REQ-LAYOUT-009). |
-| UX-PRIN-06 | **Status informs, never blocks.** | Device loss, save failures and warnings appear as toasts, banners or capsule status; no modal dialog appears unless the user started the action that failed. |
+| UX-PRIN-06 | **Status informs, never blocks.** | Device loss, save failures and warnings appear as toasts, banners or strip status; no modal dialog appears unless the user started the action that failed. |
 | UX-PRIN-07 | **Logic lives in models.** | Every rule has an owning presentation model (ARCHITECTURE.md §5.15) or control behaviour; views only draw and forward input (REQ-ARCH-014). |
 
 ### 1.1 Gesture constants
@@ -79,7 +79,7 @@ All timing and distance thresholds live in one constants header of `presentation
      Connections  ConnectionsModel
      MIDI Monitor      MonitorModel
      Settings          SettingsModel
-  Notices (toasts, banners, capsule status) in every state: NoticeModel
+  Notices (toasts, banners, strip status) in every state: NoticeModel
 ```
 
 The top-level state is `application::AppMode` (`LibraryMode`, `EditMode`, `PerformanceMode`); views switch on `AppFacade::modeChanged`. No account, onboarding or cloud screen exists (REQ-PLAT-008).
@@ -88,7 +88,7 @@ The top-level state is `application::AppMode` (`LibraryMode`, `EditMode`, `Perfo
 
 | # | From | Trigger | To | Effects |
 |---|---|---|---|---|
-| UX-APP-01 | launch | app start | Library | The Library shows the top of the card grid (UX-LIB-01); no card is highlighted. |
+| UX-APP-01 | launch | app start | Library | The Library shows the top of the project list (UX-LIB-01); no row is highlighted. |
 | UX-APP-02 | Library | tap/click a card | Edit Mode | Project loads (ARCHITECTURE.md §8d); opens on the runtime state's current page, else the first page; editor zoom Fit. |
 | UX-APP-03 | Library | "Perform" button on a card | Performance Mode | Same load; enters Performance Mode directly. |
 | UX-APP-04 | Edit Mode | Perform button, ⌘E | Performance Mode | ARCHITECTURE.md §8f: selection and learn state discarded, pending autosave flushed, keep-awake on. Current page kept. |
@@ -123,22 +123,24 @@ The editor viewport (zoom, scroll) is held by `EditorCanvasModel` per open proje
   (…) header menu: Monitor · Settings
 ```
 
-The header follows the safe screen frame (section 10.5): the title starts at the top bar's leading
-inset, the one primary action ("+ New project") is the rightmost button. The thumbnail is a neutral
-placeholder (sunken area with a faint dot grid): a preview would need to load every project.
+The header follows the safe screen frame (section 10.5): the title "Projects" starts at the top
+bar's leading inset; to its right the connection status (§12.9, a tap opens Connections), "…"
+(Monitor, Settings), IMPORT (secondary) and "+ NEW PROJECT" (primary, rightmost). Under a printed
+rule the projects follow as one list of rows (Night Desk part 2), then the line "N PROJECTS ·
+BUILT-INS ARE SEEDED ONCE; A DELETED ONE STAYS DELETED".
 
-Phone (V1): one card per row, full width, same content.
+Phone (V1): the same rows with the thumbnail above the text.
 
 ### 3.2 Elements and rules
 
 | Rule | Statement |
 |---|---|
-| UX-LIB-01 | Cards are sorted by `meta.modifiedAt`, newest first; a project without it sorts last by name. Card grid: as many columns as fit with a card minimum width of 240 pt and `space.4` gaps. |
-| UX-LIB-02 | A card shows `meta.name` (one line, truncated) and "Edited <date>" from `modifiedAt` ("today, HH:MM", "yesterday, HH:MM", else "D Mon, HH:MM", with the year when not the current one). |
-| UX-LIB-03 | Tap or click on the card body opens the project in Edit Mode (UX-APP-02); "Play" opens it in Performance Mode (UX-APP-03); "…" opens the card menu (Edit, Rename…, Duplicate, Export…, Delete…); right-click (pointer) or long press (touch) on a card opens the same menu. A drag on a card scrolls the grid and never opens it. The dashed "New project" tile after the last card does what **New project** does. A new, duplicated or imported project's card is highlighted and scrolled into view. |
+| UX-LIB-01 | Rows are sorted by `meta.modifiedAt`, newest first; a project without it sorts last by name. One row per project, `component.library.rowHeight` (164 pt) tall, separated by printed rules. |
+| UX-LIB-02 | A row shows, left to right: the layout thumbnail (page 1 drawn as flat marks in each control's colour: knobs as dots, faders as bars, buttons and pads as unlit blocks, a drum grid as its 16 pads, the keyboard as an ivory block; labels and groups are not drawn), `meta.name` (one line, truncated) with a "BUILT-IN" tag when `meta.author` is `MidiSurface` (the seeded built-ins, UX-LIB-18), the meta line "N PAGES · N CONTROLS · CH n" (controls without labels and groups; "CH 1–3" when the bindings use several channels, a binding without a channel counts as `defaults.channel`) and "EDITED <date>" from `modifiedAt` ("today, HH:MM", "yesterday, HH:MM", else "D Mon, HH:MM", with the year when not the current one), then "▶ PLAY" (primary), EDIT and "…". The play date is not tracked, so the row always shows the edit date. A row whose file can't be read shows the name and date only (`LibraryModel::Item`). |
+| UX-LIB-03 | Tap or click on the row body or EDIT opens the project in Edit Mode (UX-APP-02); PLAY opens it in Performance Mode (UX-APP-03); "…" opens the row menu (Edit, Rename…, Duplicate, Export…, Delete…); right-click (pointer) or long press (touch) on a row opens the same menu. A drag on a row scrolls the list and never opens it. A new, duplicated or imported project's row is highlighted and scrolled into view. A duplicate of a built-in is the user's own: its `meta.author` is cleared. |
 | UX-LIB-04 | While a project loads, the card shows "Opening…" after `kBusyIndicatorDelay`; all cards ignore input until the load finishes. |
 | UX-LIB-05 | **New project** (⌘N): creates and opens in Edit Mode a project named "Untitled", or "Untitled n" with the smallest n ≥ 2 that makes the name unique in the library. The project id and all ids follow DATA_MODEL.md's id generation rule. Content: port `main` named "Main"; `defaults` port `main`, channel 1; one layout variant "Default" whose canvas is the current Performance area (section 10.3) in landscape orientation rounded down to multiples of 8 pt (macOS: 1280 × 800); `fit` `contain`; grid 8 pt with snap on; one empty page "Page 1". |
-| UX-LIB-18 | **Seeded projects**: the app has an ordered list of built-in projects, "MIDI Mixer" (id `midi-mixer`) then "Live Set" (id `live-set`). At the first listing of a run each one not yet recorded in `preferences.seededProjects` (DATA_MODEL §9) is saved into the library and recorded; a recorded one is never seeded again, so a deleted built-in stays deleted. A settings file without the key counts as having `midi-mixer` when the library already holds projects (the owner has it or deleted it on purpose), so such an install gets only "Live Set"; a fresh install gets both. A failed save is a notice and is retried at the next launch. **MIDI Mixer** has the content of a new project (UX-LIB-05) except for one page "Mixer" holding a MIDImix layout of 52 controls, all on channel 1 (`modules/application/src/MixerTemplate.cpp`). Eight channel strips, each three knobs "nA/nB/nC" (CC 16–18 / 20–22 / 24–26 / 28–30 / 46–48 / 50–52 / 54–56 / 58–60), momentary buttons "Mute n" (notes 1, 4, … 22) and "Rec n" (notes 3, 6, … 24) and a vertical fader "Ch n" (CC 19, 23, 27, 31, 49, 53, 57, 61); a master column with momentary buttons "Bank Left" / "Bank Right" / "Solo" (notes 25 / 26 / 27; legends "Bank <" / "Bank >" / "Solo") and a vertical fader "Master" (CC 62). All bindings are `inout`. Function colours (Night Desk, U1): knobs amber, Mute yellow, Rec red, Solo blue, faders and bank buttons white. The map follows the MIDImix factory defaults as recalled and is to be verified against the hardware editor. **Live Set** (`LiveSetTemplate.cpp`) is for Bitwig / Ableton in live performance without clip launching: plain MIDI learn, every binding on channel 2, `inout`, buttons momentary. Page "Perform": transport buttons Play, Stop, Rec, Overdub, Loop, Metronome, Tap, Tempo −, Tempo + (CC 14–22); knobs Macro 1–8 (CC 23–30); XY pad "Filter" (x CC 31, y CC 32); buttons Reverb, Delay, Repeat, Filter (CC 33–36); faders Return A, Return B, Cue, Master (CC 37–40); a horizontal bipolar fader Crossfader (CC 41, `doubleTapReset` on). Page "Tracks": strips 1–8 with Pan (bipolar knob, CC 50+i), Send A (CC 70+i), Send B (CC 78+i), Volume fader (CC 42+i), Mute (CC 86+i), Solo (CC 94+i), Arm (CC 102+i). Page "Play": keyboard (one octave) and drum grid 4×4 (base note 36) on channel 2, a horizontal bipolar fader "Pitch" (pitch bend, centre 8192, `doubleTapReset` on) and a horizontal fader "Mod" (CC 1). No CC in 0–13, 64–69 or 120–127 other than CC 1. Night Desk (U1, U6): controls are coloured by function (transport green Play, red Rec and Overdub, white others; macros amber; FX teal, the XY pad teal; returns, master and faders white; Mute yellow, Solo blue, Arm red; keys and drums orange). Sections carry printed legends (childless `ruled` groups: Transport, Macros, FX, Filter XY, Returns / Master, Crossfader, Pitch, Mod) and the crossfader has "A" and "B" labels at its ends. On "Tracks" the strip numbers 1–8 are labels on top and the row legends (TRACK, PAN, SEND A, SEND B, VOLUME, MUTE, SOLO, ARM) are printed once in a left gutter; Pan and Volume have no per-control label, the buttons keep theirs. Control names are unchanged. |
+| UX-LIB-18 | **Seeded projects**: the app has an ordered list of built-in projects, "MIDI Mixer" (id `midi-mixer`) then "Live Set" (id `live-set`). At the first listing of a run each one not yet recorded in `preferences.seededProjects` (DATA_MODEL §9) is saved into the library and recorded; a recorded one is never seeded again, so a deleted built-in stays deleted. A settings file without the key counts as having `midi-mixer` when the library already holds projects (the owner has it or deleted it on purpose), so such an install gets only "Live Set"; a fresh install gets both. A failed save is a notice and is retried at the next launch. Both built-ins carry `meta.author` "MidiSurface" (the library's BUILT-IN tag, UX-LIB-02). **MIDI Mixer** has the content of a new project (UX-LIB-05) except for one page "Mixer" holding a MIDImix layout of 52 controls, all on channel 1 (`modules/application/src/MixerTemplate.cpp`). Eight channel strips, each three knobs "nA/nB/nC" (CC 16–18 / 20–22 / 24–26 / 28–30 / 46–48 / 50–52 / 54–56 / 58–60), momentary buttons "Mute n" (notes 1, 4, … 22) and "Rec n" (notes 3, 6, … 24) and a vertical fader "Ch n" (CC 19, 23, 27, 31, 49, 53, 57, 61); a master column with momentary buttons "Bank Left" / "Bank Right" / "Solo" (notes 25 / 26 / 27; legends "Bank <" / "Bank >" / "Solo") and a vertical fader "Master" (CC 62). All bindings are `inout`. Function colours (Night Desk, U1): knobs amber, Mute yellow, Rec red, Solo blue, faders and bank buttons white. The map follows the MIDImix factory defaults as recalled and is to be verified against the hardware editor. **Live Set** (`LiveSetTemplate.cpp`) is for Bitwig / Ableton in live performance without clip launching: plain MIDI learn, every binding on channel 2, `inout`, buttons momentary. Page "Perform": transport buttons Play, Stop, Rec, Overdub, Loop, Metronome, Tap, Tempo −, Tempo + (CC 14–22); knobs Macro 1–8 (CC 23–30); XY pad "Filter" (x CC 31, y CC 32); buttons Reverb, Delay, Repeat, Filter (CC 33–36); faders Return A, Return B, Cue, Master (CC 37–40); a horizontal bipolar fader Crossfader (CC 41, `doubleTapReset` on). Page "Tracks": strips 1–8 with Pan (bipolar knob, CC 50+i), Send A (CC 70+i), Send B (CC 78+i), Volume fader (CC 42+i), Mute (CC 86+i), Solo (CC 94+i), Arm (CC 102+i). Page "Play": keyboard (one octave) and drum grid 4×4 (base note 36) on channel 2, a horizontal bipolar fader "Pitch" (pitch bend, centre 8192, `doubleTapReset` on) and a horizontal fader "Mod" (CC 1). No CC in 0–13, 64–69 or 120–127 other than CC 1. Night Desk (U1, U6): controls are coloured by function (transport green Play, red Rec and Overdub, white others; macros amber; FX teal, the XY pad teal; returns, master and faders white; Mute yellow, Solo blue, Arm red; keys and drums orange). Sections carry printed legends (childless `ruled` groups: Transport, Macros, FX, Filter XY, Returns / Master, Crossfader, Pitch, Mod) and the crossfader has "A" and "B" labels at its ends. On "Tracks" the strip numbers 1–8 are labels on top and the row legends (TRACK, PAN, SEND A, SEND B, VOLUME, MUTE, SOLO, ARM) are printed once in a left gutter; under each strip number a 4 pt childless `ruled` group "Track n rule" prints its underline, and the Volume faders start 20 pt below the Send B value; Pan and Volume have no per-control label, the buttons keep theirs. Control names are unchanged. |
 | UX-LIB-06 | **Rename**: dialog with one text field prefilled and selected; Save commits when the trimmed name has 1–100 characters, otherwise Save is disabled (chrome disabled state) and the field shows "Name must have 1–100 characters". Return = Save, Esc = Cancel. |
 | UX-LIB-07 | **Duplicate**: creates "<name> copy" (then "<name> copy 2", …) with a new project id (DATA_MODEL.md id generation rule) at the top of the list; the device port mapping is copied, runtime values are not (DATA_MODEL.md §9). Notice `projectDuplicated`. |
 | UX-LIB-08 | **Delete**: confirmation dialog, title "Delete "<name>"?", body "The project and its saved values are removed from this device. Exported files are not affected.", buttons Cancel (secondary, default for Esc) and Delete (destructive). Not undoable. |
@@ -162,20 +164,18 @@ Edit Mode is owned by `EditorCanvasModel` (toolbar, palette, canvas, overlay, se
 
 ```
 +-- safe area ---------------------------------------------------------------------------+
-|        (‹ Projects) Mixer Live   (Undo Redo | Select Controls Inspector Snap)            |
-|                     Saved                         (● Connections) (…) [► Play]         |  top bar
-| +-----------+                                                         +-------------+  |
-| | CONTROLS  |   :  :  :  :  :  :  :  :  :  :  :  :  :  :  :  :  :  :   | Knob        |  |
-| | [Kn] [Fa] |   :  :  (Duplicate  Learn  Delete)  :  :  :  :  :  :  :   | IDENTITY    |  |
-| | [Bu] [XY] |   :  : +--------+ :  :  :  :  :  :  :  :  :  :  :  :  :   |  Name  ...  |  |
-| | [Dp] [La] |   :  : | (64)   | :  :  :  :  :  :  :  :  :  :  :  :  :   | LAYOUT      |  |
-| |           |   :  : |Cutoff  | :  :  :  :  :  :  :  :  :  :  :  :  :   |  X  Y  W  H |  |
-| | Tap to add|   :  : +--------+ :  :  :  :  :  :  :  :  :  :  :  :  :   | MIDI        |  |
-| | or drag.  |   :  :  :  :  :  :  :  :  :  :  :  :  :  :  :  :  :  :   |  [+ Add]    |  |
-| +-----------+                                                         +-------------+  |
-|                          ( [Page 1] Mixer  FX  + )                                     |  page capsule
-+----------------------------------------------------------------------------------------+
-  palette and inspector: floating rounded panels (DESIGN_SYSTEM.md §12.2, §12.3)
+|        [‹ PROJECTS] Live Set   UNDO REDO | SELECT CONTROLS INSPECTOR SNAP                |
+|                     SAVED · PAGE 1 PERFORM          ● Session 1 ▲▼  [···] [▶ PLAY]     |  top strip
+|-------------+---------------------------------------------------------+---------------|
+| CONTINUOUS -|   :  :  :  :  :  :  :  :  :  :  :  :  :  :  :  :  :  :   | Macro 3       |
+| |KNOB|KNOB±||   :  :  (DUPLICATE  LEARN  DELETE)  :  :  :  :  :  :  :   | KNOB · ID ... |
+| |FADR|FDR± ||   :  : +--------+ :  :  :  :  :  :  :  :  :  :  :  :  :   | CONTROL ----- |
+| TRIGGERS ---|   :  : | (64)   | :  :  :  :  :  :  :  :  :  :  :  :  :   | POSITION ---- |
+| |BUTN|PAD  ||   :  : |Cutoff  | :  :  :  :  :  :  :  :  :  :  :  :  :   |  X [ ] Y [ ]  |
+| NOTES ------|   :  : +--------+ :  :  :  :  :  :  :  :  :  :  :  :  :   | STYLE ■■■■■■■ |
+| LAYOUT -----|            1 PERFORM   2 TRACKS   3 PLAY   +              | MIDI -------- |
++-------------+---------------------------------------------------------+---------------+
+  palette and inspector: full-height side panels under the strip (DESIGN_SYSTEM.md §12.2, §12.3)
   (Duplicate Learn Delete): selection bar above the selection (UX-SEL-10)
 ```
 
@@ -204,7 +204,7 @@ Edit Mode is owned by `EditorCanvasModel` (toolbar, palette, canvas, overlay, se
 
 ### 4.3 Toolbar
 
-Owner: `EditorCanvasModel`. The toolbar is the top bar of the safe screen frame (section 10.5). Left: Projects, project title with the autosave state under it. Centre: one capsule group (Undo, Redo | Select, Controls, Inspector, Snap). Right: Connections pill, "…" menu, primary "► Play". Priorities: 1 never moves into "…"; when the bar is too narrow the highest number moves first, ties from the right (`presentation::toolbarFit`). Hidden items stay reachable as items of the "…" menu (toggles ticked), above its fixed items.
+Owner: `EditorCanvasModel`. The toolbar is the fixed top strip (DESIGN_SYSTEM.md §12.1, the same strip as Performance Mode's), its items in the strip's content row (section 10.5). Left: PROJECTS, project title with the autosave state and the current page under it ("SAVED · PAGE 1 PERFORM"). Centre: one flat group (UNDO, REDO | SELECT, CONTROLS, INSPECTOR, SNAP). Right: the connection status (a tap opens Connections), "…" menu, primary "▶ PLAY". Button texts are printed caps. Priorities: 1 never moves into "…"; when the bar is too narrow the highest number moves first, ties from the right (`presentation::toolbarFit`). Hidden items stay reachable as items of the "…" menu (toggles ticked), above its fixed items.
 
 | Item | Text | Action | Priority | Rel. |
 |---|---|---|---|---|
@@ -215,7 +215,7 @@ Owner: `EditorCanvasModel`. The toolbar is the top bar of the safe screen frame 
 | Controls | "Controls" (toggle) | Show/hide the palette | 2 | MVP |
 | Inspector | "Inspector" (toggle) | Show/hide the inspector | 2 | MVP |
 | Snap | "Snap" (toggle) | `grid.snap` of the edited variant; one undo step | 4 | MVP |
-| Connections | status dot + "Connections" (DESIGN_SYSTEM.md §12.9) | Opens Connections (section 9.1) | 3 | MVP |
+| Connections | status dot, short port text and ▲▼ activity (DESIGN_SYSTEM.md §12.9) | Opens Connections (section 9.1) | 3 | MVP |
 | "…" menu | "…" | Overflowed items, then Monitor, Settings, Export… | 1 | MVP |
 | Play | "► Play", primary | UX-APP-04 | 1 | MVP |
 | Zoom | text "100 %" menu | Zoom in, Zoom out, Fit, 100 % — not built yet: no zoom exists in `EditorCanvasModel` | 4 | MVP |
@@ -232,7 +232,7 @@ Toolbar buttons show a tooltip after 500 ms of pointer hover: action name plus s
 
 | Rule | Statement |
 |---|---|
-| UX-PAL-01 | Owner: `EditorCanvasModel`. Tiles come from `ControlTypeRegistry::all()` filtered by the build's release, in two titled groups: **Controls** — Knob, Knob ±, Fader, Fader H, Fader ± (bipolar), Fader ± H, Button, XY pad, Drum pad, Keyboard, Drum grid 4×4 (the last two appear once their types are registered); V1 adds Encoder, Switch. **Display & layout** — Label, Group; V1 adds Value display, LED, Meter, Divider, Page selector. |
+| UX-PAL-01 | Owner: `EditorCanvasModel`. Tiles come from `ControlTypeRegistry::all()` filtered by the build's release (a tile whose type is not registered is skipped), in four sections (`PaletteItem::section`): **CONTINUOUS** — Knob, Knob ±, Fader, Fader ± (bipolar), Fader H, Fader ± H, XY pad; **TRIGGERS** — Button, Drum pad, Drum grid 4×4; **NOTES** — Keyboard; **LAYOUT** — Label, Group. V1 adds Encoder (continuous), Switch (triggers), Value display, LED, Meter, Divider, Page selector (layout). |
 | UX-PAL-02 | Tiles that are presets of one type set props and style on insertion: Knob ± sets `style.fillOrigin: "center"` with the same defaults as Fader ± (the arc grows both ways from 12 o'clock); Fader H sets `orientation: "horizontal"`; Fader ± sets `style.fillOrigin: "center"`, `defaultValue: 64/127`, `displayMin: -64`, `displayMax: 63`, `doubleTapReset: true` (the centre reads 0 and sends CC 64; reset lands on it); Fader ± H both; Switch (V1) is `button` with `behavior: "toggle"` and `style.variant: "switch"`. Icons are the `ctl.*` icons of DESIGN_SYSTEM.md §10.2. |
 | UX-PAL-03 | A new control gets: the type's default size (fader per orientation), all props and style absent (descriptor defaults apply), no bindings, name "<tile caption> n" with the smallest n ≥ 1 unused by controls of the project with that caption, and an id per the id generation rule of DATA_MODEL.md. |
 | UX-PAL-04 | A palette tile is never selected or focused by canvas shortcuts; Return on a keyboard-focused tile (Tab into the palette) inserts as UX-EDIT-02. |
@@ -338,7 +338,7 @@ Owner: `EditorCanvasModel` using `layout::snapToGrid`. All values are computed i
 
 ### 5.7 Pages
 
-Owner: `EditorCanvasModel`. Page tabs follow DESIGN_SYSTEM.md §12.5: a capsule centred in the bottom row of the safe screen frame (section 10.5), tabs 40 pt high inside a 48 pt capsule, `pageAdd` "+" at its end (REQ-EDIT-018, REQ-EDIT-019).
+Owner: `EditorCanvasModel`. Page tabs follow DESIGN_SYSTEM.md §12.5: numbered tabs ("1 PERFORM") centred under the canvas in the bottom row of the safe screen frame (section 10.5), `pageAdd` "+" at their end (REQ-EDIT-018, REQ-EDIT-019).
 
 | Rule | Statement |
 |---|---|
@@ -451,7 +451,7 @@ States: `idle → armed → captured → idle` (or `armed → idle` on cancel or
 
 ```
 +-- safe area -------------------------------------------------------------------+
-|                 ( [Page 1] Mixer  FX  |  ● IAC Bus 1  |  🔒 Hold to edit  ▦ Hold for projects )  |  capsule
+|        1 PAGE  2 MIXER  3 FX  [MACRO 3  CH2 CC25   64]  ● IAC Bus 1 ▲▼  [🔒 HOLD TO EDIT] [▦ HOLD FOR PROJECTS] |  strip
 |                                                                                |
 |   ( 64 )   ( 12 )   ( 99 )        |####|  |####|  |    |                       |
 |   Cutoff   Reso     Drive         |####|  |####|  |####|     +-------------+   |
@@ -463,25 +463,27 @@ States: `idle → armed → captured → idle` (or `armed → idle` on cancel or
 +--------------------------------------------------------------------------------+
 ```
 
-The lock glyph stands for the `lock` icon. The capsule floats in the top bar row of the safe screen
-frame (section 10.5), centred, so no part of it sits in a corner of the window.
+The lock glyph stands for the `lock` icon. The strip (Night Desk part 2) is fixed along the top of
+the window, its content row starting at the top bar's leading inset (section 10.5); the hold
+controls sit at its right end, clear of the top-right corner by `barTrailing`.
 
 ### 6.2 Surface and chrome
 
 | Rule | Statement |
 |---|---|
-| UX-PERF-01 | The surface occupies the safe area below the capsule row (the Performance area, section 10.3), fitted by the variant's `fit` (REQ-PERF-001, REQ-LAYOUT-004, REQ-LAYOUT-005); unused area is `color.surface.base`. On iPadOS and iOS the status bar is hidden, the home indicator auto-hides and system edge gestures are deferred on all four edges where the platform allows. These three are the responsibility of the `ui_juce` adapter while `PerformanceView` is shown (no port; device scenario DT-19). On macOS the surface fills the window content area; the window keeps its size and title bar. |
-| UX-PERF-02 | The Performance capsule (DESIGN_SYSTEM.md §12.10) is always present, 48 pt high, centred in the top bar row; the surface starts below that row, so it never re-fits because of chrome. Contents left to right: page tabs (only when the project has two or more pages and no page contains a `pageSelector` control), a separator, the connection status (symbol and short port text: the output's name, else the input's, else "No MIDI port"), a separator, the two exit controls: "Hold to edit" with the `lock` icon, then "Hold for projects" with the `library` icon. At widths where the capsule does not fit the top bar row both show their icon only. |
-| UX-PERF-03 | The capsule does not collapse; it is as wide as its content. A status message (UX-PERF-05) replaces the short port text for its duration; a missing endpoint draws the port text in `color.state.warning`. Page tabs work at all times. |
-| UX-PERF-04 | No editing gesture exists: no selection, handles, context menu, drag of controls, keyboard editing shortcut or undo (REQ-PERF-002). The only shortcut is the exit hold (UX-PERF-08). Touches and clicks on the capsule never reach controls; touches on the surface never reach the capsule. |
-| UX-PERF-05 | Toasts never appear in Performance Mode (DESIGN_SYSTEM.md §12.8); notices of any severity are shown as status messages in the capsule's status area for `motion.duration.toast` of their severity (errors 5000 ms here, because nothing may need dismissing during play) and leave the connection symbol in its current state. |
+| UX-PERF-01 | The surface occupies the safe area below the strip (the Performance area, section 10.3), fitted by the variant's `fit` (REQ-PERF-001, REQ-LAYOUT-004, REQ-LAYOUT-005); unused area is `color.surface.base`. On iPadOS and iOS the status bar is hidden, the home indicator auto-hides and system edge gestures are deferred on all four edges where the platform allows. These three are the responsibility of the `ui_juce` adapter while `PerformanceView` is shown (no port; device scenario DT-19). On macOS the surface fills the window content area; the window keeps its size and title bar. |
+| UX-PERF-02 | The Performance strip (DESIGN_SYSTEM.md §12.10) is always present, `component.chrome.stripHeight` (56 pt) high from the top safe inset; the surface starts below it, so it never re-fits because of chrome. Contents left to right: numbered page tabs ("1 PERFORM", only when the project has two or more pages and no page contains a `pageSelector` control), the scribble strip (UX-PERF-18), the connection status (symbol, short port text: the output's name, else the input's, else "No MIDI port", and ▲▼ activity), the two exit controls: "HOLD TO EDIT" with the `lock` icon, then "HOLD FOR PROJECTS" with the `library` icon. |
+| UX-PERF-03 | When the strip is too narrow, in this order: the exit controls show their icon only, the status drops its port text, the scribble strip shrinks and is hidden below `stripTabMinWidth`. A status message (UX-PERF-05) replaces the short port text for its duration; a missing endpoint draws the port text in `color.state.warning`. Page tabs work at all times. |
+| UX-PERF-04 | No editing gesture exists: no selection, handles, context menu, drag of controls, keyboard editing shortcut or undo (REQ-PERF-002). The only shortcut is the exit hold (UX-PERF-08). Touches and clicks on the strip never reach controls; touches on the surface never reach the strip. |
+| UX-PERF-05 | Toasts never appear in Performance Mode (DESIGN_SYSTEM.md §12.8); notices of any severity are shown as status messages in the strip's status area for `motion.duration.toast` of their severity (errors 5000 ms here, because nothing may need dismissing during play) and leave the connection symbol in its current state. |
 | UX-PERF-06 | Keep-awake: `KeepAwake::setKeepAwake(true)` on entering, `false` on leaving, on suspend and on project close; restored on resume while in Performance Mode (REQ-PERF-008). |
 
 ### 6.3 Exit protection (REQ-PERF-007)
 
 | Rule | Statement |
 |---|---|
-| UX-PERF-07 | The exit controls are the "Hold to edit" and "Hold for projects" items at the right end of the capsule, away from the window corners; its hit area is the item's width by the capsule's full height (48 pt). |
+| UX-PERF-07 | The exit controls are the "HOLD TO EDIT" and "HOLD FOR PROJECTS" items at the right end of the strip, away from the window corners; each hit area is the item's width by the strip's full height (56 pt). |
+| UX-PERF-18 | Scribble strip: a sunken well between the tabs and the status showing the last-touched control of the current page: its legend (name), binding ("CH2 CC25", "CH1 N36", "CH1 NOTES" for a keyboard, PC, PB, AT; no binding: empty) and its value as the control shows it (a button "ON"/"OFF"). A touch or wheel on a control makes it the last touched; the newest touch wins. It stays while any finger holds it and for `motion.duration.scribbleHold` (1500 ms) after the last release, then the well is empty. A page switch empties it (`PerformanceSurfaceModel::scribble`). |
 | UX-PERF-08 | Touch-down (or mouse-down) on the exit control starts the hold: the progress ring fills linearly over `kExitHold` (`motion.easing.linear`). The hold completes ("Hold to edit": Edit Mode; "Hold for projects": the project is saved and the Library opens, as the editor's "‹ Projects") when the same touch stays down for `kExitHold` and never moves farther than `kExitCancelMargin` outside the hit area. Keyboard: ⌘E held for `kExitHold` (auto-repeat ignored; key-up cancels). |
 | UX-PERF-09 | Release, cancel or leaving the margin before completion removes the ring on the next frame and does nothing else. A release within `kExitHold` additionally draws that control's label in `color.state.warning` for 2000 ms. A second touch on either exit control while one is holding is ignored. Touches on controls during the hold are unaffected. |
 | UX-PERF-10 | On completion, MVP: the app enters Edit Mode immediately (UX-APP-05); the holding touch is consumed until it lifts. V1: the Performance menu opens instead (UX-PERF-14). |
@@ -491,7 +493,7 @@ frame (section 10.5), centred, so no part of it sits in a corner of the window.
 
 | Rule | Statement |
 |---|---|
-| UX-PERF-12 | Page switching is by a capsule tab or a `pageSelector` control (V1), on touch-down or mouse-down, one tap (REQ-PERF-005). There is no swipe, edge or keyboard page gesture in MVP; ⌃Tab / ⌃⇧Tab switch pages in V1 (REQ-LAYOUT-010). The switch is drawn on the next frame without animation. |
+| UX-PERF-12 | Page switching is by a strip tab or a `pageSelector` control (V1), on touch-down or mouse-down, one tap (REQ-PERF-005). There is no swipe, edge or keyboard page gesture in MVP; ⌃Tab / ⌃⇧Tab switch pages in V1 (REQ-LAYOUT-010). The switch is drawn on the next frame without animation. |
 | UX-PERF-13 | On a page switch, pointers active on controls of the old page are cancelled (UX-CTL-11; MIDI_SPEC.md §13). The current page is written to the runtime state. |
 | UX-PERF-14 | Performance menu (V1, REQ-PERF-006): a popover anchored to the exit control with "Edit surface", "Library", a separator and up to 8 other projects by most recent use, then Cancel. Choosing a project performs UX-APP-08. The surface keeps working while the menu is open; the menu closes after 5000 ms without interaction, on Cancel, or on a tap outside it (that tap is consumed). |
 
@@ -499,9 +501,9 @@ frame (section 10.5), centred, so no part of it sits in a corner of the window.
 
 | Rule | Statement |
 |---|---|
-| UX-PERF-15 | When a mapped endpoint disappears, play continues: controls keep responding and keep their values; sending to the missing endpoint is skipped by `routing`. The capsule shows the connection symbol in its disconnected or partial state (DESIGN_SYSTEM.md §12.9) and the capsule text of `deviceDisconnected`. |
-| UX-PERF-16 | When the endpoint reappears and reconnects (REQ-CONN-016), the symbol returns to connected and the capsule shows the text of `deviceConnected`. |
-| UX-PERF-17 | The connection indicator in the capsule is display-only in Performance Mode; Connections is reachable from Edit Mode and the Library only (U1 structure). |
+| UX-PERF-15 | When a mapped endpoint disappears, play continues: controls keep responding and keep their values; sending to the missing endpoint is skipped by `routing`. The strip shows the connection symbol in its disconnected or partial state (DESIGN_SYSTEM.md §12.9) and the text of `deviceDisconnected`. |
+| UX-PERF-16 | When the endpoint reappears and reconnects (REQ-CONN-016), the symbol returns to connected and the strip shows the text of `deviceConnected`. |
+| UX-PERF-17 | The connection indicator in the strip is display-only in Performance Mode; Connections is reachable from Edit Mode and the Library only (U1 structure). |
 
 ---
 
@@ -639,7 +641,7 @@ Owner: `PerformanceSurfaceModel` and `Engine` (`PointerState` per pointer id).
 | UX-TOUCH-07 | The touched flag of a control's channels is set on touch-down and cleared on up or cancel; while set, incoming MIDI does not change those channels (K9, REQ-MAP-004). |
 | UX-TOUCH-08 | The mouse is one pointer with its own pointer id, independent of touches (an iPad with a trackpad can use both at once). Apple Pencil is a touch. |
 | UX-TOUCH-09 | Pointer hover has no effect on controls in Performance Mode; the cursor stays the default arrow. |
-| UX-TOUCH-10 | Capsule touches and surface touches are separate (UX-PERF-04). A page switch cancels touches on controls of the old page (UX-PERF-13). |
+| UX-TOUCH-10 | Strip touches and surface touches are separate (UX-PERF-04). A page switch cancels touches on controls of the old page (UX-PERF-13). |
 
 ---
 
@@ -749,9 +751,9 @@ Classes are chosen from the current window width, re-evaluated on every resize a
 
 | Class | Window width | Typical | Edit Mode chrome | Library | Performance |
 |---|---|---|---|---|---|
-| compact | < 600 pt | iPhone (V1), iPad Slide Over | V1: compact layout (UX-EDIT-01); MVP iPad: overlays (UX-EDIT-02) | one column | capsule + surface |
-| regular | 600–1079 pt | iPad portrait, small Mac windows | Docked side panels; opening the second side panel closes the first | grid | capsule + surface |
-| wide | ≥ 1080 pt | iPad landscape, Mac | Palette and inspector may both be docked | grid | capsule + surface |
+| compact | < 600 pt | iPhone (V1), iPad Slide Over | V1: compact layout (UX-EDIT-01); MVP iPad: overlays (UX-EDIT-02) | one column | strip + surface |
+| regular | 600–1079 pt | iPad portrait, small Mac windows | Docked side panels; opening the second side panel closes the first | grid | strip + surface |
+| wide | ≥ 1080 pt | iPad landscape, Mac | Palette and inspector may both be docked | grid | strip + surface |
 
 | Rule | Statement |
 |---|---|
@@ -771,7 +773,7 @@ Classes are chosen from the current window width, re-evaluated on every resize a
 
 ### 10.3 Performance area
 
-The Performance area is the safe area of the window below the top bar row that holds the Performance capsule (`presentation::ScreenFrame::surface`). It is the viewport for Performance Mode fitting (UX-PERF-01), the reference for the editor's 100 % zoom (UX-CANVAS-01) and the default canvas size of a new project (UX-LIB-05).
+The Performance area is the safe area of the window below the Performance strip (`presentation::ScreenFrame::strip`, `::surface`). It is the viewport for Performance Mode fitting (UX-PERF-01), the reference for the editor's 100 % zoom (UX-CANVAS-01) and the default canvas size of a new project (UX-LIB-05).
 
 ### 10.4 Layout variant selection (K5)
 
@@ -791,7 +793,7 @@ One pure function, `presentation::screenFrame(window size, platform insets, them
 |---|---|
 | UX-RESP-14 | **Top bar.** Starts `space.2` below the larger of the top inset and `safeTopMin`; height `toolbarHeight`. It begins at least `barLeading` (96 pt) from the left edge, clear of the iPadOS window controls, and ends at least `barTrailing` from the right edge; with larger insets, `panelInset` inside them. |
 | UX-RESP-15 | **Corners.** No interactive element lies in the `cornerZone` (72 pt) square of the top-left, bottom-left or bottom-right window corner (window controls, resize grip, rounded corners). The top-right corner may hold the end of the top bar, as the mockups do. |
-| UX-RESP-16 | **Bottom row.** Bottom capsules (page tabs) sit `space.3` above the larger of the bottom inset and `safeBottomMin`, between the bottom corner zones, never over the home indicator. Toasts stack above that row; banners sit centred under the top bar. |
+| UX-RESP-16 | **Bottom row.** The editor's page tabs sit `space.3` above the larger of the bottom inset and `safeBottomMin`, between the bottom corner zones, never over the home indicator. Toasts stack above that row; banners sit centred under the top bar. |
 | UX-RESP-17 | **Panels.** Floating panels (palette, inspector, sheets) keep `panelInset` from the safe edges and lie between the top bar and the bottom row. |
 
 ---
@@ -806,7 +808,7 @@ One pure function, `presentation::screenFrame(window size, platform insets, them
 |---|---|
 | UX-NOTE-01 | Toasts follow DESIGN_SYSTEM.md §12.8 and appear in the Library and Edit Mode only. Visibility: `motion.duration.toast` (info 3000 ms, warning 5000 ms); error toasts stay until tapped or closed. |
 | UX-NOTE-02 | At most three toasts are visible, newest at the bottom; a fourth removes the oldest non-error toast. A notice with the same code and parameters as a visible toast restarts that toast's timer instead of adding one. |
-| UX-NOTE-03 | Device notices (fast track): when a device's endpoints appear, `deviceConnected`; when they disappear, `deviceDisconnected`. A device is identified by endpoint name, so its input and output give one notice; the app's own virtual ports give none, and nothing is raised for the list seen at start-up. In Performance Mode no toast is queued; the capsule shows the same text for `motion.duration.toastInfo` instead of the short port text (UX-PERF-05). |
+| UX-NOTE-03 | Device notices (fast track): when a device's endpoints appear, `deviceConnected`; when they disappear, `deviceDisconnected`. A device is identified by endpoint name, so its input and output give one notice; the app's own virtual ports give none, and nothing is raised for the list seen at start-up. In Performance Mode no toast is queued; the strip shows the same text for `motion.duration.toastInfo` instead of the short port text (UX-PERF-05). |
 
 ### 11.2 Banners
 
@@ -824,7 +826,7 @@ Import and open errors use the issue dialog (UX-LIB-13). Inspector field errors 
 
 ### 11.4 Disconnected state
 
-Edit Mode: controls whose bindings use a logical port without a connected endpoint show the disconnected badge (DESIGN_SYSTEM.md §11.0); the toolbar connection indicator shows the aggregated state. Performance Mode: capsule indicator only (UX-PERF-15).
+Edit Mode: controls whose bindings use a logical port without a connected endpoint show the disconnected badge (DESIGN_SYSTEM.md §11.0); the toolbar connection indicator shows the aggregated state. Performance Mode: strip indicator only (UX-PERF-15).
 
 ### 11.5 Autosave indicator
 
@@ -838,7 +840,7 @@ Owner: `EditorCanvasModel`, from `AppFacade` save state (ARCHITECTURE.md §8c).
 
 ### 11.6 Notice catalogue
 
-`application` raises `UserNotice{severity, code, parameters}` with exactly these codes; `NoticeModel` maps each to its text and presentation. Toasts become capsule text in Performance Mode (UX-PERF-05); dialogs and banners are never shown there.
+`application` raises `UserNotice{severity, code, parameters}` with exactly these codes; `NoticeModel` maps each to its text and presentation. Toasts become strip text in Performance Mode (UX-PERF-05); dialogs and banners are never shown there.
 
 | Code | Severity | Parameters | Text | Shown as |
 |---|---|---|---|---|
@@ -860,8 +862,8 @@ Owner: `EditorCanvasModel`, from `AppFacade` save state (ARCHITECTURE.md §8c).
 | `smallPerformanceScale` | warning | percent | "This surface is shown at N % on this screen; controls may be small to touch." | Edit banner, Dismiss |
 | `portUnmapped` | warning | port, direction | "<port> has no MIDI <input/output> on this device." | Edit banner, Connections…, Dismiss |
 | `portMissing` | warning | port, endpoint | "<port>: <endpoint> is not connected." | Edit banner, Connections…, Dismiss |
-| `deviceConnected` | info | endpoint | "<endpoint> connected" | toast; capsule text |
-| `deviceDisconnected` | info | endpoint | "<endpoint> disconnected" | toast; capsule text |
+| `deviceConnected` | info | endpoint | "<endpoint> connected" | toast; strip text |
+| `deviceDisconnected` | info | endpoint | "<endpoint> disconnected" | toast; strip text |
 | `networkConnectFailed` | error | peer, reason | "Couldn't connect to <peer>: <reason>" | toast |
 | `virtualPortsUnavailable` | warning | reason | "Virtual ports unavailable: <reason>" | toast |
 
@@ -928,7 +930,7 @@ Pointer behaviour (macOS, iPadOS with a pointer): the hover outline (`color.edit
 | Edit Mode compact layout (iPhone) | V1 | REQ-LAYOUT-002 |
 | Inspector (MVP keys), binding editor, MIDI Learn, preview by mode switch | MVP | REQ-EDIT-015 to -017, -020, REQ-CFG-001 to -005, -009 to -014, -017 to -022, -025, REQ-MAP-001 |
 | Inspector and binding V1 keys (style, font, icon, curve, steps, ports, relative, max rate, SysEx) | V1 | REQ-CFG-006 to -008, -015, -016, -023, -024, REQ-MAP-005, REQ-MAP-009 |
-| Performance Mode: capsule, exit hold, keep-awake, page tabs, multitouch | MVP | REQ-PERF-001 to -005, -007, -008, REQ-MAP-004 |
+| Performance Mode: strip, scribble strip, exit hold, keep-awake, page tabs, multitouch | MVP | REQ-PERF-001 to -005, -007, -008, REQ-MAP-004 |
 | Performance menu and project switching | V1 | REQ-PERF-006 |
 | Controls knob, fader, button, xyPad, drumPad, label, group | MVP | REQ-CTRL-001, -003 to -008, -013, -015 |
 | Controls encoder, keyboard, valueDisplay, led, meter, divider, pageSelector; keyboard operation of controls | V1 | REQ-CTRL-002, -009 to -012, -014, -016, REQ-LAYOUT-010 |
@@ -944,7 +946,7 @@ Pointer behaviour (macOS, iPadOS with a pointer): the hover outline (`color.edit
 
 | # | Question | Proposal in this draft |
 |---|---|---|
-| UQ1 | The brief asks Performance Mode to make maximum use of the display area (REQ-PERF-001). Fully hiding the strip would either re-fit the surface under the fingers or cover controls, and would make page switching take two taps (REQ-PERF-005). Does a strip that stays in place and collapses to tabs, a status dot and the lock icon satisfy REQ-PERF-001? | Superseded by the owner-approved redesign (2026-12-21): a floating capsule in the top bar row that never collapses (UX-PERF-02, UX-PERF-03). |
+| UQ1 | The brief asks Performance Mode to make maximum use of the display area (REQ-PERF-001). Fully hiding the strip would either re-fit the surface under the fingers or cover controls, and would make page switching take two taps (REQ-PERF-005). Does a strip that stays in place and collapses to tabs, a status dot and the lock icon satisfy REQ-PERF-001? | Superseded by the owner-approved redesigns (2026-12-21): first a floating capsule, then (Night Desk part 2) a fixed top strip that stays in place and sheds text when narrow (UX-PERF-02, UX-PERF-03). |
 | UQ2 | Is a 1000 ms hold on the "Hold to edit" control enough protection, or should it be longer (for example 2000 ms) or user-configurable? | 1000 ms, fixed (`motion.duration.holdConfirm`). |
 | UQ3 | Should double-tap reset faders as it does knobs and XY pads? A stray double-tap on a fader would jump a volume to its default. | Per control, the checkbox `doubleTapReset`: off for a new fader (⌥-click only), on for knob and xyPad; the bipolar fader presets and the Live Set's Crossfader and Pitch carry it on, since their reset is the centre and cannot silence a channel (UX-CTL-08). |
 | UQ4 | Should Performance Mode lock the screen orientation on iPad and iPhone to the orientation in which it was entered, so that a turned device does not re-fit the surface during a set? | No lock; both orientations work (REQ-LAYOUT-003). |

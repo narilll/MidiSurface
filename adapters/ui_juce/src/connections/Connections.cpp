@@ -8,6 +8,7 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -187,14 +188,25 @@ private:
 
         void paint(juce::Graphics& g) override {
             const auto col = [this](const char* t) { return toColour(theme_.colour(t)); };
-            g.setFont(juce::FontOptions(theme_.number("type.size.xs")));
-            g.setColour(col("color.text.secondary"));
+            // Night Desk (§12.4): caps legends with a rule, groups as sunken wells with a printed
+            // outline.
+            const auto legend = legendFont(theme_, "type.size.2xs");
+            g.setFont(legend);
             for (const auto& t : titles) {
-                g.drawText(t.text, t.r, juce::Justification::bottomLeft, true);
+                const int tw = std::min(t.r.getWidth(), textWidth(legend, t.text));
+                g.setColour(col("color.text.secondary"));
+                g.drawText(t.text, t.r.withWidth(tw), juce::Justification::centredLeft, true);
+                const int gap = juce::roundToInt(theme_.number("space.3"));
+                g.setColour(col("color.border.default"));
+                g.fillRect(t.r.getX() + tw + gap, t.r.getCentreY(),
+                           std::max(0, t.r.getWidth() - tw - gap),
+                           juce::roundToInt(theme_.number("stroke.hairline")));
             }
-            g.setColour(col("color.surface.raised"));
             for (const auto& r : groups) {
-                g.fillRoundedRectangle(r.toFloat(), theme_.number("radius.lg"));
+                g.setColour(col("color.surface.sunken"));
+                g.fillRect(r);
+                g.setColour(col("color.border.default"));
+                g.drawRect(r, juce::roundToInt(theme_.number("stroke.hairline")));
             }
             g.setColour(col("color.border.default"));
             for (const auto& r : separators) {

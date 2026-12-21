@@ -48,7 +48,7 @@ private:
     juce::Component& panel_;
 };
 
-// A sheet over the window: a scrim, then a rounded panel with the title and a Done button, kept
+// A sheet over the window: a scrim, then a flat panel with the title and a Done button, kept
 // inside the safe frame (UX-RESP-16). Tapping the scrim closes it as well.
 class PanelOverlay final : public juce::Component {
 public:
@@ -58,7 +58,8 @@ public:
         : theme_(theme), size_(size), content_(std::move(content)), watch_(owner, *this) {
         setName(title);
         title_.setText(title, juce::dontSendNotification);
-        title_.setFont(juce::FontOptions(theme_.number("type.size.xl"), juce::Font::bold));
+        title_.setFont(toFont({theme_.number("type.size.xl"), presentation::FontWeight::semibold}));
+        title_.setBorderSize({});
         title_.setColour(juce::Label::textColourId, toColour(theme_.colour("color.text.primary")));
         setLook(done_, "primary");
         done_.onClick = [this] { watch_.closeLater(); };
@@ -73,11 +74,16 @@ public:
     void paint(juce::Graphics& g) override {
         g.fillAll(toColour(theme_.colour("color.surface.scrim")));
         const auto r = sheet().toFloat();
-        const auto radius = theme_.number("component.chrome.panelRadius");
-        g.setColour(toColour(theme_.colour("color.surface.overlay")));
+        // Night Desk (§12.4): a flat chrome sheet, printed outline, a rule under the header.
+        const auto radius = theme_.number("radius.sm");
+        g.setColour(toColour(theme_.colour("color.surface.chrome")));
         g.fillRoundedRectangle(r, radius);
         g.setColour(toColour(theme_.colour("color.border.strong")));
         g.drawRoundedRectangle(r.reduced(0.5F), radius, theme_.number("stroke.hairline"));
+        g.setColour(toColour(theme_.colour("color.border.default")));
+        g.fillRect(juce::Rectangle<float>{
+            r.getX(), static_cast<float>(content_->getY()) - theme_.number("space.2"), r.getWidth(),
+            theme_.number("stroke.hairline")});
     }
     void resized() override {
         const auto pad = juce::roundToInt(theme_.number("space.6"));
@@ -87,7 +93,7 @@ public:
         done_.setBounds(header.removeFromRight(
             juce::roundToInt(theme_.number("component.chrome.toolbarButtonMaxWidth"))));
         title_.setBounds(header);
-        r.removeFromTop(juce::roundToInt(theme_.number("space.2")));
+        r.removeFromTop(juce::roundToInt(theme_.number("space.4")));
         content_->setBounds(r);
     }
     void mouseDown(const juce::MouseEvent& e) override {
@@ -123,7 +129,7 @@ private:
     const design::ResolvedTheme& theme_;
     juce::Rectangle<int> size_;
     juce::Label title_;
-    juce::TextButton done_{"Done"};
+    juce::TextButton done_{"DONE"};
     std::unique_ptr<juce::Component> content_;
     OwnerWatch watch_;
 };

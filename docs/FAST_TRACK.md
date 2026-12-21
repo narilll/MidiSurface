@@ -354,3 +354,22 @@ Night Desk part 1 (fast3, branch `fast/nightdesk`)
   controls. Printed legends use `palette.gray` (no secondary-ink palette slot exists).
 - Not built: XY axis legends ("X · CC31", the painter has no binding info), the strip-number
   underline, the held ring outside the frame (render clips to the frame, so the body shrinks).
+
+Night Desk part 2 (fast3, branch `fast/nightdesk2`)
+- Chrome per the approved mockups: fixed top strip (Performance and Edit), scribble strip
+  (UX-PERF-18), library rows with layout thumbnails, editor side panels, numbered page tabs,
+  Connections sheet. New tokens in DESIGN_SYSTEM §12.0; `cardMinWidth`, `cardThumbHeight` and
+  `presentation::cardGrid` are now unused but kept (removal needs the owner).
+- BUILT-IN tag: the templates set the existing `meta.author` to `MidiSurface` (no schema change);
+  projects seeded by an older build have no author and show no tag. A duplicate clears it.
+- `AppFacade::peekProject` reads a project without opening it; `LibraryModel::refresh` reads every
+  project file for the row meta and thumbnail (no cache yet).
+- Library rows show only the edit date: the play date is not tracked.
+- The palette hint "Tap to add in the middle, or drag onto the surface." is gone with the floating
+  panel; tap and drag still work.
+- Debug hooks: `MS_DEBUG_TAP=x,y` and `MS_DEBUG_PANEL=settings` (screenshots).
+- Not built: fader touch limited to the slot and cap (optional in the brief); the settings
+  window on macOS is a separate document window, not restyled beyond the shared look and feel.
+- The part 1 "not built" items (XY axis legends, strip-number underline, held ring outside the
+  frame) are built. Button legends are on the type scale (12/13/15 pt).
+- No view tests: checked by macOS screenshots only (`fast3/ux-shots/nd2-*.png`).
