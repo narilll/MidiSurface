@@ -77,7 +77,7 @@ inline std::optional<std::string> findDuplicateKey(std::string_view json) {
         }
         return true;
     };
-    static_cast<void>(nlohmann::json::parse(json.begin(), json.end(), cb, false));
+    [[maybe_unused]] const auto parsed = nlohmann::json::parse(json.begin(), json.end(), cb, false);
     return dup;
 }
 
@@ -92,7 +92,11 @@ inline std::optional<std::string> readFile(const std::filesystem::path& path) {
 inline std::string utcNow(const char* format) {
     const auto t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     std::tm tm{};
+#ifdef _WIN32
+    gmtime_s(&tm, &t);
+#else
     gmtime_r(&t, &tm);
+#endif
     char buf[32];
     std::strftime(buf, sizeof buf, format, &tm);
     return buf;

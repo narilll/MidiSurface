@@ -94,7 +94,11 @@ TEST_CASE("library: edited text is today, yesterday or a date", "[unit][presenta
     const auto stamp = [](std::chrono::system_clock::time_point tp) {
         const auto secs = std::chrono::system_clock::to_time_t(tp);
         std::tm utc{};
+#ifdef _WIN32
+        gmtime_s(&utc, &secs);
+#else
         gmtime_r(&secs, &utc);
+#endif
         char buffer[32];
         std::strftime(buffer, sizeof buffer, "%Y-%m-%dT%H:%M:%SZ", &utc);
         return std::string{buffer};

@@ -24,7 +24,7 @@ using foundation::IssueSeverity;
 using foundation::ValidationIssue;
 
 constexpr std::size_t kMaxIssues = 100;
-constexpr std::size_t kMaxFileBytes = static_cast<const std::size_t>(16U * 1024U * 1024U);
+constexpr std::size_t kMaxFileBytes = static_cast<std::size_t>(16U * 1024U * 1024U);
 constexpr int kMaxDepth = 8;
 
 // ---------------------------------------------------------------- reading (stages 0 and 1)

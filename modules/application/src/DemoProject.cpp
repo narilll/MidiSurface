@@ -72,7 +72,7 @@ model::Project createDemoProject() {
                  model::PropertyBag{}.with("behavior", std::string{"toggle"})),
          {32, 264, 120, 96}},
         {control("button-2", "button", "Program 1",
-                 {binding("value", Direction::out, model::ProgramChangeSpec{{}, 1})},
+                 {binding("value", Direction::out, model::ProgramChangeSpec{{}, std::uint8_t{1}})},
                  model::PropertyBag{}.with("behavior", std::string{"trigger"})),
          {32, 392, 120, 96}},
         {control("xyPad-1", "xyPad", "XY", {xy, y}), {496, 96, 496, 400}},
