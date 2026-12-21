@@ -2,6 +2,7 @@
 
 #include "DemoProject.h"
 #include "FacadeImpl.h"
+#include "MixerTemplate.h"
 
 #include "ms/foundation/Numeric.h"
 #include "ms/model/Operations.h"
@@ -227,7 +228,7 @@ foundation::Result<std::vector<storage::ProjectSummary>> AppFacade::listProjects
 }
 
 foundation::Result<model::ProjectId> AppFacade::createProject(std::string name) {
-    auto project = model::newProject(std::move(name));
+    auto project = createMixerTemplate(std::move(name));
     if (const auto saved = impl_->deps.projects.save(project); !saved.ok()) {
         return saved.error();
     }
