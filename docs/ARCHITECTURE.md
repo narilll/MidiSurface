@@ -358,7 +358,7 @@ A module may include public headers only of the modules listed; CMake links only
 | `midi_juce` | adapter | foundation, midi, routing; JUCE non-GUI modules (through `ms_juce`) |
 | `platform_apple` | adapter | foundation, routing, application; Apple system frameworks (link items `-framework <Name>`) |
 | `ui_juce` | adapter | presentation and public types of lower modules; JUCE GUI modules (through `ms_juce`) |
-| `app` | composition | everything; JUCE (through `ms_juce`, ADR-01) |
+| `app` | composition | everything; JUCE (through `ms_juce`, ADR-01); the bundled fonts as BinaryData target `ms_fonts` (private, ADR-20) |
 
 ### 6.2 Rules
 
@@ -1252,6 +1252,14 @@ Each gate run is recorded in `docs/gates/` (one record per run: date, build, dev
 - **Alternatives:** iPadOS 15 (more devices, older hardware); iPadOS 17 or later (fewer devices).
 - **Consequences:** G2 measurements may raise the values; final values are recorded in `PLATFORM_SUPPORT.md`.
 - **Related:** REQ-PLAT-006.
+
+### ADR-20 — Bundled OFL typefaces (Night Desk)
+- **Status:** Accepted (owner approved the Night Desk redesign and its fonts, 2026-12-21).
+- **Context:** The Night Desk design sets words as printed panel legends and numbers as a readout; the system typeface cannot give a condensed legend face and a monospaced value face on every target.
+- **Decision:** bundle Barlow Semi Condensed (Medium, SemiBold) and JetBrains Mono (Medium, Bold), both SIL Open Font License 1.1, in `app/resources/fonts` with their licence files; `juce_add_binary_data` builds the target `ms_fonts`, linked privately by `app` only; the composition root creates the four `juce::Typeface`s and hands them to `ui_juce::MsLookAndFeel`, which resolves the default sans-serif to Barlow and the name `JetBrains Mono` to the mono face (DESIGN_SYSTEM §6.1). No other module sees font files.
+- **Alternatives:** system UI typeface with tabular digits (the earlier §6.1; looks like a generic app, U-research); Inter 4 (one family, no condensed legends).
+- **Consequences:** about 0.6 MB in the binary; the OFL notices are shown in Settings → Licences and listed in `docs/LICENSING.md` §3; OFL forbids selling the fonts alone, which the app does not do.
+- **Related:** DESIGN_SYSTEM §6.1, PLATFORM_SUPPORT §8.7, `fast3/redesign-proposal.md`.
 
 ---
 

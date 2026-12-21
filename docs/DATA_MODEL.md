@@ -417,7 +417,7 @@ Linear control; vertical and horizontal faders are one type. Channels: `value` (
 | `curve` | string | `"linear"` | curve set | V1 | B10 |
 | `steps` | integer | `0` | 0 or 2–1024 | V1 | B11 |
 
-Style: `color`, `showValue` (default `true`), `font`, `variant` (`bar` \| `cap`, V1). The minimum size depends on `orientation` (DESIGN_SYSTEM.md §7.5).
+Style: `color`, `showValue` (default `true`), `font`, `variant` (`cap`, the default and only look since Night Desk; the earlier `bar` value is read and drawn as `cap`). The minimum size depends on `orientation` (DESIGN_SYSTEM.md §7.5).
 
 ### 4.5 `button` — MVP (REQ-CTRL-005, REQ-CTRL-006)
 
@@ -737,7 +737,7 @@ Palette slots: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `teal`, `cya
 | `showValue` | boolean | per type (§4) | | MVP | knob, encoder, fader, xyPad, drumPad, meter |
 | `font` | object | per control size class (DESIGN_SYSTEM.md §6.4) | `size`: `type.size.2xs` … `type.size.3xl`; `weight`: `type.weight.regular` \| `type.weight.medium` \| `type.weight.semibold`; `family`: string or `system`. All optional. | V1 (MVP for `label`, REQ-CFG-025) | all except keyboard, divider |
 | `icon` | string | absent | icon ids of DESIGN_SYSTEM.md §10.3 | V1 | button, drumPad |
-| `variant` | string | first value | fader `bar` \| `cap`; button `button` \| `switch`; led `round` \| `square`; meter `continuous` \| `segmented`; divider `hairline` \| `heavy`; group `filled` \| `outlined` \| `plain` | V1 (group `filled` MVP) | listed types |
+| `variant` | string | first value | fader `cap` (default; `bar` read as `cap`); button `button` \| `switch`; led `round` \| `square`; meter `continuous` \| `segmented`; divider `hairline` \| `heavy`; group `ruled` \| `filled` \| `outlined` \| `plain` | V1 (group `ruled` and `filled` MVP) | listed types |
 | `fillOrigin` | string | `"start"` | `start` \| `center` | fader, knob (bipolar; built on the fast track) | fader, knob |
 | `align` | string | label `"left"`, valueDisplay `"center"` | label `left` \| `center` \| `right`; valueDisplay `center` \| `right` | label MVP (REQ-CFG-025), valueDisplay V1 | label, valueDisplay |
 | `colorMode` | string | `"single"` | `single` \| `zones` | V1 | meter |

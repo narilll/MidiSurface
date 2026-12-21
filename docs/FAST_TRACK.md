@@ -335,3 +335,22 @@ Live Set (fast3, branch `fast/liveset`)
   old rule "seed only into an empty library" is gone. An older build rejects the file's unknown key
   and resets its settings.
 - Knob `fillOrigin` (bipolar knob) is built, a V1 item of DATA_MODEL.
+
+Night Desk part 1 (fast3, branch `fast/nightdesk`)
+- Owner-approved new dependency: two SIL OFL 1.1 font families (Barlow Semi Condensed, JetBrains
+  Mono), ADR-20; the `app` row of the module matrix gains the private BinaryData target `ms_fonts`.
+- Token diff of `fast3/redesign-proposal.md` §d applied to `builtin.dark` (DESIGN_SYSTEM §3.5–§7);
+  three tokens it does not list were added for the anatomy: `component.fader.capLineInset`,
+  `component.fader.tickGap`, `component.group.ruleGap`. Chrome tokens the proposal replaces in part 2
+  (`component.chrome.capsuleHeight`, `cardMinWidth`, `cardThumbHeight`, `tabMinWidth`) are kept
+  because the current chrome still uses them; library, scribble and tab-bar tokens are not added.
+- The fader `bar` look is removed; every fader draws `cap` whatever `style.variant` says.
+- Group default variant is the new `ruled` (legend and rule, no box); `filled` keeps the old box
+  and is the only variant that gives children the chrome backdrop. `outlined` and `plain` (V1) draw
+  as `ruled`.
+- Control text sizes per size class are literals in `presentation/Scene.cpp` (button legends 14 pt,
+  off the type scale).
+- Live Set section legends are childless groups; the Tracks gutter and strip numbers are `label`
+  controls. Printed legends use `palette.gray` (no secondary-ink palette slot exists).
+- Not built: XY axis legends ("X · CC31", the painter has no binding info), the strip-number
+  underline, the held ring outside the frame (render clips to the frame, so the body shrinks).

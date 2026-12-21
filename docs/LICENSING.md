@@ -30,6 +30,8 @@ Versions are the submodule tags of `external/README.md`; the licence is read fro
 | JUCE | 9.0.7 | Dual: AGPLv3 or the JUCE 9 End User Licence Agreement. This project uses the JUCE EULA (free Starter tier), not AGPLv3 (ADR-18). | `external/JUCE/LICENSE.md` | the adapters and `app` only |
 | Catch2 | v3.16.1 | Boost Software License 1.0 | `external/Catch2/LICENSE.txt` | test targets only |
 | nlohmann/json | v3.12.0 | MIT | `external/nlohmann_json/LICENSE.MIT` | `ms_storage` only |
+| Barlow Semi Condensed (Medium, SemiBold; fonts) | google/fonts `ofl/barlowsemicondensed`, main | SIL Open Font License 1.1 | `app/resources/fonts/OFL-BarlowSemiCondensed.txt` | `app` (BinaryData `ms_fonts`, ADR-20); notice in Settings → Licences |
+| JetBrains Mono (Medium, Bold; fonts) | v2.304 | SIL Open Font License 1.1 | `app/resources/fonts/OFL-JetBrainsMono.txt` | `app` (BinaryData `ms_fonts`, ADR-20); notice in Settings → Licences |
 
 The JUCE licence file points to an SPDX inventory of the third-party software inside JUCE (`external/JUCE/JUCE.spdx.json`). It has not been reviewed for this document (`Unverified`).
 

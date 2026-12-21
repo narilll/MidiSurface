@@ -314,15 +314,16 @@ There is no official JUCE statement on AGPLv3 through the Apple App Store. Forum
 
 ### 8.7 Third-party dependency policy
 
-Only permissively licensed dependencies are allowed. Exactly three are planned, each pinned in `external/`:
+Only permissively licensed dependencies are allowed. Three code dependencies are pinned in `external/`; the fonts are vendored as files (ADR-20):
 
 | Dependency | Used for | Used in |
 |---|---|---|
 | JUCE | UI and MIDI device access | The adapters `ms_midi_juce` and `ms_ui_juce` and the composition root `app` |
 | Catch2 (v3) | Tests | Test targets |
 | nlohmann/json | JSON storage | `ms_storage` only |
+| Barlow Semi Condensed, JetBrains Mono (fonts, ADR-20) | Legend and value typefaces (Night Desk) | `app/resources/fonts`, embedded by `app` |
 
-The licence texts of Catch2 (Boost Software License 1.0) and nlohmann/json (MIT) were read in `external/` and are recorded in `docs/LICENSING.md`. JUCE is not permissively licensed in the sense of this policy; it is the one exception, confined to adapters.
+The two font families are SIL Open Font License 1.1 (permissive for embedding; the font files may not be sold on their own), owner-approved with the Night Desk redesign; their licence files sit next to the fonts and their notices are in Settings → Licences. The licence texts of Catch2 (Boost Software License 1.0) and nlohmann/json (MIT) were read in `external/` and are recorded in `docs/LICENSING.md`. JUCE is not permissively licensed in the sense of this policy; it is the one exception, confined to adapters.
 
 ### 8.8 Decisions that remain with the owner
 
