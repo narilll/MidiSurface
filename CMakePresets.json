@@ -76,6 +76,7 @@
                 "CMAKE_SYSTEM_NAME": "iOS",
                 "CMAKE_OSX_SYSROOT": "iphoneos",
                 "CMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM": "$env{MS_DEVELOPMENT_TEAM}",
+                "MS_BUNDLE_ID": "$env{MS_BUNDLE_ID}",
                 "BUILD_TESTING": "OFF"
             }
         },

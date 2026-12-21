@@ -10,6 +10,9 @@
 #include "ms/design/Theme.h"
 #include "ms/foundation/SteadyClock.h"
 #include "ms/midi_juce/JuceMidiBackend.h"
+#if defined(__APPLE__)
+#include "ms/platform_apple/AppleNetworkMidiSession.h"
+#endif
 #include "ms/presentation/paint/Painters.h"
 #include "ms/registry/ControlTypeRegistry.h"
 #include "ms/routing/Router.h"
@@ -55,7 +58,11 @@ struct CompositionRoot::Impl {
     ui_juce::JuceKeepAwake keepAwake;
     storage::FileSettingsStore settings;
     storage::FileRuntimeStateStore runtimeState;
-    application::UnavailableNetworkMidiSession network;  // R2-10: AppleNetworkMidiSession on Apple
+#if defined(__APPLE__)
+    platform_apple::AppleNetworkMidiSession network;
+#else
+    application::UnavailableNetworkMidiSession network;
+#endif
     application::AppFacade facade;
     design::ResolvedTheme theme;
     presentation::PainterRegistry painters;
@@ -68,6 +75,8 @@ CompositionRoot::CompositionRoot(std::unique_ptr<application::AppPaths> paths)
 CompositionRoot::~CompositionRoot() = default;
 
 bool CompositionRoot::mainWindowVisible() const { return impl_->window->isVisible(); }
+
+application::AppFacade& CompositionRoot::facade() { return impl_->facade; }
 
 void CompositionRoot::suspend() { impl_->facade.suspend(); }
 

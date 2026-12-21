@@ -2,8 +2,12 @@
 # JUCE comes once, from the static library ms_juce (§6.3); this folder compiles none of its modules.
 
 # The one place of the bundle identifier. PROVISIONAL: the owner confirms it before gate G1
-# (PLATFORM_SUPPORT.md §2).
-set(MS_BUNDLE_ID "org.midisurface.app")
+# (PLATFORM_SUPPORT.md §2). Overridable for a personal device build (the ios-device preset passes
+# $env{MS_BUNDLE_ID}; empty means the default).
+set(MS_BUNDLE_ID "org.midisurface.app" CACHE STRING "Bundle identifier of the MidiSurface app")
+if(MS_BUNDLE_ID STREQUAL "")
+    set(MS_BUNDLE_ID "org.midisurface.app" CACHE STRING "Bundle identifier of the MidiSurface app" FORCE)
+endif()
 set(MS_APP_VERSION "0.0.1")
 
 # The composition root as the matrix module `app` (library ms_app); the executable only adds `main`.
@@ -15,9 +19,22 @@ juce_add_gui_app(MidiSurface
     VERSION ${MS_APP_VERSION}
     BUNDLE_ID "${MS_BUNDLE_ID}"
     BACKGROUND_AUDIO_ENABLED TRUE  # JUCE publishes virtual MIDI ports on iOS only with it
-    # iOS: iPad in every orientation (iPhone follows later); no capabilities or usage texts yet (E-05)
+    # iOS (T-046, REQ-PERF-001, REQ-LAYOUT-003): every orientation on iPad and iPhone; the status
+    # bar hidden in every mode (fast track: not only in Performance).
+    STATUS_BAR_HIDDEN TRUE
     IPAD_SCREEN_ORIENTATIONS UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown
-                             UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight)
+                             UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+    IPHONE_SCREEN_ORIENTATIONS UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown
+                               UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+    # Bluetooth LE MIDI pairing (REQ-CONN-004) and the network MIDI session (REQ-CONN-003).
+    BLUETOOTH_PERMISSION_ENABLED TRUE
+    BLUETOOTH_PERMISSION_TEXT "MidiSurface uses Bluetooth to connect to Bluetooth MIDI devices."
+    LOCAL_NETWORK_PERMISSION_ENABLED TRUE
+    LOCAL_NETWORK_PERMISSION_TEXT "MidiSurface uses the local network for network MIDI sessions."
+    PLIST_TO_MERGE "<plist><dict><key>NSBonjourServices</key><array><string>_apple-midi._udp</string></array></dict></plist>"
+    # Import and export through the Files app.
+    FILE_SHARING_ENABLED TRUE
+    DOCUMENT_BROWSER_ENABLED TRUE)
 target_sources(MidiSurface PRIVATE main/Main.cpp main/MidiSurfaceApplication.cpp)
 target_include_directories(MidiSurface PRIVATE main)
 target_compile_definitions(MidiSurface PRIVATE MS_APP_VERSION="${MS_APP_VERSION}")
