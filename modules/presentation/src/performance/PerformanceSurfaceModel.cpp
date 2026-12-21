@@ -225,8 +225,21 @@ bool PerformanceSurfaceModel::connectionProblem() const {
 
 // --- R2-07 ---
 
-// ponytail: contract stub, R2-07 replaces it
-void PerformanceSurfaceModel::wheel(foundation::Point /*viewportPoint*/,
-                                    const control_engine::WheelEvent& /*event*/) {}
+void PerformanceSurfaceModel::wheel(foundation::Point viewportPoint,
+                                    const control_engine::WheelEvent& event) {
+    auto& s = *impl_;
+    const auto hit = layout::hitTest(s.scene.layout, viewportPoint);
+    if (!hit) {
+        return;
+    }
+    const auto frame = std::find_if(s.scene.layout.controls.begin(), s.scene.layout.controls.end(),
+                                    [&](const layout::ResolvedControl& c) { return c.id == *hit; });
+    if (frame == s.scene.layout.controls.end()) {
+        return;
+    }
+    auto local = event;
+    local.position = {viewportPoint.x - frame->frame.x, viewportPoint.y - frame->frame.y};
+    s.deps.facade.wheel(*hit, local);
+}
 
 }  // namespace ms::presentation
