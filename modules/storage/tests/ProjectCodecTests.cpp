@@ -370,3 +370,18 @@ TEST_CASE("storage: repository save then load round trips", "[unit][storage]") {
     REQUIRE(loaded.ok());
     CHECK(loaded.value().project.pages.size() == p.value().pages.size());
 }
+
+TEST_CASE("storage: duplicate keys are E_DUPLICATE_KEY with a pointer", "[unit][storage]") {
+    const std::string head = "{\"format\":\"midisurface.project\",\"schemaVersion\":1,";
+    auto a = firstIssue(head + "\"id\":\"a\",\"id\":\"b\"}");
+    CHECK(a.code == "E_DUPLICATE_KEY");
+    CHECK(a.path == "/id");
+    auto b = firstIssue(head + "\"pages\":[{\"x\":1},{\"y\":{\"k\":1,\"k\":2}}]}");
+    CHECK(b.code == "E_DUPLICATE_KEY");
+    CHECK(b.path == "/pages/1/y/k");
+}
+
+TEST_CASE("storage: a leading BOM is accepted on read", "[unit][storage]") {
+    const auto text = std::string("\xEF\xBB\xBF") + example("minimal.midisurface");
+    CHECK(ProjectCodec::decode(text, testRegistry()).ok());
+}
