@@ -141,21 +141,118 @@ Round 2 (packages `R2-NN`, plan `fast2-plan.md` §6)
 - Notices wait during Performance (no strip text); banners `portMissing`, `portUnmapped`,
   `saveFailed` only.
 
+R2-00 (contract)
+- `RouterSink` is nested in `AppFacade::Impl`; `Impl::notice` takes an optional `code`.
+- `InspectorModel` keeps `setSelection(optional)` beside the vector overload.
+- Storage doubles live in `ms::storage`; `InMemorySettingsStore::load` returns `resetOnLoad` every call.
+- `FakeNetworkMidiSession` starts disabled; `UnavailableNetworkMidiSession` returns `network.unavailable`.
+
+R2-01 (storage)
+- Settings file: only `format` and `schemaVersion` required (DATA_MODEL §9.2 says otherwise); an
+  invalid file is renamed `settings.invalid-<UTC timestamp>.json`.
+- Runtime state file is closed; values clamped to 0..1, binary rounding left to the facade;
+  `values` is control id, channel name, number.
+- `E_DUPLICATE_KEY` found by a second parse in `decodeStructural`.
+
+R2-02 (control_engine, routing)
+- `WheelEvent` deltas are points when `precise`, lines otherwise; knob and fader use `deltaX - deltaY`.
+- After a reset (⌥-down, double-tap) the rest of the gesture is ignored; a double-tap compares the
+  two `down`s and consumes both taps (later: only presses that stayed a tap count, review fix 6).
+- Touch fine hold decided at the first move past 4 pt; mouse uses only Shift; Shift is relative.
+- `resetSentState` forgets `lastRaw` and note states without sending note offs.
+- `connectionEpoch` counts output opens only (review fix 2); matching by identifier, else exactly
+  one name; own endpoints by identifier only, no unit test for review 12.
+
+R2-03 (editing)
+- Codes `E_LENGTH`, `E_LAST_PAGE`, `E_RANGE` (grid size 4, 8, 16, 24), others `edit.*`.
+- Names trimmed, counted in code points; `MovePageCommand` clamps `toIndex`; `AddPageCommand`
+  refuses an existing id (`edit.duplicate_page`).
+- Paste shifts the whole set by the offset, then pulls the bounding box into the canvas.
+
+R2-04 (application)
+- Runtime state written 2 s after the first unwritten change (throttle, not debounce).
+- Opening an unmapped project selects the defaults and stores no mapping; the first choice of one
+  direction seeds the other from the current default; by-name re-match skips facade selections.
+- Only `networkSessionEnabled == true` is applied at start and resume.
+- Persistent channels: continuous and toggle binary, never gates.
+- Settings save failure is a warning with no catalogue code.
+- A failed publish after undo/redo steps back and raises `commandFailed`.
+
+R2-05 (application: learn, library, monitor)
+- Duplicate and import read and write `deps.settings` directly (later: copy kept in memory too).
+- Qualifying inbound events are queued and applied once at the end of `frame()`; inbound F8 and FE
+  are not in the monitor history.
+- A learned binding is `inout`, source first channel, id lowest free `b<n>`; "Ignored ..." for an
+  unusable capture is unreachable with MVP controls (no test).
+- Replacing the open project on import is refused (`app.import.open`).
+
+R2-06 (presentation editor)
+- A hit on a child selects its top-level control; a tap on a multi-selection member reduces it, a
+  drag moves all; multi-move snaps and clamps the bounding box.
+- Touch marquee only in selection mode (no long-press marquee); nudges coalesce within 1000 ms.
+- Selection pruned lazily on `changed` and each call; paste counts live in `EditorCanvasModel`.
+- Deleting the edited page switches to its successor; an out-of-range page clamps to the last.
+- `kNudgeCoalesce`, `kPasteOffset` (16), `kMaxPages` (100) are constants, not tokens.
+- `closeProject` emits `changed` after `history.reset()`, with mode set to library first.
+
+R2-07 (presentation library, notices, monitor)
+- Library "modified" text built in UTC; no time-zone port. Rename error `presentation.library.name_invalid`.
+- Toasts and banners empty in Performance; fourth error toast drops the oldest; banners also hide in
+  the Library; banner texts written by the agent.
+- Monitor takes the facade history at creation; pause freezes the rows; hex of polyPressure, CC14,
+  NRPN/RPN built in `MonitorModel.cpp` (the encoder rejects them); sysEx rows show "N bytes".
+
+R2-08 (editor view)
+- Toolbar labels shortened, buttons 40-92 pt; side panels start hidden below ~920 pt.
+- Touch long press on the canvas opens the context menu; no empty-canvas long-press marquee.
+- Dragged tab follows the pointer, neighbours slide; Return on a palette tile not built.
+
+R2-09 (library, connections, notices views)
+- Export result and import read failures show in the library error label, not a toast.
+- Issue dialog is a `MessageBox` text list (first 100 rows); toast icon a filled circle.
+- Wheel scale: JUCE delta x 100 points, Y negated; a rejected rename reopens the dialog.
+
+R2-10 (platform_apple, monitor/settings panels)
+- `available()` is `defaultSession != nil`; session tests skip when nil (agent shell).
+- Bonjour browser runs only while the session is enabled; own session not listed as a peer;
+  notifications on the main queue.
+- `NSLocalNetworkUsageDescription` from JUCE, `PLIST_TO_MERGE` carries `NSBonjourServices` only.
+- Monitor and Settings via one `showPanel` helper (macOS window, iOS overlay); licences page lists
+  MidiSurface, JUCE and nlohmann/json (not Catch2); About has no build number.
+- Monitor follows by scroll position, "Paused: N new" shows when scrolled up.
+- Integration test uses endpoints this machine lacks (kept as missing).
+
 
 ## Debts
 
-Review findings (review.md): 1-7 fixed in round 1; 9, 10, 11, 12, 13 and the notices part of 1
-fixed in round 2; 14 fixed except four local constants marked `ponytail: token missing`
-(toast icon 18 pt, performance tab width 96 pt, monitor window 900×520, settings window height).
+Round-1 review findings (all closed except those below)
+- ~~1-7, 9, 10, 11, 12, 13, notices part of 1, 14~~ fixed in rounds 1 and 2; 14 keeps four local
+  constants marked `ponytail: token missing` (toast icon 18 pt, performance tab width 96 pt,
+  monitor window 900x520, settings window height).
 - 8 (minor): `save` does not fsync the temp file or directory before the rename.
 - 4 (fixed, but no unit test): the right-panel rebuild fix needs a manual check on the device.
 - 5 (partly): `SpscQueue` still drops the newest event when full.
 - 6 (partly): a tiny race remains between the existence check and the rename in `list()`.
 
+Round-2 review findings (fast2/review.md, fast2/fix-report.md)
+- ~~1, 2, 3, 4, 5, 6, 7, 8, 9~~ fixed in commits 442810c, c39bb0b, fc47da2. The fix report covers
+  1-8 only; 9 is closed by the fix for 1. Item 4 has no UI test (no JUCE harness).
+- 10 (minor): the facade's `page` is not clamped after `undo`, `redo` and `execute`; only the
+  editor's lazy prune corrects it (R2-06).
+- 11 (minor): `AppleNetworkMidiSession::setEnabled(true)` forces `connectionPolicy = Anyone` on
+  macOS, overriding the Audio MIDI Setup policy.
+- 12 (minor): `FILE_SHARING_ENABLED` and `DOCUMENT_BROWSER_ENABLED` in `app/CMakeLists.txt` show
+  the app's internal files in Files and Finder on iOS.
+- 13 (minor): size literals in views are not tokens and not marked: `Connections.cpp` 72 and
+  100000, `LibraryView.cpp` 200 and 400, `EditorView.cpp` clamp 40/92 and grid-dot alpha 0.35,
+  `PageTabs.h` wheel scale 200.
+
 Left by the round-2 integration pass (fast2/integration-report.md)
 - No stubs and no `[.pending]` tests remain.
 - WP-03: no `E_RANGE_RESOLUTION`, no preset checks, no 1000-control limit. WP-06: derived colour
   is a table. Inspector values shown 0-1.
+- `kWheelScale` (100 on JUCE deltas) is not calibrated on hardware; tune it in smoke step 11.
+- Two `platform_apple` network-session tests skip in the agent shell (`defaultSession` is nil).
 - Review 12 and the network session have no automated test that runs here (JUCE hides own
   endpoints; `MIDINetworkSession.defaultSession` is nil outside a GUI session).
 - No view tests for the ui_juce screens; smoke steps (fast2-plan §5) need a person with
