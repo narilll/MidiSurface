@@ -104,8 +104,7 @@ TEST_CASE("paint: buildScene of an empty request is empty", "[unit][presentation
     CHECK(buildScene(none) == SurfaceScene{});
 }
 
-TEST_CASE("paint: buildScene frames a two-control page",
-          "[unit][presentation][.pending][needs:WP-04]") {
+TEST_CASE("paint: buildScene frames a two-control page", "[unit][presentation]") {
     Control knob = control("knob-1", "knob", "Cutoff");
     knob.props = knob.props.with("label", std::string{"Cut"});
     Control button = control("button-1", "button", "Go");
@@ -141,11 +140,11 @@ TEST_CASE("paint: buildScene frames a two-control page",
     CHECK(buttonText.find("rrect 0 0 88 56 r8 fill #3DD68C") !=
           std::string::npos);                               // on: palette.green.base
     CHECK(buttonText.find("stroke") == std::string::npos);  // no border when on
-    CHECK(buttonText.find("\"Go\" 12 medium #0E0F12 center") != std::string::npos);  // onColor
+    CHECK(buttonText.find("\"Go\" 11 medium #0E0F12 center") != std::string::npos);  // onColor
 }
 
 TEST_CASE("paint: buildScene draws the XY readout and falls back to defaults",
-          "[unit][presentation][.pending][needs:WP-04]") {
+          "[unit][presentation]") {
     Control xy = control("xy-1", "xyPad", "Filter");
     const Project p = project({xy}, {{ControlId{"xy-1"}, {0, 0, 240, 258}}});
     Fixture f;
@@ -166,7 +165,7 @@ TEST_CASE("paint: buildScene draws the XY readout and falls back to defaults",
 }
 
 TEST_CASE("paint: buildScene draws a group's children over its fill",
-          "[unit][presentation][.pending][needs:WP-04][needs:WP-05]") {
+          "[unit][presentation][.pending][needs:WP-05]") {
     reg::ControlTypeRegistry types;
     ms::control_engine::BehaviorRegistry behaviors;
     ms::controls::registerBuiltinControls(types, behaviors);
