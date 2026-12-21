@@ -105,6 +105,10 @@ struct AppFacade::Impl {
         }
         compiled = std::make_shared<const mapping::CompiledSurface>(std::move(result).value());
         engine.publish(control_engine::EngineSnapshot{std::move(project), compiled});
+        // undo, redo and execute all publish; a page they removed must not stay current.
+        if (const auto count = history->current().pages.size(); count > 0 && page >= count) {
+            page = count - 1;
+        }
         return {};
     }
 
