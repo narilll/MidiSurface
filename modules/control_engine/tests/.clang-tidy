@@ -1,0 +1,50 @@
+# Tests-only configuration: inherits the root .clang-tidy and additionally excludes the checks
+# below, each of which misfires on or does not apply to Catch2 test code. Production code never
+# sees these exclusions. Add one here only with a reason.
+#   bugprone-unchecked-optional-access   does not understand Catch2 REQUIRE(opt) as the check
+#   bugprone-use-after-move              tests move a fixture on purpose and then inspect state
+#   bugprone-exception-escape            recording doubles append to std::vector in noexcept ports
+#   bugprone-throwing-static-initialization, cert-err58-cpp
+#                                        test constants are static std::string/ID values
+#   concurrency-mt-unsafe, cert-msc30-c, cert-msc50-cpp, misc-predictable-rand
+#                                        rand() only names unique temp directories
+#   cert-err33-c, cppcoreguidelines-avoid-c-arrays, modernize-avoid-c-arrays,
+#   cppcoreguidelines-pro-bounds-array-to-pointer-decay, cppcoreguidelines-pro-type-vararg,
+#   cppcoreguidelines-pro-bounds-pointer-arithmetic, cppcoreguidelines-pro-bounds-constant-array-index
+#                                        snprintf into a char buffer and byte-array literals are
+#                                        test vectors, not production code paths
+#   cppcoreguidelines-non-private-member-variables-in-classes, misc-non-private-member-variables-in-classes
+#                                        test doubles are plain records read by assertions
+#   cppcoreguidelines-special-member-functions
+#                                        RAII temp directories are never copied
+#   readability-function-cognitive-complexity
+#                                        TEST_CASE bodies nest SECTIONs and REQUIRE macros
+#   readability-make-member-function-const, cppcoreguidelines-pro-type-member-init,
+#   readability-math-missing-parentheses, bugprone-suspicious-missing-comma
+#                                        test-helper style; not worth a rewrite of fixtures
+InheritParentConfig: true
+Checks: >
+  -bugprone-unchecked-optional-access,
+  -bugprone-use-after-move,
+  -bugprone-exception-escape,
+  -bugprone-throwing-static-initialization,
+  -cert-err58-cpp,
+  -concurrency-mt-unsafe,
+  -cert-msc30-c,
+  -cert-msc50-cpp,
+  -misc-predictable-rand,
+  -cert-err33-c,
+  -cppcoreguidelines-avoid-c-arrays,
+  -modernize-avoid-c-arrays,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cppcoreguidelines-pro-type-vararg,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -misc-non-private-member-variables-in-classes,
+  -cppcoreguidelines-special-member-functions,
+  -readability-function-cognitive-complexity,
+  -readability-make-member-function-const,
+  -cppcoreguidelines-pro-type-member-init,
+  -readability-math-missing-parentheses,
+  -bugprone-suspicious-missing-comma

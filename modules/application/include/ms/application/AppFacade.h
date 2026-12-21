@@ -188,6 +188,9 @@ public:
     void setClipboard(editing::Clipboard clipboard);
     [[nodiscard]] const editing::Clipboard* clipboard() const;  // null: empty
 
+    // Observers connect to the signal itself.
+
+    // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
     foundation::Signal<> changed;  // mode, project, page, history or connections changed
 
 private:

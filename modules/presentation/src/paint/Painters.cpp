@@ -1,6 +1,7 @@
 #include "ms/presentation/paint/Painters.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstddef>
@@ -429,9 +430,12 @@ std::string formatValue(double position, double displayMin, double displayMax, i
     if (rounded == 0.0) {
         rounded = 0.0;  // no "-0"
     }
-    char buf[48];
-    std::snprintf(buf, sizeof buf, "%.*f", decimals, rounded);
-    std::string text = buf;
+    std::array<char, 48> buf{};
+    // Floating-point std::to_chars is unavailable at the macOS 12 / iOS 16 deployment target;
+    // snprintf into a bounded buffer is used.
+    // NOLINTNEXTLINE(cert-err33-c,cppcoreguidelines-pro-type-vararg): reason above
+    std::snprintf(buf.data(), buf.size(), "%.*f", decimals, rounded);
+    std::string text = buf.data();
     if (text.size() > 12) {
         text.resize(12);
         return text;

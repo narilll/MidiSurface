@@ -1,5 +1,7 @@
 #include "ms/ui_juce/render/Render.h"
 
+#include <utility>
+
 namespace ms::ui_juce {
 
 juce::Colour toColour(design::Rgba colour) { return {colour.r, colour.g, colour.b, colour.a}; }
@@ -20,10 +22,10 @@ void paintWith(juce::Graphics& g, const presentation::Paint& paint, FillFn&& fil
                StrokeFn&& stroke) {
     if (const auto* f = std::get_if<presentation::Fill>(&paint)) {
         g.setColour(toColour(f->colour));
-        fill();
+        std::forward<FillFn>(fill)();
     } else if (const auto* s = std::get_if<presentation::Stroke>(&paint)) {
         g.setColour(toColour(s->colour));
-        stroke(s->width);
+        std::forward<StrokeFn>(stroke)(s->width);
     }
 }
 

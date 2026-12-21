@@ -12,7 +12,7 @@ enum class IssueSeverity { error, warning };
 
 // DATA_MODEL.md §11.1: `code` is a stable E_* / W_* code, `path` a JSON Pointer.
 struct ValidationIssue {
-    IssueSeverity severity;
+    IssueSeverity severity{};
     std::string code;
     std::string path;
     std::string message;

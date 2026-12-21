@@ -1,17 +1,23 @@
 #include "ms/presentation/paint/DrawList.h"
 
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <string>
+#include <string_view>
 
 namespace ms::presentation {
 
 namespace {
 
 std::string num(float v) {
-    char buf[32];
-    std::snprintf(buf, sizeof buf, "%.2f", static_cast<double>(v));
-    std::string s = buf;
+    std::array<char, 32> buf{};
+    // Floating-point std::to_chars is unavailable at the macOS 12 / iOS 16 deployment target;
+    // snprintf into a bounded buffer is used.
+    // NOLINTNEXTLINE(cert-err33-c,cppcoreguidelines-pro-type-vararg): reason above
+    std::snprintf(buf.data(), buf.size(), "%.2f", static_cast<double>(v));
+    std::string s = buf.data();
     while (!s.empty() && s.back() == '0') {
         s.pop_back();
     }
@@ -22,13 +28,19 @@ std::string num(float v) {
 }
 
 std::string col(design::Rgba c) {
-    char buf[16];
-    if (c.a == 255) {
-        std::snprintf(buf, sizeof buf, "#%02X%02X%02X", c.r, c.g, c.b);
-    } else {
-        std::snprintf(buf, sizeof buf, "#%02X%02X%02X%02X", c.r, c.g, c.b, c.a);
+    constexpr std::string_view kDigits = "0123456789ABCDEF";
+    std::string s = "#";
+    const auto byte = [&](std::uint8_t v) {
+        s += kDigits.at(v >> 4U);
+        s += kDigits.at(v & 15U);
+    };
+    byte(c.r);
+    byte(c.g);
+    byte(c.b);
+    if (c.a != 255) {
+        byte(c.a);
     }
-    return buf;
+    return s;
 }
 
 std::string rect(const foundation::Rect& r) {

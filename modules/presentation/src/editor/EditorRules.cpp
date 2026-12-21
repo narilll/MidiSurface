@@ -47,7 +47,7 @@ std::optional<std::int64_t> parseInteger(std::string_view text) {
     char* end = nullptr;
     errno = 0;
     const long long v = std::strtoll(s.c_str(), &end, 10);
-    if (errno != 0 || end != s.c_str() + s.size()) {
+    if (errno != 0 || static_cast<std::size_t>(end - s.c_str()) != s.size()) {
         return std::nullopt;
     }
     return static_cast<std::int64_t>(v);
@@ -60,7 +60,7 @@ std::optional<double> parseNumber(std::string_view text) {
     }
     char* end = nullptr;
     const double v = std::strtod(s.c_str(), &end);
-    if (end != s.c_str() + s.size() || !std::isfinite(v)) {
+    if (static_cast<std::size_t>(end - s.c_str()) != s.size() || !std::isfinite(v)) {
         return std::nullopt;
     }
     return v;
@@ -68,6 +68,9 @@ std::optional<double> parseNumber(std::string_view text) {
 
 std::string formatNumber(double v) {
     std::array<char, 32> buf{};
+    // Floating-point std::to_chars is unavailable at the macOS 12 / iOS 16 deployment target;
+    // snprintf into a bounded buffer is used.
+    // NOLINTNEXTLINE(cert-err33-c,cppcoreguidelines-pro-type-vararg): reason above
     std::snprintf(buf.data(), buf.size(), "%.10g", v);
     return buf.data();
 }

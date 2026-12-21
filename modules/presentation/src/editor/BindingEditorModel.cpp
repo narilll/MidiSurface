@@ -148,10 +148,11 @@ void BindingEditorModel::cancelLearn() {
 
 BindingEditorModel::LearnView BindingEditorModel::learnView() const {
     const auto& m = *impl_;
-    if (!m.armed()) {
+    const auto target = m.facade.learnTarget();
+    if (!m.armed() || !target) {
         return {};
     }
-    LearnView view{true, m.facade.learnTarget()->binding, m.facade.learnMessage()};
+    LearnView view{true, target->binding, m.facade.learnMessage()};
     if (view.text.empty()) {
         // UX-LEARN-02
         view.text = m.facade.inputStatus() == routing::PortStatus::connected

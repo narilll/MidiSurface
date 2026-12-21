@@ -33,12 +33,13 @@ foundation::Result<model::Project> editControl(const model::Project& project,
         return unknownControl(id);
     }
     model::Control c = *model::controlAt(project, *path);
-    edit(c);
+    std::forward<F>(edit)(c);
     return model::withControl(project, *path, std::move(c));
 }
 
 std::size_t pageOf(const model::Project& project, const model::ControlId& id) {
-    return model::findControl(project, id)->page;
+    const auto found = model::findControl(project, id);
+    return found ? found->page : 0;
 }
 
 }  // namespace

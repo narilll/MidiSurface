@@ -34,14 +34,14 @@ std::string firstChars(const std::string& s, std::size_t n) {
 // Impl is private to AppFacade: templates let this file's helpers take it.
 template <class I>
 bool isOpen(const I& d, const model::ProjectId& id) {
-    return d.history && d.history->current().id == id;
+    return d.history && d.doc().current().id == id;
 }
 
 // The open project's in-memory state (it may hold unsaved edits), else the stored one.
 template <class I>
 foundation::Result<model::Project> currentOrLoaded(I& d, const model::ProjectId& id) {
     if (isOpen(d, id)) {
-        return d.history->current();
+        return d.doc().current();
     }
     auto loaded = d.deps.projects.load(id);
     if (!loaded.ok()) {

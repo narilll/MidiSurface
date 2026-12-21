@@ -6,11 +6,11 @@ namespace {
 
 void bump(std::atomic<std::uint32_t>& c) noexcept { c.fetch_add(1, std::memory_order_relaxed); }
 
-std::optional<MidiEvent> toOpt(MidiEvent::Made&& made) noexcept {
+std::optional<MidiEvent> toOpt(MidiEvent::Made made) noexcept {
     if (!made.ok()) {
         return std::nullopt;
     }
-    return made.value();
+    return std::move(made).value();
 }
 
 }  // namespace

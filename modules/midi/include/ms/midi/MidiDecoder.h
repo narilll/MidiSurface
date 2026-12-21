@@ -29,6 +29,8 @@ public:
     [[nodiscard]] std::optional<MidiEvent> feed(std::uint8_t byte) noexcept;
 
     template <class Sink>
+    // Silenced: called once per event; forwarding would move from it
+    // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward)
     void feed(std::span<const std::uint8_t> bytes, Sink&& sink) {
         for (const std::uint8_t b : bytes) {
             if (const auto e = feed(b)) {

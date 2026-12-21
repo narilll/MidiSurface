@@ -32,6 +32,8 @@ struct AppFacade::Impl {
     class RouterSink final : public control_engine::MidiEventSink {
     public:
         explicit RouterSink(Impl& impl) : impl_(impl) {}
+        // Silenced: only an allocation failure can throw; the port is noexcept
+        // NOLINTNEXTLINE(bugprone-exception-escape)
         void send(const control_engine::OutgoingMidi& message) noexcept override {
             impl_.onOutbound(message);
             impl_.deps.router.send(message.event);
@@ -51,6 +53,13 @@ struct AppFacade::Impl {
 
     Mode mode = Mode::library;
     std::optional<editing::DocumentHistory> history;
+    // The open document; callers run only while a project is open (history is set).
+    editing::DocumentHistory& doc() {
+        return *history;  // NOLINT(bugprone-unchecked-optional-access): open-project invariant
+    }
+    const editing::DocumentHistory& doc() const {
+        return *history;  // NOLINT(bugprone-unchecked-optional-access): open-project invariant
+    }
     std::shared_ptr<const mapping::CompiledSurface> compiled =
         std::make_shared<mapping::CompiledSurface>();
     std::uint32_t generation = 0;
@@ -98,7 +107,7 @@ struct AppFacade::Impl {
 
     // Compiles the current document and hands it to the engine; values stay by control and channel.
     foundation::Result<void> publish() {
-        auto project = std::make_shared<const model::Project>(history->current());
+        auto project = std::make_shared<const model::Project>(doc().current());
         auto result = mapping::compile(*project, deps.types, ++generation);
         if (!result.ok()) {
             return std::move(result).error();
@@ -106,7 +115,7 @@ struct AppFacade::Impl {
         compiled = std::make_shared<const mapping::CompiledSurface>(std::move(result).value());
         engine.publish(control_engine::EngineSnapshot{std::move(project), compiled});
         // undo, redo and execute all publish; a page they removed must not stay current.
-        if (const auto count = history->current().pages.size(); count > 0 && page >= count) {
+        if (const auto count = doc().current().pages.size(); count > 0 && page >= count) {
             page = count - 1;
         }
         return {};
@@ -130,7 +139,7 @@ struct AppFacade::Impl {
         if (!history || !dirty) {
             return {};
         }
-        auto result = deps.projects.save(history->current());
+        auto result = deps.projects.save(doc().current());
         if (!result.ok()) {
             // Retry at the next autosave delay, not every frame.
             dirtySince = deps.clock.now();

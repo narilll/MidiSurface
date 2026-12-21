@@ -3,8 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cstdio>
+#include <cstddef>
 #include <set>
+#include <type_traits>
 #include <utility>
 
 namespace ms::presentation {
@@ -29,8 +30,19 @@ std::string displayTime(const std::optional<std::string>& iso) {
     int y = 0;
     unsigned m = 0;
     unsigned d = 0;
-    if (iso->size() < 16 ||
-        std::sscanf(iso->c_str(), "%4d-%2u-%2uT", &y, &m, &d) != 3) {  // NOLINT(cert-err34-c)
+    // "YYYY-MM-DDT": fixed-width digit fields.
+    const auto num = [&iso](std::size_t at, std::size_t n, auto& out) {
+        out = 0;
+        for (const char ch : iso->substr(at, n)) {
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+            out = (out * 10) + static_cast<std::remove_reference_t<decltype(out)>>(ch - '0');
+        }
+        return true;
+    };
+    if (iso->size() < 16 || !num(0, 4, y) || (*iso)[4] != '-' || !num(5, 2, m) ||
+        (*iso)[7] != '-' || !num(8, 2, d) || (*iso)[10] != 'T') {
         return *iso;
     }
     static constexpr std::array<const char*, 12> kMonths{"Jan", "Feb", "Mar", "Apr", "May", "Jun",

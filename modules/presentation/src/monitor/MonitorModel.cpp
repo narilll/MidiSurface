@@ -26,15 +26,19 @@ std::string noteName(int note) {
            " (" + std::to_string(n) + ")";
 }
 
+void appendHexByte(std::string& out, std::uint8_t b) {
+    constexpr std::string_view kDigits = "0123456789ABCDEF";
+    out += kDigits.at(b >> 4U);
+    out += kDigits.at(b & 15U);
+}
+
 std::string hex(std::span<const std::uint8_t> bytes) {
     std::string out;
-    char buffer[4];
     for (const auto b : bytes) {
-        std::snprintf(buffer, sizeof buffer, "%02X", static_cast<unsigned>(b));
         if (!out.empty()) {
             out += ' ';
         }
-        out += buffer;
+        appendHexByte(out, b);
     }
     return out;
 }
@@ -106,10 +110,13 @@ MonitorModel::Row formatMonitorEntry(const application::MonitorEntry& entry,
     using midi::MessageKind;
     const auto& e = entry.event;
     MonitorModel::Row row;
-    char time[32];
+    std::array<char, 32> time{};
     const auto seconds = std::chrono::duration<double>(entry.time - origin).count();
-    std::snprintf(time, sizeof time, "%.3f", seconds);
-    row.time = time;
+    // Floating-point std::to_chars is unavailable at the macOS 12 / iOS 16 deployment target;
+    // snprintf into a bounded buffer is used.
+    // NOLINTNEXTLINE(cert-err33-c,cppcoreguidelines-pro-type-vararg): reason above
+    std::snprintf(time.data(), time.size(), "%.3f", seconds);
+    row.time = time.data();
     row.direction = entry.outgoing ? "OUT" : "IN";
     row.endpoint = entry.endpoint;
     row.control = entry.control;
@@ -169,10 +176,9 @@ MonitorModel::Row formatMonitorEntry(const application::MonitorEntry& entry,
         // The monitor entry carries no payload view (MIDI_SPEC §14.1): only a size is known.
         if (e.sysex.data != nullptr) {
             std::string bytes = "F0";
-            for (std::uint32_t i = 0; i < e.sysex.size; ++i) {
-                char b[4];
-                std::snprintf(b, sizeof b, " %02X", static_cast<unsigned>(e.sysex.data[i]));
-                bytes += b;
+            for (const auto b : std::span{e.sysex.data, e.sysex.size}) {
+                bytes += ' ';
+                appendHexByte(bytes, b);
             }
             if (e.sysex.totalSize > e.sysex.size) {
                 bytes += " \xE2\x80\xA6";

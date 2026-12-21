@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <chrono>
 #include <ctime>
 #include <filesystem>
@@ -101,9 +102,9 @@ inline std::string utcNow(const char* format) {
     tm.tm_hour = static_cast<int>(hms.hours().count());
     tm.tm_min = static_cast<int>(hms.minutes().count());
     tm.tm_sec = static_cast<int>(hms.seconds().count());
-    char buf[32];
-    std::strftime(buf, sizeof buf, format, &tm);
-    return buf;
+    std::array<char, 32> buf{};
+    static_cast<void>(std::strftime(buf.data(), buf.size(), format, &tm));
+    return buf.data();
 }
 
 // Temporary file, then rename (REQ-DATA-015).

@@ -13,6 +13,7 @@
 #include "ms/ui_juce/settings/Settings.h"
 
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -57,8 +58,12 @@ public:
         if (o.gridStep >= 4.F) {
             g.setColour(col(theme_, "color.text.secondary")
                             .withAlpha(estyle::num(theme_, "component.editor.gridDotAlpha")));
-            for (float y = o.canvasRect.y; y <= o.canvasRect.bottom(); y += o.gridStep) {
-                for (float x = o.canvasRect.x; x <= o.canvasRect.right(); x += o.gridStep) {
+            const auto columns = static_cast<int>((o.canvasRect.width) / o.gridStep);
+            const auto rows = static_cast<int>((o.canvasRect.height) / o.gridStep);
+            for (int row = 0; row <= rows; ++row) {
+                const float y = o.canvasRect.y + (static_cast<float>(row) * o.gridStep);
+                for (int column = 0; column <= columns; ++column) {
+                    const float x = o.canvasRect.x + (static_cast<float>(column) * o.gridStep);
                     g.fillRect(x - 0.5F, y - 0.5F, 1.F, 1.F);
                 }
             }
@@ -86,9 +91,9 @@ public:
             p.addRectangle(toRect(*o.learnArmed));
             juce::Path dashed;
             const float dash = estyle::num(theme_, "space.1");
-            const float dashes[] = {dash, dash};
+            const std::array<float, 2> dashes{dash, dash};
             juce::PathStrokeType(estyle::num(theme_, "stroke.emphasis"))
-                .createDashedStroke(dashed, p, dashes, 2);
+                .createDashedStroke(dashed, p, dashes.data(), 2);
             g.setColour(accent);
             g.fillPath(dashed);
         }
@@ -153,9 +158,10 @@ private:
     void timerCallback() override {
         stopTimer();
         if (pressed_) {
+            const auto position = pressed_->getScreenPosition();
             send(*pressed_, control_engine::PointerPhase::cancel);
             suppressUp_ = true;
-            contextMenu_(pressed_->getScreenPosition());
+            contextMenu_(position);
         }
     }
 
@@ -331,7 +337,7 @@ public:
         for (const auto& [key, c] : focusables_) {
             if (key == f.key) {
                 if (auto* e = dynamic_cast<juce::TextEditor*>(c); e != nullptr && f.text) {
-                    e->setText(*f.text, juce::dontSendNotification != 0u);
+                    e->setText(*f.text, juce::dontSendNotification != 0U);
                 }
                 c->grabKeyboardFocus();
                 return;
@@ -422,7 +428,7 @@ private:
         auto& e = *editors_.emplace_back(std::make_unique<juce::TextEditor>());
         focusables_.emplace_back(std::move(key), &e);
         estyle::styleEditor(e, theme_);
-        e.setText(text, juce::dontSendNotification != 0u);
+        e.setText(text, juce::dontSendNotification != 0U);
         e.setBounds(b);
         auto fire = [this, &e, original = text, commit = std::move(commit)] {
             if (!dead_ && e.getText() != original) {
@@ -561,7 +567,7 @@ private:
         y += lineH;
         // Line 2: channel, number, range.
         const int lw = width_ / 12;
-        const int bw = (width_ - 2 * m - 4 * lw - 7 * g) / 4;
+        const int bw = (width_ - (2 * m) - (4 * lw) - (7 * g)) / 4;
         x = m;
         const auto pair = [&](const char* text, const char* part, const juce::String& value,
                               juce::TextEditor*& out) {
@@ -605,6 +611,8 @@ private:
 class PaletteList final : public juce::Component {
 public:
     explicit PaletteList(const design::ResolvedTheme& theme) : theme_(theme) {}
+    // Impl fills and reads the tile list.
+    // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
     std::vector<std::unique_ptr<PaletteTile>> tiles;
 
     // Lays the tiles out for `width`; returns the height used.
@@ -883,6 +891,8 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         return p.layoutVariants.empty() ? 8 : std::max(1, p.layoutVariants.front().grid.size);
     }
 
+    // Silenced: one switch over the shortcut table (UI_UX_SPEC §12)
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity)
     bool keyPressed(const juce::KeyPress& key) {
         // Canvas shortcuts are inactive while a text field has focus.
         if (dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) !=

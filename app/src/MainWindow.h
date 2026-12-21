@@ -15,6 +15,8 @@ namespace ms::app {
 // performance) with the NoticeOverlay (toasts and banners, UI_UX_SPEC §11) on top. The view swap
 // is deferred to the message loop so a view is never destroyed inside its own callback. A timer
 // drains inbound MIDI while the library is shown. Thread: main.
+// Silenced: JUCE window plus its async-update and timer mixins; JUCE bases are non-copyable
+// NOLINTNEXTLINE(misc-multiple-inheritance,cppcoreguidelines-special-member-functions)
 class MainWindow final : public juce::DocumentWindow,
                          private juce::AsyncUpdater,
                          private juce::Timer {

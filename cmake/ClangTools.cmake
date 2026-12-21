@@ -19,6 +19,17 @@ function(ms_enable_clang_tidy)
                             "'brew install llvm@22' (searched /opt/homebrew/opt/llvm@22/bin, "
                             "/usr/local/opt/llvm@22/bin and the PATH).")
     endif()
-    # Homebrew's clang-tidy finds the SDK's system headers itself, also for AppleClang commands.
-    set(CMAKE_CXX_CLANG_TIDY "${MS_CLANG_TIDY_EXECUTABLE}" PARENT_SCOPE)
+    # Homebrew's clang-tidy defaults to the newest SDK it knows (MacOSX27.sdk on a macOS 27 host),
+    # which the installed toolchain may lack, so every TU fails on missing system headers. Hand it
+    # the SDK the compiler uses: CMAKE_OSX_SYSROOT if set, else the active toolchain's.
+    set(_ms_sdk "${CMAKE_OSX_SYSROOT}")
+    if(APPLE AND NOT _ms_sdk)
+        execute_process(COMMAND xcrun --show-sdk-path OUTPUT_VARIABLE _ms_sdk
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    endif()
+    set(_ms_tidy_cmd "${MS_CLANG_TIDY_EXECUTABLE}")
+    if(_ms_sdk AND IS_DIRECTORY "${_ms_sdk}")
+        list(APPEND _ms_tidy_cmd "--extra-arg=-isysroot${_ms_sdk}")
+    endif()
+    set(CMAKE_CXX_CLANG_TIDY "${_ms_tidy_cmd}" PARENT_SCOPE)
 endfunction()

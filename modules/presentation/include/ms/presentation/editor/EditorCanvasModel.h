@@ -91,6 +91,9 @@ public:
     [[nodiscard]] bool gridSnap() const;
     void setGridSnap(bool on);
 
+    // Observers connect to the signal itself.
+
+    // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
     foundation::Signal<> selectionChanged;
 
 private:

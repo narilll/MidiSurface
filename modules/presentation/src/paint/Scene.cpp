@@ -1,6 +1,7 @@
 #include "ms/presentation/paint/Scene.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <string>
@@ -119,6 +120,8 @@ bool defaultShowValue(std::string_view type) {
 
 }  // namespace
 
+// Silenced: one pass over the control tree emitting each painter's shapes
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 SurfaceScene buildScene(const SceneRequest& request) {
     SurfaceScene scene;
     if (request.project == nullptr || request.types == nullptr || request.theme == nullptr ||
@@ -166,17 +169,19 @@ SurfaceScene buildScene(const SceneRequest& request) {
         // Size class of §6.4 from the smaller side of the body (the frame minus the label row).
         const float body = std::min(s.size.width, s.size.height - 18.F);
         const int cls = body < 72.F ? 0 : (body < 160.F ? 1 : 2);
-        constexpr float kLabelSize[]{11.F, 12.F, 13.F};
-        constexpr float kValueSize[]{12.F, 15.F, 17.F};
+        constexpr std::array<float, 3> kLabelSize{11.F, 12.F, 13.F};
+        constexpr std::array<float, 3> kValueSize{12.F, 15.F, 17.F};
         if (isLabel) {
             s.labelFont = withStyle(theme, c, {theme.number("type.size.md"), FontWeight::medium});
         } else if (c.type == "group") {
             s.labelFont =
                 withStyle(theme, c, {theme.number("type.size.2xs"), FontWeight::semibold});
         } else {
-            s.labelFont = withStyle(theme, c, {kLabelSize[cls], FontWeight::medium});
+            s.labelFont = withStyle(
+                theme, c, {kLabelSize.at(static_cast<std::size_t>(cls)), FontWeight::medium});
         }
-        s.valueFont = withStyle(theme, c, {kValueSize[cls], FontWeight::semibold});
+        s.valueFont = withStyle(
+            theme, c, {kValueSize.at(static_cast<std::size_t>(cls)), FontWeight::semibold});
         s.align = isLabel ? alignFrom(c.style.align) : TextAlign::left;
         if (!painter->anatomyProperty.empty() && hasProp(*def, painter->anatomyProperty)) {
             s.anatomy = text(*def, c, painter->anatomyProperty);

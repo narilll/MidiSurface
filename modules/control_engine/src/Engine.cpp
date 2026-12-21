@@ -209,8 +209,8 @@ struct Engine::Impl {
             e.pulseUntil = clock.now() + kTriggerPulse;
         }
         for (std::size_t c = 0; c < e.count; ++c) {
-            if (out.positions[c]) {
-                setGesture(e.first + c, *out.positions[c], cause);
+            if (const auto& position = out.positions[c]; position) {
+                setGesture(e.first + c, *position, cause);
             }
         }
     }
@@ -251,6 +251,8 @@ struct Engine::Impl {
         return nullptr;
     }
 
+    // Silenced: one pass reconciling old and new state by control and channel
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity)
     void publish(EngineSnapshot next) {
         const bool sameProject =
             snapshot.project && next.project && snapshot.project->id == next.project->id;

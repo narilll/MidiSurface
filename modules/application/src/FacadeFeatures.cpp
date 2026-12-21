@@ -72,7 +72,7 @@ void AppFacade::Impl::onOutbound(const control_engine::OutgoingMidi& message) {
     if (history && message.generation == compiled->generation &&
         message.binding < compiled->bindings.size()) {
         if (const auto* c =
-                findBoundControl(history->current(), compiled->bindings[message.binding].control)) {
+                findBoundControl(doc().current(), compiled->bindings[message.binding].control)) {
             control = c->name;
         }
     }
@@ -98,7 +98,7 @@ void AppFacade::Impl::onInbound(const midi::MidiEvent& event) {
             if (const auto b = incomingMatch(*compiled, event);
                 b && *b < compiled->bindings.size()) {
                 if (const auto* c =
-                        findBoundControl(history->current(), compiled->bindings[*b].control)) {
+                        findBoundControl(doc().current(), compiled->bindings[*b].control)) {
                     control = c->name;
                 }
             }
@@ -126,7 +126,7 @@ void AppFacade::Impl::featuresFrame() {
         return;
     }
     const auto target = *f.learn;
-    const auto* control = history ? findBoundControl(history->current(), target.control) : nullptr;
+    const auto* control = history ? findBoundControl(doc().current(), target.control) : nullptr;
     if (control == nullptr || (target.binding && *target.binding >= control->bindings.size())) {
         cancelLearnInternal();  // the control or the binding was deleted
         return;
@@ -134,6 +134,9 @@ void AppFacade::Impl::featuresFrame() {
     const auto* type = deps.types.find(control->type);
     for (const auto& event : pending) {
         const auto candidate = qualifyLearn(event);
+        if (!candidate) {
+            continue;  // only qualified events are queued; keeps the access below checked
+        }
         model::Binding base;
         std::vector<model::Binding> bindings = control->bindings;
         std::size_t row = 0;
@@ -158,10 +161,10 @@ void AppFacade::Impl::featuresFrame() {
         bindings[row] = applyLearn(base, *candidate, kind);
         // The same steps as AppFacade::execute (Impl has no facade to call).
         auto done =
-            history->apply(editing::SetBindingsCommand{target.control, std::move(bindings)}, {});
+            doc().apply(editing::SetBindingsCommand{target.control, std::move(bindings)}, {});
         if (done.ok()) {
             if (auto published = publish(); !published.ok()) {
-                history->undo();
+                doc().undo();
                 static_cast<void>(publish());
                 done = std::move(published);
             }
@@ -199,7 +202,7 @@ foundation::Result<void> AppFacade::armLearn(LearnTarget target) {
     if (d.mode != Mode::edit || !d.history) {
         return appError("app.learn.not_editing", "MIDI learn needs Edit Mode");
     }
-    const auto* control = findBoundControl(d.history->current(), target.control);
+    const auto* control = findBoundControl(d.doc().current(), target.control);
     if (control == nullptr) {
         return appError("app.learn.no_control", "no such control");
     }

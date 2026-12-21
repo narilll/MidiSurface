@@ -51,6 +51,8 @@ J writeRef(const std::optional<EndpointRef>& r) {
     return J{{"identifier", r->identifier}, {"name", r->name}};
 }
 
+// Silenced: field-by-field tolerant read of the settings document
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::optional<DeviceSettings> parse(std::string_view text) {
     text = io::stripBom(text);
     const J doc = J::parse(text.begin(), text.end(), nullptr, false);

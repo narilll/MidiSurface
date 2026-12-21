@@ -31,7 +31,7 @@ std::uint8_t RangeMapping::noteVelocity(double v) const {
 namespace {
 
 struct Resolved {
-    TargetKind kind;
+    TargetKind kind{};
     std::uint8_t channel{};  // 0 = project default
     std::uint8_t number{};
     RangeMapping range;
@@ -111,8 +111,8 @@ struct Compiler {
                 return;
             }
             auto r = resolve(b.message);
-            if (b.range) {
-                r.range = {b.range->min, b.range->max};
+            if (const auto& range = b.range; range) {
+                r.range = {range->min, range->max};
             }
             const auto midiChannel = r.channel != 0 ? r.channel : project.defaults.channel;
             if (b.direction != model::Direction::in) {

@@ -723,6 +723,8 @@ J writeControl(const model::Control& c, const registry::ControlTypeRegistry& typ
 
 // ---------------------------------------------------------------- public
 
+// Silenced: field-by-field read that collects every issue (DATA_MODEL §11)
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 foundation::Result<model::Project> decodeStructural(std::string_view json) {
     if (json.size() > kMaxFileBytes) {
         return single("E_FILE_TOO_LARGE", "", "the file is larger than 16 MiB");
@@ -857,6 +859,10 @@ foundation::Result<LoadedProject> ProjectCodec::decode(std::string_view json,
             return e;  // not a validation failure
         }
         issues.insert(issues.begin(), e.issues.begin(), e.issues.end());
+        if (!foundation::hasErrors(issues)) {
+            return e;  // failed without an error issue: there is no project to build
+        }
+        return toError(std::move(issues));
     }
     if (foundation::hasErrors(issues)) {
         // errors first would hide nothing: keep order, but never report more than the cap

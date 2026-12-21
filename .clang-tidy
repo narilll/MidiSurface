@@ -3,7 +3,8 @@
 # .mm files are OBJCXX and never reach clang-tidy.
 #
 # Exclusions, each with its reason. Add one here only with a reason; a single site is silenced
-# with NOLINT and a reason instead.
+# with NOLINT and a reason instead. Tests carry further exclusions in their own tests/.clang-tidy
+# (InheritParentConfig); adapters/ui_juce has one for JUCE-forced patterns.
 #   bugprone-easily-swappable-parameters                  every two same-typed parameters; noise
 #   cppcoreguidelines-avoid-const-or-ref-data-members     reference members are used on purpose
 #   cppcoreguidelines-avoid-do-while                      Catch2 macros expand to do-while
@@ -11,14 +12,21 @@
 #                                                         tokens and test vectors are literals
 #   cppcoreguidelines-pro-bounds-avoid-unchecked-container-access
 #                                                         operator[] is allowed; tests index freely
+#   cppcoreguidelines-pro-bounds-constant-array-index     std::array indexed by an enum or id; the same
+#                                                         family as the unchecked-container-access
+#                                                         exclusion above, bounds hold by construction
 #   misc-include-cleaner                                  cannot name the header of a Catch2 macro
-#                                                         (only test files use them; revisit with
-#                                                         a tests/.clang-tidy)
+#                                                         (only test files use them)
 #   misc-use-anonymous-namespace                          fires on TEST_CASE's generated statics
+#   misc-no-recursion                                     the tree walkers over the Composite control
+#                                                         model (groups contain controls) recurse by
+#                                                         design (ARCHITECTURE.md pattern catalogue)
 #   modernize-use-designated-initializers, modernize-use-ranges, modernize-use-nodiscard,
 #   modernize-use-trailing-return-type                    style choices the project does not make
 #   performance-enum-size                                 enum width is not a project concern
 #   performance-inefficient-string-concatenation          not on a hot path
+#   readability-avoid-nested-conditional-operator         a flat enum-to-value ternary chain reads as
+#                                                         well as the if-ladder it would become
 #   readability-convert-member-functions-to-static        a member may become stateful later
 #   readability-identifier-length                         short names in small scopes are fine
 #   readability-use-anyofallof                            an explicit loop reads as well
@@ -37,7 +45,9 @@ Checks: >
   -cppcoreguidelines-avoid-do-while,
   -cppcoreguidelines-avoid-magic-numbers,
   -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
   -misc-include-cleaner,
+  -misc-no-recursion,
   -misc-use-anonymous-namespace,
   -modernize-use-designated-initializers,
   -modernize-use-nodiscard,
@@ -45,6 +55,7 @@ Checks: >
   -modernize-use-trailing-return-type,
   -performance-enum-size,
   -performance-inefficient-string-concatenation,
+  -readability-avoid-nested-conditional-operator,
   -readability-convert-member-functions-to-static,
   -readability-identifier-length,
   -readability-magic-numbers,

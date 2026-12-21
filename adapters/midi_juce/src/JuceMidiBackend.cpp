@@ -37,6 +37,11 @@ private:
 struct OpenInput {
     std::unique_ptr<Callback> callback;
     std::unique_ptr<juce::MidiInput> device;  // destroyed first: stops the callbacks
+    OpenInput() = default;
+    OpenInput(const OpenInput&) = delete;
+    OpenInput& operator=(const OpenInput&) = delete;
+    OpenInput(OpenInput&&) = delete;
+    OpenInput& operator=(OpenInput&&) = delete;
     ~OpenInput() { device.reset(); }
 };
 
@@ -123,6 +128,8 @@ void JuceMidiBackend::close(routing::OutputHandle handle) noexcept {
     impl_->outputs.erase(handle.id);
 }
 
+// Silenced: only an allocation failure can throw; the port is noexcept
+// NOLINTNEXTLINE(bugprone-exception-escape)
 routing::SendStatus JuceMidiBackend::send(routing::OutputHandle handle,
                                           std::span<const std::uint8_t> bytes) noexcept {
     const auto it = impl_->outputs.find(handle.id);

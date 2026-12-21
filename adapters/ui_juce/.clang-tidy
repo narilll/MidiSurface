@@ -1,0 +1,18 @@
+# ui_juce configuration: inherits the root .clang-tidy and additionally excludes the checks below,
+# which fire on patterns JUCE forces on its adapters. Add one here only with a reason.
+#   misc-multiple-inheritance              a juce::Component also implements a listener or timer
+#                                          interface (Timer, Button::Listener, ...); JUCE's design
+#   cppcoreguidelines-special-member-functions
+#                                          juce::Component is non-copyable, so are the views that
+#                                          derive from it; destructors only stop timers or listeners
+#   cppcoreguidelines-owning-memory        JUCE takes ownership of raw `new` Components
+#                                          (setViewedComponent) and a SafePointer deletes a panel
+#   bugprone-exception-escape              JUCE invokes the callbacks (onClick, async lambdas) and
+#                                          does not use exceptions; std::string work in them can
+#                                          only fail by allocation, which terminates anyway
+InheritParentConfig: true
+Checks: >
+  -misc-multiple-inheritance,
+  -cppcoreguidelines-special-member-functions,
+  -cppcoreguidelines-owning-memory,
+  -bugprone-exception-escape

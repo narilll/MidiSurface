@@ -50,7 +50,7 @@ storage::PortEndpoints* AppFacade::Impl::mapping() {
     if (!history) {
         return nullptr;
     }
-    const auto& project = history->current();
+    const auto& project = doc().current();
     const auto ports = settings.projects.find(project.id.value());
     if (ports == settings.projects.end()) {
         return nullptr;
@@ -95,7 +95,7 @@ void AppFacade::Impl::storeSelection(bool input) {
     const auto selected =
         toStored(input ? deps.router.selectedInput() : deps.router.selectedOutput());
     if (history) {
-        const auto& project = history->current();
+        const auto& project = doc().current();
         auto& ports = settings.projects[project.id.value()];
         // First choice for this project: the other direction keeps what it uses now, the default.
         auto& stored =
@@ -127,7 +127,7 @@ void AppFacade::Impl::checkEpoch() {
 }
 
 void AppFacade::Impl::restoreState() {
-    const auto& project = history->current();
+    const auto& project = doc().current();
     const auto state = deps.runtimeState.load(project.id);
     if (state.currentPage) {
         for (std::size_t i = 0; i < project.pages.size(); ++i) {
@@ -159,7 +159,7 @@ void AppFacade::Impl::saveState() {
     if (!history) {
         return;
     }
-    const auto& project = history->current();
+    const auto& project = doc().current();
     storage::RuntimeState state;
     if (page < project.pages.size()) {
         state.currentPage = project.pages[page].id.value();
@@ -292,7 +292,7 @@ foundation::Result<void> AppFacade::openProjectFromMemory(model::Project project
 }
 
 foundation::Result<void> AppFacade::deleteProject(const model::ProjectId& id) {
-    if (impl_->history && impl_->history->current().id == id) {
+    if (impl_->history && impl_->doc().current().id == id) {
         impl_->dirty = false;               // ponytail: deleting the open project closes it unsaved
         static_cast<void>(closeProject());  // not dirty: cannot fail
     }
@@ -328,7 +328,7 @@ foundation::Result<void> AppFacade::closeProject() {
     return {};
 }
 
-const model::Project& AppFacade::project() const { return impl_->history->current(); }
+const model::Project& AppFacade::project() const { return impl_->doc().current(); }
 
 const mapping::CompiledSurface& AppFacade::compiled() const { return *impl_->compiled; }
 
@@ -336,7 +336,7 @@ std::size_t AppFacade::currentPage() const { return impl_->page; }
 
 void AppFacade::setCurrentPage(std::size_t page) {
     auto& d = *impl_;
-    if (!d.history || page >= d.history->current().pages.size() || page == d.page) {
+    if (!d.history || page >= d.doc().current().pages.size() || page == d.page) {
         return;
     }
     d.cancelLearnInternal();
@@ -371,13 +371,13 @@ foundation::Result<void> AppFacade::execute(const editing::EditCommand& command,
     if (!d.history) {
         return appError("app.no_project", "no project is open");
     }
-    if (auto applied = d.history->apply(command, key); !applied.ok()) {
+    if (auto applied = d.doc().apply(command, key); !applied.ok()) {
         return applied;
     }
     if (auto published = d.publish(); !published.ok()) {
         // ponytail: a validated document that does not compile is a bug elsewhere; undo takes the
         // whole coalesced step back, not only this command.
-        d.history->undo();
+        d.doc().undo();
         static_cast<void>(d.publish());
         return published;
     }
@@ -386,17 +386,17 @@ foundation::Result<void> AppFacade::execute(const editing::EditCommand& command,
     return {};
 }
 
-bool AppFacade::canUndo() const { return impl_->history && impl_->history->canUndo(); }
+bool AppFacade::canUndo() const { return impl_->history && impl_->doc().canUndo(); }
 
-bool AppFacade::canRedo() const { return impl_->history && impl_->history->canRedo(); }
+bool AppFacade::canRedo() const { return impl_->history && impl_->doc().canRedo(); }
 
 void AppFacade::undo() {
     if (!canUndo()) {
         return;
     }
-    impl_->history->undo();
+    impl_->doc().undo();
     if (auto published = impl_->publish(); !published.ok()) {
-        impl_->history->redo();  // step back to the document the engine still runs
+        impl_->doc().redo();  // step back to the document the engine still runs
         impl_->notice(Notice::Severity::error, published.error().message, "commandFailed");
         return;
     }
@@ -408,9 +408,9 @@ void AppFacade::redo() {
     if (!canRedo()) {
         return;
     }
-    impl_->history->redo();
+    impl_->doc().redo();
     if (auto published = impl_->publish(); !published.ok()) {
-        impl_->history->undo();  // step back to the document the engine still runs
+        impl_->doc().undo();  // step back to the document the engine still runs
         impl_->notice(Notice::Severity::error, published.error().message, "commandFailed");
         return;
     }
@@ -435,7 +435,7 @@ void AppFacade::frame() {
         d.featuresFrame();
         return;
     }
-    const auto port = d.history->current().defaults.port;
+    const auto port = d.doc().current().defaults.port;
     const bool learning = d.features.learn.has_value();  // events go to learn only (FB-10)
     static_cast<void>(d.deps.router.drainInbound([&](const midi::MidiEvent& event) {
         d.onInbound(event);

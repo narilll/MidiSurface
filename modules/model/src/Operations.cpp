@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <random>
 #include <set>
+#include <string_view>
 #include <utility>
 
 namespace ms::model {
@@ -345,7 +346,7 @@ std::string newId(std::string_view base, const std::function<bool(std::string_vi
 }
 
 ProjectId newProjectId() {
-    static constexpr char kHex[] = "0123456789abcdef";
+    static constexpr std::string_view kHex = "0123456789abcdef";
     std::random_device rd;
     std::mt19937_64 gen{(static_cast<std::uint64_t>(rd()) << 32) ^ rd()};
     std::string s(36, '-');
@@ -353,10 +354,10 @@ ProjectId newProjectId() {
         if (i == 8 || i == 13 || i == 18 || i == 23) {
             continue;
         }
-        s[i] = kHex[gen() & 0xF];
+        s[i] = kHex.at(gen() & 0xF);
     }
     s[14] = '4';
-    s[19] = kHex[8 + (gen() & 0x3)];
+    s[19] = kHex.at(8 + (gen() & 0x3));
     return ProjectId{s};
 }
 
