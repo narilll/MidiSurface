@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstddef>
 #include <memory>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -20,6 +21,10 @@ namespace ms::foundation {
 // The destructor releases the current and the retired snapshots. A snapshot a reader still holds
 // then dies when that reader releases it, on the reader's thread. The owner closes the readers
 // before it destroys the slot.
+//
+// publish() and collect() assert (debug builds) that they run on the thread that constructed the
+// slot. A snapshot's destructor must not call publish() or collect() on its own slot: collect()
+// runs it while it iterates the retired list. It may call acquire().
 template <class T>
 class SnapshotSlot {
 public:
@@ -33,6 +38,7 @@ public:
     // [main] makes `next` the current snapshot. `next` must not be null. May allocate (the retired
     // list grows), outside the lock.
     void publish(std::shared_ptr<const T> next) {
+        assert(std::this_thread::get_id() == owner_);
         assert(next != nullptr);
         retired_.reserve(retired_.size() + 1);  // so the push_back below cannot fail
         {
@@ -52,6 +58,7 @@ public:
 
     // [main] destroys the retired snapshots that no reader holds; returns how many.
     std::size_t collect() {
+        assert(std::this_thread::get_id() == owner_);
         std::size_t freed = 0;
         std::size_t kept = 0;
         for (auto& snapshot : retired_) {
@@ -89,6 +96,7 @@ private:
         std::atomic_flag& flag_;
     };
 
+    [[maybe_unused]] std::thread::id owner_ = std::this_thread::get_id();  // the main thread
     mutable std::atomic_flag lock_;
     std::shared_ptr<const T> current_;               // guarded by lock_
     std::vector<std::shared_ptr<const T>> retired_;  // main thread only

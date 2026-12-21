@@ -27,10 +27,3 @@ if(BUILD_TESTING)
     set_tests_properties(foundation.id_conversion PROPERTIES LABELS "unit;foundation"
                          RESOURCE_LOCK ms_build_tree)
 endif()
-
-if(BUILD_TESTING)
-    # The counting allocator replaces the global operator new/delete. clang-tidy compares the
-    # definitions with the standard library's declarations (readability-inconsistent-declaration-
-    # parameter-name), whose parameter names are implementation-reserved; so this one file is not linted.
-    set_source_files_properties(tests/doubles/CountingAllocator.cpp PROPERTIES SKIP_LINTING ON)
-endif()

@@ -1,0 +1,7 @@
+# CountingAllocator.cpp replaces the global operator new and operator delete. clang-tidy compares
+# each definition with the standard library's declaration, which is located in <new> and uses
+# parameter names reserved for the implementation (__sz, __p); no NOLINT in this directory can
+# silence a diagnostic located in that header. Every other check of the parent file stays on.
+InheritParentConfig: true
+Checks: >
+  -readability-inconsistent-declaration-parameter-name

@@ -22,7 +22,9 @@ inline void requireNowMakesNoAllocation(const ms::foundation::Clock& clock) {
         last = clock.now();
     }
     const auto allocations = scope.allocations();
+    const auto deallocations = scope.deallocations();
     REQUIRE(allocations == 0);
+    REQUIRE(deallocations == 0);
     REQUIRE(last >= ms::foundation::TimePoint{});
 }
 

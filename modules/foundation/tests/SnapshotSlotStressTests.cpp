@@ -66,6 +66,7 @@ struct ReaderResult {
     std::uint64_t wentBackwards = 0;
     std::uint64_t lastVersion = 0;
     std::size_t allocations = 99;
+    std::size_t deallocations = 99;
 };
 
 }  // namespace
@@ -102,15 +103,30 @@ void readLoop(const Slot& slot, const std::atomic<bool>& publisherDone, std::uin
         old.reset();
     }
     result.allocations = scope.allocations();
+    result.deallocations = scope.deallocations();
 }
 
 }  // namespace
+
+// After join: every reader saw only consistent, non-decreasing snapshots and did not allocate or
+// free.
+static std::uint64_t requireCleanReaders(const std::array<ReaderResult, 4>& results) {
+    std::uint64_t acquires = 0;
+    for (const auto& result : results) {
+        REQUIRE(result.inconsistent == 0);
+        REQUIRE(result.wentBackwards == 0);
+        REQUIRE(result.allocations == 0);
+        REQUIRE(result.deallocations == 0);
+        acquires += result.acquires;
+    }
+    return acquires;
+}
 
 // TESTING.md §9: the main role (this thread) publishes and collects, four readers acquire and hold
 // snapshots.
 TEST_CASE("SnapshotSlot readers never see a torn or destroyed snapshot", "[stress][foundation]") {
     constexpr std::size_t readerCount = 4;
-    const std::uint64_t versions = stressIterations(20'000);
+    const std::uint64_t versions = stressIterations(200'000);
     const std::uint64_t seed = stressSeed();
     INFO("iterations " << versions << ", MS_STRESS_SEED=" << seed);
 
@@ -145,13 +161,7 @@ TEST_CASE("SnapshotSlot readers never see a torn or destroyed snapshot", "[stres
         aliveAfterFinalCollect = tracker.created.load() - tracker.destroyed.load();
     }
 
-    std::uint64_t acquires = 0;
-    for (const auto& result : results) {
-        REQUIRE(result.inconsistent == 0);
-        REQUIRE(result.wentBackwards == 0);
-        REQUIRE(result.allocations == 0);
-        acquires += result.acquires;
-    }
+    const std::uint64_t acquires = requireCleanReaders(results);
     REQUIRE(acquires > 0);
     REQUIRE(collectsThatFreed > 0);
     REQUIRE(aliveAfterFinalCollect == 1);  // only the current snapshot

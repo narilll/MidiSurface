@@ -36,7 +36,9 @@ struct Record {
     std::size_t consumedCount = 0;
     std::uint64_t badChecks = 0;
     std::size_t producerAllocations = 99;
+    std::size_t producerDeallocations = 99;
     std::size_t consumerAllocations = 99;
+    std::size_t consumerDeallocations = 99;
     std::atomic<bool> producerDone{false};
 };
 
@@ -55,6 +57,7 @@ void produce(Queue& queue, Record& record, std::uint64_t total, std::uint64_t se
         record.accepted.at(i) = queue.tryPush(Item{i, ~i}) ? char{1} : char{0};
     }
     record.producerAllocations = scope.allocations();
+    record.producerDeallocations = scope.deallocations();
     record.producerDone.store(true, std::memory_order_release);
 }
 
@@ -79,6 +82,7 @@ void consume(Queue& queue, Record& record, std::latch& go) {
         }
     }
     record.consumerAllocations = scope.allocations();
+    record.consumerDeallocations = scope.deallocations();
 }
 
 }  // namespace
@@ -87,7 +91,7 @@ void consume(Queue& queue, Record& record, std::latch& go) {
 // the counted drops, in order.
 TEST_CASE("SpscQueue hands items from one producer to one consumer in order",
           "[stress][foundation]") {
-    const std::uint64_t total = stressIterations(300'000);
+    const std::uint64_t total = stressIterations(1'000'000);
     const std::uint64_t seed = stressSeed();
     INFO("iterations " << total << ", MS_STRESS_SEED=" << seed);
 
@@ -116,4 +120,6 @@ TEST_CASE("SpscQueue hands items from one producer to one consumer in order",
     REQUIRE(queue.dropped() == total - acceptedCount);
     REQUIRE(record.producerAllocations == 0);
     REQUIRE(record.consumerAllocations == 0);
+    REQUIRE(record.producerDeallocations == 0);
+    REQUIRE(record.consumerDeallocations == 0);
 }

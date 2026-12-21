@@ -1,11 +1,14 @@
 #include "CountingAllocator.h"
 
 #include <bit>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <new>
+#include <thread>
 
 namespace {
 
@@ -16,6 +19,8 @@ thread_local std::size_t t_allocations = 0;
 thread_local std::size_t t_deallocations = 0;
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
+// The allocator itself manages memory by hand and moves pointers around its own header word.
+// NOLINTBEGIN(cppcoreguidelines-no-malloc,hicpp-no-malloc,cppcoreguidelines-owning-memory,misc-const-correctness,cppcoreguidelines-pro-bounds-pointer-arithmetic,bugprone-multi-level-implicit-pointer-conversion)
 void* allocate(std::size_t size) noexcept {
     void* pointer = std::malloc(size == 0 ? std::size_t{1} : size);
     if (pointer != nullptr) {
@@ -34,6 +39,10 @@ void release(void* pointer) noexcept {
 // Over-aligned blocks: malloc a larger block, align inside it, and keep the malloc pointer in the
 // word just before the aligned address. Portable (aligned_alloc is missing on MSVC).
 void* allocateAligned(std::size_t size, std::size_t alignment) noexcept {
+    constexpr auto kMax = std::numeric_limits<std::size_t>::max();
+    if (size > kMax - alignment - sizeof(void*)) {
+        return nullptr;  // the block size below would wrap: an allocation failure
+    }
     void* raw = std::malloc(size + alignment + sizeof(void*));
     if (raw == nullptr) {
         return nullptr;
@@ -54,6 +63,7 @@ void releaseAligned(void* pointer) noexcept {
         std::free(raw);
     }
 }
+// NOLINTEND(cppcoreguidelines-no-malloc,hicpp-no-malloc,cppcoreguidelines-owning-memory,misc-const-correctness,cppcoreguidelines-pro-bounds-pointer-arithmetic,bugprone-multi-level-implicit-pointer-conversion)
 
 // ponytail: the new-handler protocol is not run; a failed allocation throws bad_alloc (or returns
 // null for nothrow). Test binaries do not exhaust memory.
@@ -78,13 +88,16 @@ void* allocateAlignedOrThrow(std::size_t size, std::align_val_t alignment) {
 namespace ms::foundation {
 
 AllocationScope::AllocationScope() noexcept
-    : allocationsAtStart_(t_allocations), deallocationsAtStart_(t_deallocations) {}
+    : allocationsAtStart_(t_allocations), deallocationsAtStart_(t_deallocations),
+      thread_(std::this_thread::get_id()) {}
 
 std::size_t AllocationScope::allocations() const noexcept {
+    assert(std::this_thread::get_id() == thread_);
     return t_allocations - allocationsAtStart_;
 }
 
 std::size_t AllocationScope::deallocations() const noexcept {
+    assert(std::this_thread::get_id() == thread_);
     return t_deallocations - deallocationsAtStart_;
 }
 
@@ -95,38 +108,60 @@ std::size_t AllocationScope::deallocations() const noexcept {
 
 void* operator new(std::size_t size) { return allocateOrThrow(size); }
 void* operator new[](std::size_t size) { return allocateOrThrow(size); }
-void* operator new(std::size_t size, const std::nothrow_t&) noexcept { return allocate(size); }
-void* operator new[](std::size_t size, const std::nothrow_t&) noexcept { return allocate(size); }
+void* operator new(std::size_t size, [[maybe_unused]] const std::nothrow_t& nothrow) noexcept {
+    return allocate(size);
+}
+void* operator new[](std::size_t size, [[maybe_unused]] const std::nothrow_t& nothrow) noexcept {
+    return allocate(size);
+}
 void* operator new(std::size_t size, std::align_val_t alignment) {
     return allocateAlignedOrThrow(size, alignment);
 }
 void* operator new[](std::size_t size, std::align_val_t alignment) {
     return allocateAlignedOrThrow(size, alignment);
 }
-void* operator new(std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept {
+void* operator new(std::size_t size, std::align_val_t alignment,
+                   [[maybe_unused]] const std::nothrow_t& nothrow) noexcept {
     return allocateAligned(size, static_cast<std::size_t>(alignment));
 }
-void* operator new[](std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept {
+void* operator new[](std::size_t size, std::align_val_t alignment,
+                     [[maybe_unused]] const std::nothrow_t& nothrow) noexcept {
     return allocateAligned(size, static_cast<std::size_t>(alignment));
 }
 
 void operator delete(void* pointer) noexcept { release(pointer); }
 void operator delete[](void* pointer) noexcept { release(pointer); }
-void operator delete(void* pointer, std::size_t) noexcept { release(pointer); }
-void operator delete[](void* pointer, std::size_t) noexcept { release(pointer); }
-void operator delete(void* pointer, const std::nothrow_t&) noexcept { release(pointer); }
-void operator delete[](void* pointer, const std::nothrow_t&) noexcept { release(pointer); }
-void operator delete(void* pointer, std::align_val_t) noexcept { releaseAligned(pointer); }
-void operator delete[](void* pointer, std::align_val_t) noexcept { releaseAligned(pointer); }
-void operator delete(void* pointer, std::size_t, std::align_val_t) noexcept {
+void operator delete(void* pointer, [[maybe_unused]] std::size_t size) noexcept {
+    release(pointer);
+}
+void operator delete[](void* pointer, [[maybe_unused]] std::size_t size) noexcept {
+    release(pointer);
+}
+void operator delete(void* pointer, [[maybe_unused]] const std::nothrow_t& nothrow) noexcept {
+    release(pointer);
+}
+void operator delete[](void* pointer, [[maybe_unused]] const std::nothrow_t& nothrow) noexcept {
+    release(pointer);
+}
+void operator delete(void* pointer, [[maybe_unused]] std::align_val_t alignment) noexcept {
     releaseAligned(pointer);
 }
-void operator delete[](void* pointer, std::size_t, std::align_val_t) noexcept {
+void operator delete[](void* pointer, [[maybe_unused]] std::align_val_t alignment) noexcept {
     releaseAligned(pointer);
 }
-void operator delete(void* pointer, std::align_val_t, const std::nothrow_t&) noexcept {
+void operator delete(void* pointer, [[maybe_unused]] std::size_t size,
+                     [[maybe_unused]] std::align_val_t alignment) noexcept {
     releaseAligned(pointer);
 }
-void operator delete[](void* pointer, std::align_val_t, const std::nothrow_t&) noexcept {
+void operator delete[](void* pointer, [[maybe_unused]] std::size_t size,
+                       [[maybe_unused]] std::align_val_t alignment) noexcept {
+    releaseAligned(pointer);
+}
+void operator delete(void* pointer, [[maybe_unused]] std::align_val_t alignment,
+                     [[maybe_unused]] const std::nothrow_t& nothrow) noexcept {
+    releaseAligned(pointer);
+}
+void operator delete[](void* pointer, [[maybe_unused]] std::align_val_t alignment,
+                       [[maybe_unused]] const std::nothrow_t& nothrow) noexcept {
     releaseAligned(pointer);
 }

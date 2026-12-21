@@ -109,6 +109,8 @@ TEST_CASE("SnapshotSlot acquire makes no allocation", "[unit][foundation]") {
         sum += snapshot != nullptr ? *snapshot : 0;
     }
     const auto allocations = scope.allocations();
+    const auto deallocations = scope.deallocations();
     REQUIRE(allocations == 0);
+    REQUIRE(deallocations == 0);
     REQUIRE(sum == 50);
 }

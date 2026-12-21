@@ -94,7 +94,9 @@ TEST_CASE("SpscQueue tryPush, tryPop and dropped make no allocation", "[unit][fo
         sum += queue.dropped();
     }
     const auto allocations = scope.allocations();
+    const auto deallocations = scope.deallocations();
     REQUIRE(allocations == 0);
+    REQUIRE(deallocations == 0);
     REQUIRE(sum == 45);
 }
 
