@@ -530,7 +530,7 @@ struct NoKeepAwake final : application::KeepAwake {
 // An open edit session over projectWithKnob in a 1024 x 768 viewport (scale 1).
 struct Session {
     registry::ControlTypeRegistry types = testTypes();
-    design::ResolvedTheme theme = testTheme();
+    design::ResolvedTheme theme = design::builtinDark();
     PainterRegistry painters;
     control_engine::BehaviorRegistry behaviors;
     foundation::ManualClock clock;
@@ -568,8 +568,7 @@ using control_engine::PointerPhase;
 
 }  // namespace
 
-TEST_CASE("editor: canvas selects on press, deselects on empty canvas",
-          "[unit][.pending][needs:WP-08]") {
+TEST_CASE("editor: canvas selects on press, deselects on empty canvas", "[unit]") {
     Session s;
     int notified = 0;
     auto connection = s.canvas.selectionChanged.connect([&] { ++notified; });
@@ -589,8 +588,7 @@ TEST_CASE("editor: canvas selects on press, deselects on empty canvas",
     CHECK_FALSE(s.canvas.overlay().handlesVisible);
 }
 
-TEST_CASE("editor: canvas move needs slop, snaps, and is one undo step",
-          "[unit][.pending][needs:WP-08]") {
+TEST_CASE("editor: canvas move needs slop, snaps, and is one undo step", "[unit]") {
     Session s;
     const model::ControlId knob{"knob-1"};
     s.pointer(PointerPhase::down, 50, 50);
@@ -605,7 +603,7 @@ TEST_CASE("editor: canvas move needs slop, snaps, and is one undo step",
     CHECK_FALSE(s.facade.canUndo());
 }
 
-TEST_CASE("editor: canvas resize by handle, cancel restores", "[unit][.pending][needs:WP-08]") {
+TEST_CASE("editor: canvas resize by handle, cancel restores", "[unit]") {
     Session s;
     const model::ControlId knob{"knob-1"};
     s.pointer(PointerPhase::down, 50, 50);
@@ -620,7 +618,7 @@ TEST_CASE("editor: canvas resize by handle, cancel restores", "[unit][.pending][
     CHECK(s.placement(knob) == model::Placement{16, 16, 104, 88});
 }
 
-TEST_CASE("editor: grid snap off moves freely", "[unit][.pending][needs:WP-08]") {
+TEST_CASE("editor: grid snap off moves freely", "[unit]") {
     Session s;
     s.canvas.setGridSnap(false);
     CHECK_FALSE(s.canvas.gridSnap());
@@ -630,8 +628,7 @@ TEST_CASE("editor: grid snap off moves freely", "[unit][.pending][needs:WP-08]")
     CHECK(s.placement(model::ControlId{"knob-1"}) == model::Placement{41, 27, 80, 80});
 }
 
-TEST_CASE("editor: addControl places without overlap and selects; delete and undo",
-          "[unit][.pending][needs:WP-08]") {
+TEST_CASE("editor: addControl places without overlap and selects; delete and undo", "[unit]") {
     Session s;
     s.canvas.addControl("knob");
     REQUIRE(s.canvas.selection() == model::ControlId{"knob-2"});
@@ -643,8 +640,7 @@ TEST_CASE("editor: addControl places without overlap and selects; delete and und
     CHECK(s.facade.project().pages.front().controls.size() == 2);
 }
 
-TEST_CASE("editor: inspector and binding editor through the facade",
-          "[unit][.pending][needs:WP-08]") {
+TEST_CASE("editor: inspector and binding editor through the facade", "[unit]") {
     Session s;
     const model::ControlId knob{"knob-1"};
     InspectorModel inspector{s.facade, s.types, s.theme};
