@@ -153,6 +153,9 @@
             "configurePreset": "macos-asan",
             "output": {
                 "outputOnFailure": true
+            },
+            "environment": {
+                "ASAN_OPTIONS": "halt_on_error=1:detect_stack_use_after_return=1"
             }
         },
         {
@@ -160,6 +163,9 @@
             "configurePreset": "macos-tsan",
             "output": {
                 "outputOnFailure": true
+            },
+            "environment": {
+                "TSAN_OPTIONS": "halt_on_error=1:second_deadlock_stack=1"
             }
         },
         {

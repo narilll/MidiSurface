@@ -1005,7 +1005,7 @@ All nine presets are committed in `CMakePresets.json` (schema version 6); there 
 | Variable | Values | Read by |
 |---|---|---|
 | `MS_CORE_ONLY` | `ON`/`OFF` (default `OFF`) | root `CMakeLists.txt`: skips `external/JUCE`, `adapters/`, `app/` and `tools/` targets |
-| `MS_SANITIZER` | `""` (default), `address` (ASan + UBSan), `thread` | `ms_add_module`: compile and link options on module, doubles and test targets |
+| `MS_SANITIZER` | `""` (default), `address` (ASan + UBSan, `-fno-sanitize-recover=all`), `thread` (TSan, `-O1`) | `ms_add_module`: compile and link options on module, doubles and test targets |
 | `MS_EXPECT_COMPILER_ID` | `""` (default), `GNU`, `MSVC` | root `CMakeLists.txt`: configure fails when `CMAKE_CXX_COMPILER_ID` differs; `core-linux-gcc` sets `GNU`, `core-windows-msvc` sets `MSVC`, so a core job cannot pass under another compiler; `-DMS_EXPECT_COMPILER_ID=` (empty) on the command line switches the check off for a local core-only configure with another compiler |
 | `MS_TEST_SEED` | empty (default) or an integer | root `CMakeLists.txt`: when set, every `catch_discover_tests` call passes `--rng-seed <seed>` (CI: the run number; TESTING.md §12) |
 | `CMAKE_OSX_DEPLOYMENT_TARGET` | empty (default) or a version | root `CMakeLists.txt`, before `project()`: empty becomes 12.0, or 16.0 when `CMAKE_SYSTEM_NAME` is `iOS` (ADR-19; the core presets on Linux and Windows also store 12.0 and ignore it) |
@@ -1017,8 +1017,8 @@ All nine presets are committed in `CMakePresets.json` (schema version 6); there 
 |---|---|---|---|---|
 | `macos-debug` | macOS, Ninja | `Debug` | `MS_CLANG_TIDY=ON`, `BUILD_TESTING=ON` | everything, all tests; default developer preset |
 | `macos-release` | macOS, Ninja | `Release` | `BUILD_TESTING=OFF` | app, `gate_bench`, `midi_peer` |
-| `macos-asan` | macOS, Ninja | `Debug` | `MS_SANITIZER=address`, `BUILD_TESTING=ON` | everything, all tests |
-| `macos-tsan` | macOS, Ninja | `Debug` | `MS_SANITIZER=thread`, `BUILD_TESTING=ON` | everything, all tests (REQ-QUAL-010) |
+| `macos-asan` | macOS, Ninja | `Debug` | `MS_SANITIZER=address`, `BUILD_TESTING=ON`; test preset sets `ASAN_OPTIONS=halt_on_error=1:detect_stack_use_after_return=1` | everything, all tests |
+| `macos-tsan` | macOS, Ninja | `Debug` | `MS_SANITIZER=thread`, `BUILD_TESTING=ON`; test preset sets `TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1` | everything, all tests (REQ-QUAL-010) |
 | `macos-coverage` | macOS, Ninja | `Debug` | `MS_COVERAGE=ON`, `BUILD_TESTING=ON` | every module that builds on macOS, adapters included, their tests, and `coverage_gate` (§15.5) |
 | `ios-sim` | iOS simulator, Xcode | `Debug` | `CMAKE_SYSTEM_NAME=iOS`, `CMAKE_OSX_SYSROOT=iphonesimulator`, `CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO`, `BUILD_TESTING=OFF` | app, `gate_bench` |
 | `ios-device` | iPadOS/iOS device, Xcode | `Release` | `CMAKE_SYSTEM_NAME=iOS`, `CMAKE_OSX_SYSROOT=iphoneos`, `CMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM=$env{MS_DEVELOPMENT_TEAM}`, `BUILD_TESTING=OFF` | app, `gate_bench`; the signing team comes from the environment variable `MS_DEVELOPMENT_TEAM` |

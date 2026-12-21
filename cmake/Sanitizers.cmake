@@ -1,4 +1,6 @@
-# MS_SANITIZER ("", address, thread) as compile and link options. SCOPE is PUBLIC for a
+# MS_SANITIZER ("", address, thread) as compile and link options. address: a finding aborts
+# (-fno-sanitize-recover=all). thread: -O1, ThreadSanitizer's recommended level; at -O0 it misses
+# races on struct copies (TESTING.md section 3.8). SCOPE is PUBLIC for a
 # library others link (the flags must reach the final executable) and PRIVATE otherwise.
 function(ms_apply_sanitizer target scope)
     if(NOT MS_SANITIZER)
@@ -16,10 +18,12 @@ function(ms_apply_sanitizer target scope)
         return()
     endif()
     if(MS_SANITIZER STREQUAL "address")
-        set(flags -fsanitize=address,undefined)
+        set(flags -fsanitize=address,undefined -fno-sanitize-recover=all)
+        set(extra "")
     else()
         set(flags -fsanitize=thread)
+        set(extra -O1)
     endif()
-    target_compile_options(${target} ${scope} ${flags} -fno-omit-frame-pointer)
+    target_compile_options(${target} ${scope} ${flags} ${extra} -fno-omit-frame-pointer)
     target_link_options(${target} ${scope} ${flags})
 endfunction()

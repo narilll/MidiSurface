@@ -1,11 +1,11 @@
 # Fixture trees that configure (and sometimes build) tiny projects with the module helper.
 # Each test is a script run (run_fixture.cmake) so the parent build stays unaffected.
-function(ms_fixture_test name mode fixture expect)
+function(ms_fixture_test name mode fixture expect) # optional fifth argument: MS_SANITIZER
     add_test(NAME cmake.${name}
         COMMAND ${CMAKE_COMMAND}
             -DMS_REPO=${PROJECT_SOURCE_DIR} -DNAME=${name} -DFIXTURE=${fixture} -DMODE=${mode}
             -DGENERATOR=${CMAKE_GENERATOR} -DMAKE=${CMAKE_MAKE_PROGRAM} -DCXX=${CMAKE_CXX_COMPILER}
-            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work "-DEXPECT=${expect}"
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/work "-DEXPECT=${expect}" "-DSANITIZER=${ARGV4}"
             -P ${CMAKE_CURRENT_SOURCE_DIR}/run_fixture.cmake)
 endfunction()
 
@@ -28,6 +28,9 @@ ms_fixture_test(apple_frameworks_refused configure_fails apple_frameworks_refuse
 if(APPLE)
     ms_fixture_test(apple_frameworks_allowed build_ok apple_frameworks_allowed "")
     ms_fixture_test(juce_in_adapter build_ok juce_in_adapter "")
+    # Sanitizer builds (TESTING.md section 3.8): a finding must fail the program.
+    ms_fixture_test(ubsan_overflow_fails run_fails ubsan_overflow "signed integer overflow" address)
+    ms_fixture_test(tsan_struct_race_fails run_fails tsan_struct_race "ThreadSanitizer: data race" thread)
 endif()
 
 # Coverage gate (T-006): each fixture must be judged for its own reason.

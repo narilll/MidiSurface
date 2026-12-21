@@ -1,5 +1,5 @@
-# Usage: cmake -DMS_REPO= -DNAME= -DFIXTURE= -DMODE= -DGENERATOR= -DCXX= -DWORK= -DEXPECT= -P run_fixture.cmake
-# MODE: configure_fails | build_fails | manifest | test_prefix | no_tests
+# Usage: cmake -DMS_REPO= -DNAME= -DFIXTURE= -DMODE= -DGENERATOR= -DCXX= -DWORK= -DEXPECT= [-DSANITIZER=] -P run_fixture.cmake
+# MODE: configure_fails | build_fails | run_fails | manifest | test_prefix | no_tests
 set(src "${MS_REPO}/tests/cmake/fixtures/${FIXTURE}")
 set(bin "${WORK}/${NAME}")
 file(REMOVE_RECURSE "${bin}")
@@ -22,7 +22,7 @@ function(fail msg out)
 endfunction()
 
 run(rc out ${CMAKE_COMMAND} -S "${src}" -B "${bin}" -G "${GENERATOR}" -DCMAKE_MAKE_PROGRAM=${MAKE} -DCMAKE_BUILD_TYPE=Debug
-    -DCMAKE_CXX_COMPILER=${CXX} -DMS_REPO=${MS_REPO} -DBUILD_TESTING=${testing})
+    -DCMAKE_CXX_COMPILER=${CXX} -DMS_REPO=${MS_REPO} -DBUILD_TESTING=${testing} -DMS_SANITIZER=${SANITIZER})
 
 if(MODE STREQUAL "configure_fails")
     if(rc EQUAL 0)
@@ -50,6 +50,18 @@ elseif(MODE STREQUAL "build_fails")
     endif()
     if(NOT out MATCHES "${EXPECT}")
         fail("build failed for another reason than '${EXPECT}'" "${out}")
+    endif()
+elseif(MODE STREQUAL "run_fails")
+    run(rc out ${CMAKE_COMMAND} --build "${bin}")
+    if(NOT rc EQUAL 0)
+        fail("build failed" "${out}")
+    endif()
+    run(rc out "${bin}/prog")
+    if(rc EQUAL 0)
+        fail("the program reported a finding (or none) and still exited 0" "${out}")
+    endif()
+    if(NOT out MATCHES "${EXPECT}")
+        fail("the program failed for another reason than '${EXPECT}'" "${out}")
     endif()
 elseif(MODE STREQUAL "manifest")
     file(READ "${bin}/ms_module_manifest.txt" got)
