@@ -3,15 +3,206 @@
 #include "DemoProject.h"
 #include "FacadeImpl.h"
 
+#include "ms/foundation/Numeric.h"
 #include "ms/model/Operations.h"
 
+#include <cstddef>
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace ms::application {
 
+namespace {
+
+std::optional<storage::EndpointRef> toStored(const std::optional<routing::EndpointRef>& e) {
+    if (!e) {
+        return std::nullopt;
+    }
+    return storage::EndpointRef{e->identifier, e->name};
+}
+
+std::optional<routing::EndpointRef> toRouting(const std::optional<storage::EndpointRef>& e) {
+    if (!e) {
+        return std::nullopt;
+    }
+    return routing::EndpointRef{e->identifier, e->name};
+}
+
+// DATA_MODEL §9.1 / §8: continuous channels, and binary ones of a toggle; never gates.
+bool persistent(const model::Project& project, const registry::ControlTypeRegistry& types,
+                const mapping::ChannelInfo& channel) {
+    if (channel.kind != registry::ChannelKind::binary) {
+        return channel.kind == registry::ChannelKind::continuous;
+    }
+    const auto path = model::findControl(project, channel.control);
+    const auto* control = path ? model::controlAt(project, *path) : nullptr;
+    const auto* type = control != nullptr ? types.find(control->type) : nullptr;
+    return type != nullptr &&
+           registry::effectiveString(*type, control->props, "behavior") == "toggle";
+}
+
+}  // namespace
+
+// --- Impl: devices and runtime state ---
+
+storage::PortEndpoints* AppFacade::Impl::mapping() {
+    if (!history) {
+        return nullptr;
+    }
+    const auto& project = history->current();
+    const auto ports = settings.projects.find(project.id.value());
+    if (ports == settings.projects.end()) {
+        return nullptr;
+    }
+    const auto port = ports->second.find(project.defaults.port.value());
+    return port == ports->second.end() ? nullptr : &port->second;
+}
+
+void AppFacade::Impl::applyEndpoints() {
+    const auto* stored = mapping();
+    const auto wanted = stored != nullptr
+                            ? *stored
+                            : storage::PortEndpoints{settings.defaultInput, settings.defaultOutput};
+    selecting = true;
+    static_cast<void>(deps.router.selectInput(toRouting(wanted.input)));
+    static_cast<void>(deps.router.selectOutput(toRouting(wanted.output)));
+    selecting = false;
+    rematch();  // the endpoint may be present under a new identifier already
+}
+
+void AppFacade::Impl::rematch() {
+    auto* stored = mapping();
+    auto& input = stored != nullptr ? stored->input : settings.defaultInput;
+    auto& output = stored != nullptr ? stored->output : settings.defaultOutput;
+    bool updated = false;
+    const auto update = [&](std::optional<storage::EndpointRef>& ref,
+                            const std::optional<routing::EndpointRef>& selected) {
+        if (ref && selected && ref->name == selected->name &&
+            ref->identifier != selected->identifier) {
+            ref = toStored(selected);
+            updated = true;
+        }
+    };
+    update(input, deps.router.selectedInput());
+    update(output, deps.router.selectedOutput());
+    if (updated) {
+        static_cast<void>(saveSettings());
+    }
+}
+
+void AppFacade::Impl::storeSelection(bool input) {
+    const auto selected =
+        toStored(input ? deps.router.selectedInput() : deps.router.selectedOutput());
+    if (history) {
+        const auto& project = history->current();
+        auto& ports = settings.projects[project.id.value()];
+        // First choice for this project: the other direction keeps what it uses now, the default.
+        auto& stored =
+            ports
+                .try_emplace(project.defaults.port.value(),
+                             storage::PortEndpoints{settings.defaultInput, settings.defaultOutput})
+                .first->second;
+        (input ? stored.input : stored.output) = selected;
+    } else {
+        (input ? settings.defaultInput : settings.defaultOutput) = selected;
+    }
+    static_cast<void>(saveSettings());
+}
+
+foundation::Result<void> AppFacade::Impl::saveSettings() {
+    auto saved = deps.settings.save(settings);
+    if (!saved.ok()) {
+        notice(Notice::Severity::warning,
+               "Device settings can't be saved: " + saved.error().message);
+    }
+    return saved;
+}
+
+void AppFacade::Impl::checkEpoch() {
+    if (const auto now = deps.router.connectionEpoch(); now != epoch) {
+        epoch = now;
+        engine.resetSentState();
+    }
+}
+
+void AppFacade::Impl::restoreState() {
+    const auto& project = history->current();
+    const auto state = deps.runtimeState.load(project.id);
+    if (state.currentPage) {
+        for (std::size_t i = 0; i < project.pages.size(); ++i) {
+            if (project.pages[i].id.value() == *state.currentPage) {
+                page = i;
+            }
+        }
+    }
+    for (const auto& channel : compiled->channels) {
+        const auto control = state.values.find(channel.control.value());
+        if (control == state.values.end() || !persistent(project, deps.types, channel)) {
+            continue;
+        }
+        const auto value = control->second.find(channel.channel);
+        if (value == control->second.end()) {
+            continue;
+        }
+        auto v = foundation::clamp01(value->second);
+        if (channel.kind == registry::ChannelKind::binary) {
+            v = v >= 0.5 ? 1.0 : 0.0;
+        }
+        engine.setPosition(channel.control, channel.channel, v);
+    }
+    static_cast<void>(engine.pullFrame());  // restoring is not a value change
+    valuesChangedSince.reset();
+}
+
+void AppFacade::Impl::saveState() {
+    if (!history) {
+        return;
+    }
+    const auto& project = history->current();
+    storage::RuntimeState state;
+    if (page < project.pages.size()) {
+        state.currentPage = project.pages[page].id.value();
+    }
+    // Channels of one control are consecutive, in declaration order = ControlLive order.
+    std::size_t ordinal = 0;
+    const model::ControlId* previous = nullptr;
+    for (const auto& channel : compiled->channels) {
+        ordinal = previous != nullptr && *previous == channel.control ? ordinal + 1 : 0;
+        previous = &channel.control;
+        const auto live = engine.live(channel.control);
+        if (ordinal < live.positions.size() && persistent(project, deps.types, channel)) {
+            state.values[channel.control.value()][channel.channel] = live.positions[ordinal];
+        }
+    }
+    static_cast<void>(deps.runtimeState.save(project.id, state));  // a cache: failure is harmless
+    valuesChangedSince.reset();
+}
+
+// --- AppFacade ---
+
 AppFacade::AppFacade(Deps deps) : impl_(std::make_unique<Impl>(deps)) {
-    impl_->routerChanged = deps.router.changed.connect([this] { changed.emit(); });
+    auto& d = *impl_;
+    auto loaded = deps.settings.load();
+    d.settings = std::move(loaded.settings);
+    if (loaded.reset) {
+        d.notice(Notice::Severity::warning,
+                 "Device settings were reset because the file was damaged.", "settingsReset");
+    }
+    d.epoch = deps.router.connectionEpoch();
+    d.routerChanged = deps.router.changed.connect([this] {
+        if (!impl_->selecting) {
+            impl_->rematch();
+        }
+        impl_->checkEpoch();
+        changed.emit();
+    });
+    d.networkChanged = deps.network.changed.connect([this] { changed.emit(); });
+    // ponytail: only "on" is applied; "off" would switch off a session another app may own (macOS)
+    if (d.settings.networkSessionEnabled) {
+        deps.network.setEnabled(true);
+    }
+    d.applyEndpoints();
 }
 
 AppFacade::~AppFacade() = default;
@@ -51,9 +242,9 @@ foundation::Result<void> AppFacade::openProject(const model::ProjectId& id, Mode
     }
     auto value = std::move(loaded).value();
     if (!value.warnings.empty()) {
-        impl_->notice(Notice::Severity::warning, "The project opened with " +
-                                                     std::to_string(value.warnings.size()) +
-                                                     " warning(s).");
+        impl_->notice(Notice::Severity::warning,
+                      "Opened with " + std::to_string(value.warnings.size()) + " warnings.",
+                      "projectWarnings");
     }
     return openProjectFromMemory(std::move(value.project), target);
 }
@@ -77,6 +268,7 @@ foundation::Result<void> AppFacade::openProjectFromMemory(model::Project project
     // defaults and the next live message, not from a backlog.
     static_cast<void>(
         d.deps.router.drainInbound([&](const midi::MidiEvent& event) { d.onInbound(event); }));
+    d.saveState();  // of the project open until now, if any
     auto previous = std::move(d.history);
     d.engine.cancelAllPointers();
     d.history.emplace(std::move(valid).value(), d.deps.types);
@@ -90,8 +282,10 @@ foundation::Result<void> AppFacade::openProjectFromMemory(model::Project project
     }
     d.cancelLearnInternal();
     d.page = 0;
+    d.restoreState();
     d.dirty = false;
     d.dirtySince.reset();
+    d.applyEndpoints();
     d.setMode(target);
     changed.emit();
     return {};
@@ -104,6 +298,10 @@ foundation::Result<void> AppFacade::deleteProject(const model::ProjectId& id) {
     }
     auto removed = impl_->deps.projects.remove(id);
     if (removed.ok()) {
+        impl_->deps.runtimeState.remove(id);
+        if (impl_->settings.projects.erase(id.value()) > 0) {
+            static_cast<void>(impl_->saveSettings());
+        }
         changed.emit();
     }
     return removed;
@@ -116,6 +314,7 @@ foundation::Result<void> AppFacade::closeProject() {
     }
     d.cancelLearnInternal();
     d.engine.cancelAllPointers();
+    d.saveState();
     if (auto saved = d.save(); !saved.ok()) {
         return saved;  // the project stays open with its edits; the notice tells the user
     }
@@ -123,6 +322,7 @@ foundation::Result<void> AppFacade::closeProject() {
     d.publishEmpty();
     d.dirty = false;
     d.dirtySince.reset();
+    d.applyEndpoints();  // the defaults
     d.setMode(Mode::library);
     changed.emit();
     return {};
@@ -142,6 +342,7 @@ void AppFacade::setCurrentPage(std::size_t page) {
     d.cancelLearnInternal();
     d.engine.cancelAllPointers();
     d.page = page;
+    d.saveState();
     changed.emit();
 }
 
@@ -194,7 +395,11 @@ void AppFacade::undo() {
         return;
     }
     impl_->history->undo();
-    static_cast<void>(impl_->publish());
+    if (auto published = impl_->publish(); !published.ok()) {
+        impl_->history->redo();  // step back to the document the engine still runs
+        impl_->notice(Notice::Severity::error, published.error().message, "commandFailed");
+        return;
+    }
     impl_->markDirty();
     changed.emit();
 }
@@ -204,7 +409,11 @@ void AppFacade::redo() {
         return;
     }
     impl_->history->redo();
-    static_cast<void>(impl_->publish());
+    if (auto published = impl_->publish(); !published.ok()) {
+        impl_->history->undo();  // step back to the document the engine still runs
+        impl_->notice(Notice::Severity::error, published.error().message, "commandFailed");
+        return;
+    }
     impl_->markDirty();
     changed.emit();
 }
@@ -218,6 +427,7 @@ void AppFacade::pointer(const model::ControlId& control,
 
 void AppFacade::frame() {
     auto& d = *impl_;
+    d.checkEpoch();
     if (!d.history) {
         // Nothing to apply to; drain so the queues do not hold stale messages.
         static_cast<void>(
@@ -230,7 +440,12 @@ void AppFacade::frame() {
         d.onInbound(event);
         d.engine.applyIncoming(control_engine::InboundEvent{event, port});
     }));
-    static_cast<void>(d.engine.pullFrame());
+    if (!d.engine.pullFrame().changed.empty() && !d.valuesChangedSince) {
+        d.valuesChangedSince = d.deps.clock.now();
+    }
+    if (d.valuesChangedSince && d.deps.clock.now() - *d.valuesChangedSince >= kAutosaveDelay) {
+        d.saveState();
+    }
     if (d.dirty && d.dirtySince && d.deps.clock.now() - *d.dirtySince >= kAutosaveDelay) {
         static_cast<void>(d.save());
     }
@@ -246,13 +461,23 @@ std::vector<routing::EndpointInfo> AppFacade::endpoints() const {
 }
 
 foundation::Result<void> AppFacade::selectInput(std::optional<routing::EndpointRef> e) {
+    impl_->selecting = true;
     auto result = impl_->deps.router.selectInput(std::move(e));
+    impl_->selecting = false;
+    if (result.ok()) {
+        impl_->storeSelection(true);
+    }
     changed.emit();
     return result;
 }
 
 foundation::Result<void> AppFacade::selectOutput(std::optional<routing::EndpointRef> e) {
+    impl_->selecting = true;
     auto result = impl_->deps.router.selectOutput(std::move(e));
+    impl_->selecting = false;
+    if (result.ok()) {
+        impl_->storeSelection(false);
+    }
     changed.emit();
     return result;
 }
@@ -273,11 +498,17 @@ bool AppFacade::saveNow() { return impl_->save().ok(); }
 
 void AppFacade::suspend() {
     impl_->engine.cancelAllPointers();
+    impl_->saveState();
     static_cast<void>(impl_->save());
     impl_->deps.keepAwake.setKeepAwake(false);
 }
 
-void AppFacade::resume() { impl_->deps.keepAwake.setKeepAwake(impl_->mode == Mode::performance); }
+void AppFacade::resume() {
+    impl_->deps.keepAwake.setKeepAwake(impl_->mode == Mode::performance);
+    if (impl_->settings.networkSessionEnabled) {
+        impl_->deps.network.setEnabled(true);  // the system may have dropped it (T-087)
+    }
+}
 
 std::optional<Notice> AppFacade::takeNotice() {
     if (impl_->notices.empty()) {
@@ -296,24 +527,33 @@ void AppFacade::wheel(const model::ControlId& control, const control_engine::Whe
     }
 }
 
-// ponytail: contract stub, R2-04 replaces it
 foundation::Result<void>
-AppFacade::setDefaultEndpoints(std::optional<routing::EndpointRef> /*in*/,
-                               std::optional<routing::EndpointRef> /*out*/) {
-    return foundation::Error{
-        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+AppFacade::setDefaultEndpoints(std::optional<routing::EndpointRef> input,
+                               std::optional<routing::EndpointRef> output) {
+    auto& d = *impl_;
+    d.settings.defaultInput = toStored(input);
+    d.settings.defaultOutput = toStored(output);
+    auto saved = d.saveSettings();
+    d.applyEndpoints();  // in effect now when no project is open or the open one has no mapping
+    changed.emit();
+    return saved;
 }
 
-// ponytail: contract stub, R2-04 replaces it
-std::optional<routing::EndpointRef> AppFacade::defaultInput() const { return std::nullopt; }
+std::optional<routing::EndpointRef> AppFacade::defaultInput() const {
+    return toRouting(impl_->settings.defaultInput);
+}
 
-// ponytail: contract stub, R2-04 replaces it
-std::optional<routing::EndpointRef> AppFacade::defaultOutput() const { return std::nullopt; }
+std::optional<routing::EndpointRef> AppFacade::defaultOutput() const {
+    return toRouting(impl_->settings.defaultOutput);
+}
 
 NetworkMidiSession& AppFacade::networkSession() { return impl_->deps.network; }
 
-// ponytail: contract stub, R2-04 replaces it
-void AppFacade::setNetworkSessionEnabled(bool /*on*/) {}
+void AppFacade::setNetworkSessionEnabled(bool on) {
+    impl_->settings.networkSessionEnabled = on;
+    impl_->deps.network.setEnabled(on);
+    static_cast<void>(impl_->saveSettings());
+}
 
 bool AppFacade::saveFailing() const { return impl_->saveFailing; }
 
