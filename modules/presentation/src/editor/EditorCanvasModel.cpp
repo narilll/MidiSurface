@@ -18,7 +18,9 @@ std::vector<PaletteItem> paletteItems(const registry::ControlTypeRegistry& types
     using model::PropertyBag;
     const auto horizontal = PropertyBag{}.with("orientation", std::string{"horizontal"});
     const auto bipolar = [](PropertyBag b) {
-        return b.with("defaultValue", 0.5).with("displayMin", -64.0).with("displayMax", 63.0);
+        return b.with("defaultValue", 64.0 / 127.0)
+            .with("displayMin", -64.0)
+            .with("displayMax", 63.0);
     };
     model::Style centre;
     centre.fillOrigin = "center";

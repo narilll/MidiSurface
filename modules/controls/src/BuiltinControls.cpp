@@ -298,7 +298,8 @@ class FaderBehavior final : public ControlBehavior {
 public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
-        if (auto r = reset(ev, ctx, st, 1, false)) {  // ⌥-click only (UX-CTL-08)
+        // ⌥-click; a bipolar fader (fillOrigin center) also double-tap, for touch (UX-CTL-08)
+        if (auto r = reset(ev, ctx, st, 1, ctx.control.style.fillOrigin == "center")) {
             return *r;
         }
         if (ev.phase == PointerPhase::up || st.ignore) {

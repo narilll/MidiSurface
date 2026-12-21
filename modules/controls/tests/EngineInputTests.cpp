@@ -264,14 +264,34 @@ TEST_CASE("engine: alt-click resets knob, fader and xyPad and ignores the rest o
     CHECK(k.value("k") == Approx(0.25));
 }
 
-TEST_CASE("engine: bipolar fader (defaultValue 0.5) alt-click lands on the centre, CC 64",
+TEST_CASE("engine: bipolar fader double-tap resets to the centre, CC 64; plain fader does not",
           "[unit][controls]") {
     Rig r;
-    r.add(control("f", "fader", {{"defaultValue", 0.5}}));
+    auto bipolar = control("b", "fader", {{"defaultValue", 64.0 / 127.0}});
+    bipolar.style.fillOrigin = "center";
+    r.add(bipolar);
+    r.bind("b", "value", Direction::out, TargetKind::cc, 1, 7);
+    r.add(control("p", "fader", {{"defaultValue", 64.0 / 127.0}}));
+    r.publish();
+    tap(r, "b", 0, 254, {}, kFader);
+    CHECK(r.value("b") == 0);
+    static_cast<void>(r.sink.take());
+    tap(r, "b", 0, 254, {}, kFader);
+    CHECK(r.value("b") == Approx(64.0 / 127.0));
+    CHECK(r.sink.take() == "B0 07 40");
+    tap(r, "p", 0, 254, {}, kFader);
+    tap(r, "p", 0, 254, {}, kFader);
+    CHECK(r.value("p") == 0);  // a plain fader: ⌥-click only
+}
+
+TEST_CASE("engine: bipolar fader (defaultValue 64/127) alt-click lands on the centre, CC 64",
+          "[unit][controls]") {
+    Rig r;
+    r.add(control("f", "fader", {{"defaultValue", 64.0 / 127.0}}));
     r.bind("f", "value", Direction::out, TargetKind::cc, 1, 7);
     r.publish();
     pointer(r, "f", PointerPhase::down, 0, 254, PointerKind::mouse, {.alt = true}, kFader);
-    CHECK(r.value("f") == Approx(0.5));
+    CHECK(r.value("f") == Approx(64.0 / 127.0));
     CHECK(r.sink.take() == "B0 07 40");
 }
 

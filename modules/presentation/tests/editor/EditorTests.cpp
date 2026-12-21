@@ -702,7 +702,7 @@ TEST_CASE("editor: palette presets set props and style, size per orientation, na
     CHECK(c->name == "Fader ± H 1");
     CHECK(c->style.fillOrigin == "center");
     CHECK(std::get<std::string>(*c->props.find("orientation")) == "horizontal");
-    CHECK(std::get<double>(*c->props.find("defaultValue")) == 0.5);
+    CHECK(std::get<double>(*c->props.find("defaultValue")) == 64.0 / 127.0);
     CHECK(std::get<double>(*c->props.find("displayMin")) == -64.0);
     CHECK(s.placement(id).width == 200);  // default 64 x 200 swapped
     CHECK(s.placement(id).height == 64);

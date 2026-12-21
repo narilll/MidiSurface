@@ -4,6 +4,10 @@
 
 using namespace ms::presentation;
 
+TEST_CASE("paint: bipolar fader preset default reads 0", "[unit][presentation]") {
+    CHECK(formatValue(64.0 / 127.0, -64, 63, 0, "") == "0");
+}
+
 TEST_CASE("paint: formatValue value text table (DESIGN_SYSTEM 6.4)", "[unit][presentation]") {
     CHECK(formatValue(0.0, 0, 127, 0, "") == "0");
     CHECK(formatValue(1.0, 0, 127, 0, "") == "127");
