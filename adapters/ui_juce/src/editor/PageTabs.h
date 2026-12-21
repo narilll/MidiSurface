@@ -15,7 +15,8 @@
 
 namespace ms::ui_juce {
 
-// Page tab bar of Edit Mode (DESIGN_SYSTEM §12.5, UX-PAGE-01..06). Thread: main.
+// Page tabs of Edit Mode in the bottom-centre capsule (DESIGN_SYSTEM §12.5, UX-PAGE-01..06):
+// the active tab is a filled pill, "+" adds a page. Thread: main.
 class PageTabs final : public juce::Component, private juce::Timer {
 public:
     struct Hooks {
@@ -38,7 +39,7 @@ public:
             if (tabs_[i].active && i != lastActive_) {
                 lastActive_ = i;
                 const auto r = rects_[i];
-                const auto room = getWidth() - addWidth();
+                const auto room = getWidth() - addWidth() - pad();
                 if (r.getRight() - scrollX_ > room) {
                     scrollX_ = r.getRight() - room;
                 }
@@ -52,39 +53,44 @@ public:
 
     void resized() override { layout(); }
 
+    // The capsule width that shows every tab and the add button.
+    [[nodiscard]] int preferredWidth() const { return totalWidth() + addWidth() + (2 * pad()); }
+
     void paint(juce::Graphics& g) override {
         using namespace estyle;
-        g.fillAll(col(theme_, "color.surface.chrome"));
+        const auto capsule = getLocalBounds().toFloat().reduced(0.5F);
+        g.setColour(col(theme_, "color.surface.chrome"));
+        g.fillRoundedRectangle(capsule, capsule.getHeight() / 2);
+        g.setColour(col(theme_, "color.border.default"));
+        g.drawRoundedRectangle(capsule, capsule.getHeight() / 2, num(theme_, "stroke.hairline"));
         g.saveState();
-        g.reduceClipRegion(0, 0, getWidth() - addWidth(), getHeight());
+        g.reduceClipRegion(pad(), 0, getWidth() - addWidth() - (2 * pad()), getHeight());
         const auto order = displayOrder();
         for (const auto i : order) {
             auto r = rects_[i].translated(-scrollX_, 0);
             const bool dragged = dragging_ && std::cmp_equal(i, dragFrom_);
             if (dragged) {
                 r = r.withX(dragX_ - dragOffset_);
-                g.setColour(col(theme_, "color.surface.raised"));
-                g.fillRect(r);
             } else if (dragging_) {
                 r = shifted(i, r);
             }
             if (std::cmp_equal(renaming_, i)) {
                 continue;
             }
+            if (tabs_[i].active || dragged) {
+                g.setColour(col(theme_, dragged ? "color.surface.pressed" : "color.accent.dim"));
+                g.fillRoundedRectangle(r.toFloat(), static_cast<float>(r.getHeight()) / 2);
+            }
             g.setColour(
                 col(theme_, tabs_[i].active ? "color.text.primary" : "color.text.secondary"));
             g.setFont(font(theme_, "type.size.sm", tabs_[i].active));
             g.drawText(tabs_[i].name, r.reduced(px(theme_, "space.3"), 0),
                        juce::Justification::centred, true);
-            if (tabs_[i].active) {
-                g.setColour(col(theme_, "palette.amber.base"));
-                g.fillRect(r.removeFromBottom(px(theme_, "stroke.emphasis")));
-            }
         }
         g.restoreState();
         const auto add = addRect();
-        g.setColour(col(theme_, "color.text.secondary"));
-        g.setFont(font(theme_, "type.size.lg"));
+        g.setColour(col(theme_, "color.accent.default"));
+        g.setFont(font(theme_, "type.size.xl"));
         g.drawText("+", add, juce::Justification::centred);
     }
 
@@ -164,7 +170,7 @@ public:
 
     void mouseWheelMove(const juce::MouseEvent& /*event*/,
                         const juce::MouseWheelDetails& w) override {
-        const auto max = std::max(0, totalWidth() - (getWidth() - addWidth()));
+        const auto max = std::max(0, totalWidth() - (getWidth() - addWidth() - (2 * pad())));
         scrollX_ =
             std::clamp(scrollX_ - juce::roundToInt((w.deltaX != 0 ? w.deltaX : w.deltaY) *
                                                    theme_.number("component.chrome.tabWheelScale")),
@@ -197,29 +203,31 @@ private:
 
     int px(const char* token) const { return estyle::px(theme_, token); }
     int px(const design::ResolvedTheme& /*unused*/, const char* token) const { return px(token); }
-    int addWidth() const { return px("component.chrome.tabHeight"); }
+    int pad() const { return px("space.1"); }
+    int addWidth() const { return getHeight() - (2 * pad()); }
     juce::Rectangle<int> addRect() const {
-        return {getWidth() - addWidth(), 0, addWidth(), getHeight()};
+        return {getWidth() - pad() - addWidth(), pad(), addWidth(), getHeight() - (2 * pad())};
     }
-    int totalWidth() const { return rects_.empty() ? 0 : rects_.back().getRight(); }
+    int totalWidth() const { return rects_.empty() ? 0 : rects_.back().getRight() - pad(); }
 
     void layout() {
         rects_.clear();
-        int x = 0;
+        int x = pad();
         const auto font = estyle::font(theme_, "type.size.sm", true);
         for (const auto& t : tabs_) {
             const auto w =
                 std::max(px("component.chrome.tabMinWidth"),
                          juce::roundToInt(juce::GlyphArrangement::getStringWidth(font, t.name)) +
                              (2 * px("space.3")));
-            rects_.emplace_back(x, 0, w, getHeight());
+            rects_.emplace_back(x, pad(), w, getHeight() - (2 * pad()));
             x += w;
         }
-        scrollX_ = std::clamp(scrollX_, 0, std::max(0, x - (getWidth() - addWidth())));
+        scrollX_ = std::clamp(scrollX_, 0,
+                              std::max(0, x - pad() - (getWidth() - addWidth() - (2 * pad()))));
     }
 
     int tabAt(juce::Point<int> p) const {
-        if (p.x >= getWidth() - addWidth()) {
+        if (p.x >= getWidth() - addWidth() - pad()) {
             return -1;
         }
         for (std::size_t i = 0; i < rects_.size(); ++i) {
