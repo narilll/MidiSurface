@@ -6,6 +6,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,7 @@ struct TempDir {
     TempDir() {
         static int n = 0;
         path = fs::temp_directory_path() /
-               ("ms_stores_" + std::to_string(std::time(nullptr)) + "_" + std::to_string(n++));
+               ("ms_stores_" + std::to_string(std::random_device{}()) + "_" + std::to_string(n++));
         fs::remove_all(path);
         fs::create_directories(path);
     }

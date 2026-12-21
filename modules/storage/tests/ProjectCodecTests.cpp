@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <sstream>
 #include <string>
 
@@ -70,9 +71,8 @@ foundation::ValidationIssue firstIssue(const std::string& json) {
 }
 
 struct TempDir {
-    fs::path path = fs::temp_directory_path() /
-                    ("ms-storage-test-" +
-                     std::to_string(std::hash<std::string>{}(__TIME__ + std::to_string(rand()))));
+    fs::path path =
+        fs::temp_directory_path() / ("ms-storage-test-" + std::to_string(std::random_device{}()));
     TempDir() { fs::create_directories(path); }
     ~TempDir() {
         std::error_code ec;
