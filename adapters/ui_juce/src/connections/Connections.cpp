@@ -111,18 +111,18 @@ private:
         box.addItem("None", 1);
 
         const auto dir = input ? routing::Direction::input : routing::Direction::output;
-        std::vector<routing::EndpointRef> listed;
+        std::vector<routing::EndpointInfo> listed;
         for (const auto& e : facade_.endpoints()) {
-            if (e.direction == dir && !e.ownVirtual) {
-                listed.push_back(e.ref);
+            if (e.direction == dir) {
+                listed.push_back(e);
             }
         }
         std::sort(listed.begin(), listed.end(),
-                  [](const auto& a, const auto& b) { return a.name < b.name; });
+                  [](const auto& a, const auto& b) { return a.ref.name < b.ref.name; });
         int pick = 1;
         const bool isListed =
             selected && std::any_of(listed.begin(), listed.end(), [&](const auto& e) {
-                return e.identifier == selected->identifier;
+                return e.ref.identifier == selected->identifier;
             });
         if (selected && !isListed) {  // missing: first, selected, "<name> (not connected)"
             refs.push_back(*selected);
@@ -130,10 +130,11 @@ private:
             box.addItem(text(selected->name) + " (not connected)", pick);
         }
         for (const auto& e : listed) {
-            refs.push_back(e);
+            refs.push_back(e.ref);
             const int id = static_cast<int>(refs.size()) + 1;
-            box.addItem(text(e.name), id);
-            if (selected && selected->identifier == e.identifier) {
+            box.addItem(e.ownVirtual ? juce::String("MidiSurface (this app)") : text(e.ref.name),
+                        id);
+            if (selected && selected->identifier == e.ref.identifier) {
                 pick = id;
             }
         }

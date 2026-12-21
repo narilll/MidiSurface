@@ -12,6 +12,7 @@
 #include "ms/midi_juce/JuceMidiBackend.h"
 #ifdef __APPLE__
 #include "ms/platform_apple/AppleNetworkMidiSession.h"
+#include "ms/platform_apple/CoreMidiBackend.h"
 #endif
 #include "ms/presentation/paint/Painters.h"
 #include "ms/registry/ControlTypeRegistry.h"
@@ -49,7 +50,12 @@ struct CompositionRoot::Impl {
     }
 
     foundation::SteadyClock clock;
+#ifdef __APPLE__
+    // CoreMIDI directly: JUCE's lists leave out the network session (CoreMidiBackend.h).
+    platform_apple::CoreMidiBackend backend;
+#else
     midi_juce::JuceMidiBackend backend;
+#endif
     registry::ControlTypeRegistry types;
     control_engine::BehaviorRegistry behaviors;
     std::unique_ptr<application::AppPaths> paths;
