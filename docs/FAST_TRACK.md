@@ -237,15 +237,9 @@ Round-1 review findings (all closed except those below)
 Round-2 review findings (fast2/review.md, fast2/fix-report.md)
 - ~~1, 2, 3, 4, 5, 6, 7, 8, 9~~ fixed in commits 442810c, c39bb0b, fc47da2. The fix report covers
   1-8 only; 9 is closed by the fix for 1. Item 4 has no UI test (no JUCE harness).
-- 10 (minor): the facade's `page` is not clamped after `undo`, `redo` and `execute`; only the
-  editor's lazy prune corrects it (R2-06).
-- 11 (minor): `AppleNetworkMidiSession::setEnabled(true)` forces `connectionPolicy = Anyone` on
-  macOS, overriding the Audio MIDI Setup policy.
-- 12 (minor): `FILE_SHARING_ENABLED` and `DOCUMENT_BROWSER_ENABLED` in `app/CMakeLists.txt` show
-  the app's internal files in Files and Finder on iOS.
-- 13 (minor): size literals in views are not tokens and not marked: `Connections.cpp` 72 and
-  100000, `LibraryView.cpp` 200 and 400, `EditorView.cpp` clamp 40/92 and grid-dot alpha 0.35,
-  `PageTabs.h` wheel scale 200.
+- ~~10, 11, 12, 13~~ fixed in C-02 (fast3/C-02-report.md): page clamped in `publish`; network
+  session keeps the system connection policy; Files exposure keys removed; view literals are tokens
+  (`kWheelScale` stays a calibrated constant).
 
 Left by the round-2 integration pass (fast2/integration-report.md)
 - No stubs and no `[.pending]` tests remain.

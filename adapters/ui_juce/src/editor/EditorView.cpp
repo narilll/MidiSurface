@@ -27,9 +27,8 @@ using Field = pres::InspectorModel::Field;
 using estyle::col;
 using estyle::px;
 
-constexpr int kLongPressMs = 500;  // UI_UX_SPEC kLongPress
-constexpr int kTouchSlop = 10;     // UI_UX_SPEC kTouchSlop, pt
-constexpr int kTileDragSlop = 4;   // pointer slop, pt
+constexpr int kTouchSlop = 10;    // UI_UX_SPEC kTouchSlop, pt
+constexpr int kTileDragSlop = 4;  // pointer slop, pt
 
 // Canvas: the scene painted by renderScene plus grid dots and the editor overlay.
 class Canvas final : public juce::Component, private juce::Timer {
@@ -56,7 +55,8 @@ public:
         const auto accent = col(theme_, "palette.amber.base");
         const auto selected = col(theme_, "color.state.selected");
         if (o.gridStep >= 4.F) {
-            g.setColour(col(theme_, "color.text.secondary").withAlpha(0.35F));
+            g.setColour(col(theme_, "color.text.secondary")
+                            .withAlpha(estyle::num(theme_, "component.editor.gridDotAlpha")));
             for (float y = o.canvasRect.y; y <= o.canvasRect.bottom(); y += o.gridStep) {
                 for (float x = o.canvasRect.x; x <= o.canvasRect.right(); x += o.gridStep) {
                     g.fillRect(x - 0.5F, y - 0.5F, 1.F, 1.F);
@@ -114,7 +114,7 @@ public:
         send(e, control_engine::PointerPhase::down);
         if (e.source.isTouch()) {
             pressed_.emplace(e);
-            startTimer(kLongPressMs);
+            startTimer(px(theme_, "motion.duration.longPress"));
         }
     }
     void mouseDrag(const juce::MouseEvent& e) override {
@@ -234,7 +234,8 @@ public:
         setInterceptsMouseClicks(false, false);
     }
     void paint(juce::Graphics& g) override {
-        g.setColour(col(theme_, "color.surface.raised").withAlpha(0.85F));
+        g.setColour(col(theme_, "color.surface.raised")
+                        .withAlpha(estyle::num(theme_, "component.chrome.dragPreviewAlpha")));
         g.fillRoundedRectangle(getLocalBounds().toFloat(), estyle::num(theme_, "radius.md"));
         g.setColour(col(theme_, "color.state.selected"));
         g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5F),
@@ -293,7 +294,8 @@ public:
             }
             auto& add = *buttons_.emplace_back(std::make_unique<juce::TextButton>("Add binding"));
             estyle::styleButton(add, theme_);
-            add.setBounds(m, y, 120, px(theme_, "component.chrome.inputHeight"));
+            add.setBounds(m, y, px(theme_, "component.chrome.addButtonWidth"),
+                          px(theme_, "component.chrome.inputHeight"));
             add.onClick = [this] { report(hooks_.addRow()); };
             addAndMakeVisible(add);
             y += px(theme_, "component.chrome.rowHeight");
@@ -1064,7 +1066,9 @@ void EditorView::resized() {
     auto bar = r.removeFromTop(px(t, "component.chrome.toolbarHeight")).reduced(gap, gap);
     const auto buttons = impl_->toolbar();
     const int n = static_cast<int>(buttons.size());
-    const int bw = std::clamp((bar.getWidth() - (n - 1) * gap) / n, 40, 92);
+    const int bw = std::clamp((bar.getWidth() - (n - 1) * gap) / n,
+                              px(t, "component.chrome.toolbarButtonMinWidth"),
+                              px(t, "component.chrome.toolbarButtonMaxWidth"));
     // Left group up to the toggles; the Monitor, Settings, Connect and Play group at the right.
     for (auto* b : buttons) {
         const bool right = b == &impl_->monitor || b == &impl_->settings ||

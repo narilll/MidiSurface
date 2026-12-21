@@ -10,6 +10,8 @@
 
 namespace ms::ui_juce {
 namespace {
+// A layout sentinel, not a design size: the panel measures its content, then setSize shrinks it.
+constexpr int kUnboundedHeight = 100000;
 
 const char* statusText(routing::PortStatus s) {
     switch (s) {
@@ -101,7 +103,9 @@ private:
         refs.clear();
 
         auto line = area.removeFromTop(row);
-        label(input ? "Input" : "Output", line.removeFromLeft(72), "color.text.secondary");
+        label(input ? "Input" : "Output",
+              line.removeFromLeft(static_cast<int>(num("component.chrome.endpointLabelWidth"))),
+              "color.text.secondary");
         auto& box = add(std::make_unique<juce::ComboBox>());
         box.setBounds(line);
         box.addItem("None", 1);
@@ -137,7 +141,9 @@ private:
         box.onChange = [this, &box, input] { choose(box, input); };
 
         auto st = area.removeFromTop(static_cast<int>(num("space.6")));
-        label(statusText(status), st.withTrimmedLeft(72), "color.text.secondary", "type.size.sm");
+        label(statusText(status),
+              st.withTrimmedLeft(static_cast<int>(num("component.chrome.endpointLabelWidth"))),
+              "color.text.secondary", "type.size.sm");
         area.removeFromTop(gap);
     }
 
@@ -148,7 +154,7 @@ private:
         const auto row = static_cast<int>(num("component.chrome.inputHeight"));
         const auto gap = static_cast<int>(num("space.2"));
         const auto width = static_cast<int>(num("component.chrome.dialogWidth"));
-        auto area = juce::Rectangle<int>(0, 0, width, 100000).reduced(pad);
+        auto area = juce::Rectangle<int>(0, 0, width, kUnboundedHeight).reduced(pad);
         const int top = area.getY();
         const bool library = facade_.mode() == application::Mode::library;
 

@@ -44,6 +44,9 @@ TEST_CASE("design: component, type, space, radius, stroke and motion tokens", "[
     CHECK(t.number("component.xyPad.puckDiameter") == 28.F);
     CHECK(t.number("component.group.titleRowHeight") == 24.F);
     CHECK(t.number("component.chrome.inspectorWidth") == 320.F);
+    CHECK(t.number("component.chrome.endpointLabelWidth") == 72.F);
+    CHECK(t.number("component.editor.gridDotAlpha") == 0.35F);
+    CHECK(t.number("motion.duration.longPress") == 500.F);
     CHECK(t.number("component.control.labelRowHeight") == 18.F);
     CHECK(t.number("type.size.2xs") == 11.F);
     CHECK(t.number("type.size.3xl") == 34.F);

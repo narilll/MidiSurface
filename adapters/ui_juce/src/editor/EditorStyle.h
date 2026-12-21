@@ -24,7 +24,9 @@ inline juce::Font font(const design::ResolvedTheme& t, const char* sizeToken, bo
 inline void styleEditor(juce::TextEditor& e, const design::ResolvedTheme& t) {
     e.setColour(juce::TextEditor::backgroundColourId, col(t, "color.surface.raised"));
     e.setColour(juce::TextEditor::textColourId, col(t, "color.text.primary"));
-    e.setColour(juce::TextEditor::outlineColourId, col(t, "color.text.secondary").withAlpha(0.4F));
+    e.setColour(
+        juce::TextEditor::outlineColourId,
+        col(t, "color.text.secondary").withAlpha(num(t, "component.chrome.fieldOutlineAlpha")));
     e.setColour(juce::TextEditor::focusedOutlineColourId, col(t, "palette.amber.base"));
     e.setFont(font(t, "type.size.sm"));
 }
@@ -33,7 +35,9 @@ inline void styleCombo(juce::ComboBox& c, const design::ResolvedTheme& t) {
     c.setColour(juce::ComboBox::backgroundColourId, col(t, "color.surface.raised"));
     c.setColour(juce::ComboBox::textColourId, col(t, "color.text.primary"));
     c.setColour(juce::ComboBox::arrowColourId, col(t, "color.text.secondary"));
-    c.setColour(juce::ComboBox::outlineColourId, col(t, "color.text.secondary").withAlpha(0.4F));
+    c.setColour(
+        juce::ComboBox::outlineColourId,
+        col(t, "color.text.secondary").withAlpha(num(t, "component.chrome.fieldOutlineAlpha")));
 }
 
 inline void styleLabel(juce::Label& l, const design::ResolvedTheme& t, const char* colourToken,

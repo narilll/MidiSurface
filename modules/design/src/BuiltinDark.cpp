@@ -212,6 +212,17 @@ ResolvedTheme builtinDark() {
         {"motion.duration.holdConfirm", 1000},
         {"motion.duration.toastInfo", 3000},
         {"motion.duration.toastWarning", 5000},
+        // review debt 13: view sizes and alphas that had no token
+        {"motion.duration.longPress", 500},
+        {"component.chrome.endpointLabelWidth", 72},
+        {"component.chrome.emptyStateWidth", 400},
+        {"component.chrome.toolbarButtonMinWidth", 40},
+        {"component.chrome.toolbarButtonMaxWidth", 92},
+        {"component.chrome.addButtonWidth", 120},
+        {"component.chrome.tabWheelScale", 200},
+        {"component.chrome.fieldOutlineAlpha", 0.4F},
+        {"component.chrome.dragPreviewAlpha", 0.85F},
+        {"component.editor.gridDotAlpha", 0.35F},
     };
     return ResolvedTheme{std::move(c), std::move(n)};
 }

@@ -108,7 +108,7 @@ public:
         dragFrom_ = i;
         dragOffset_ = e.x - (rects_[static_cast<std::size_t>(i)].getX() - scrollX_);
         if (e.source.isTouch()) {
-            startTimer(kLongPressMs);
+            startTimer(px("motion.duration.longPress"));
         }
     }
 
@@ -163,8 +163,10 @@ public:
 
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& w) override {
         const auto max = std::max(0, totalWidth() - (getWidth() - addWidth()));
-        scrollX_ = std::clamp(
-            scrollX_ - juce::roundToInt((w.deltaX != 0 ? w.deltaX : w.deltaY) * 200.F), 0, max);
+        scrollX_ =
+            std::clamp(scrollX_ - juce::roundToInt((w.deltaX != 0 ? w.deltaX : w.deltaY) *
+                                                   theme_.number("component.chrome.tabWheelScale")),
+                       0, max);
         repaint();
     }
 
@@ -189,8 +191,7 @@ public:
     }
 
 private:
-    static constexpr int kLongPressMs = 500;  // UI_UX_SPEC kLongPress
-    static constexpr int kPointerSlop = 4;    // UX-PAGE-04
+    static constexpr int kPointerSlop = 4;  // UX-PAGE-04
 
     int px(const char* token) const { return estyle::px(theme_, token); }
     int px(const design::ResolvedTheme&, const char* token) const { return px(token); }
