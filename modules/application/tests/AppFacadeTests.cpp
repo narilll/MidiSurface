@@ -1,6 +1,10 @@
+#include "FakeEndpointDirectory.h"
 #include "FakeKeepAwake.h"
+#include "FakeVirtualEndpointHost.h"
 #include "InMemoryProjectRepository.h"
 #include "ManualClock.h"
+#include "RecordingMidiSender.h"
+#include "ScriptedMidiReceiver.h"
 
 #include "ms/application/AppFacade.h"
 #include "ms/controls/BuiltinControls.h"
@@ -19,57 +23,6 @@ using namespace ms::application;
 using namespace std::chrono_literals;
 
 namespace {
-
-// ponytail: the four routing ports in one local fake until WP-01b's shared routing doubles are on
-// stage-0; swap to RecordingMidiSender and FakeVirtualEndpointHost then.
-class LoopbackPorts final : public routing::EndpointDirectory,
-                            public routing::MidiSender,
-                            public routing::MidiReceiver,
-                            public routing::VirtualEndpointHost {
-public:
-    [[nodiscard]] std::vector<routing::EndpointInfo> list() const override { return {}; }
-    void setListener(routing::EndpointListener* /*listener*/) override {}
-
-    [[nodiscard]] foundation::Result<routing::OutputHandle>
-    open(const routing::EndpointRef& /*endpoint*/) override {
-        return routing::OutputHandle{1};
-    }
-    void close(routing::OutputHandle /*handle*/) noexcept override {}
-    [[nodiscard]] routing::SendStatus send(routing::OutputHandle /*handle*/,
-                                           std::span<const std::uint8_t> bytes) noexcept override {
-        sent.emplace_back(bytes.begin(), bytes.end());
-        return routing::SendStatus::ok;
-    }
-
-    [[nodiscard]] foundation::Result<routing::InputHandle>
-    open(const routing::EndpointRef& /*endpoint*/, routing::RawMidiHandler& handler) override {
-        input_ = &handler;
-        return routing::InputHandle{1};
-    }
-    void close(routing::InputHandle /*handle*/) noexcept override {}
-
-    [[nodiscard]] foundation::Result<routing::OutputHandle>
-    createSource(std::string_view /*name*/) override {
-        return routing::OutputHandle{100};
-    }
-    [[nodiscard]] foundation::Result<routing::InputHandle>
-    createDestination(std::string_view /*name*/, routing::RawMidiHandler& handler) override {
-        destination_ = &handler;
-        return routing::InputHandle{100};
-    }
-
-    // A client sends to the app's virtual destination.
-    void deliver(std::vector<std::uint8_t> bytes) {
-        REQUIRE(destination_ != nullptr);
-        destination_->bytesReceived(bytes, foundation::TimePoint{});
-    }
-
-    std::vector<std::vector<std::uint8_t>> sent;
-
-private:
-    routing::RawMidiHandler* input_ = nullptr;
-    routing::RawMidiHandler* destination_ = nullptr;
-};
 
 struct Rig {
     Rig() {
@@ -99,8 +52,18 @@ struct Rig {
         return e;
     }
 
-    LoopbackPorts ports;
-    routing::Router router{ports, ports, ports, ports};
+    // A client sends to the app's virtual destination.
+    void deliver(std::vector<std::uint8_t> bytes) { host.deliver(bytes); }
+    [[nodiscard]] std::vector<std::uint8_t> lastSent() const {
+        REQUIRE_FALSE(sender.sent.empty());
+        return sender.sent.back().bytes;
+    }
+
+    routing::FakeEndpointDirectory directory;
+    routing::RecordingMidiSender sender;
+    routing::ScriptedMidiReceiver receiver;
+    routing::FakeVirtualEndpointHost host;
+    routing::Router router{directory, sender, receiver, host};
     registry::ControlTypeRegistry types;
     control_engine::BehaviorRegistry behaviors;
     foundation::ManualClock clock;
@@ -154,7 +117,7 @@ TEST_CASE("application: a library that is not empty gets no demo", "[unit][appli
 }
 
 TEST_CASE("application: opening the demo compiles it and sets the mode",
-          "[.pending][needs:WP-03][needs:WP-04][needs:WP-05]") {
+          "[.pending][needs:WP-05]") {
     Rig rig;
     rig.openDemo(Mode::edit);
     CHECK(rig.app->mode() == Mode::edit);
@@ -166,7 +129,7 @@ TEST_CASE("application: opening the demo compiles it and sets the mode",
 }
 
 TEST_CASE("application: entering and leaving performance toggles keep-awake",
-          "[.pending][needs:WP-03][needs:WP-04][needs:WP-05]") {
+          "[.pending][needs:WP-05]") {
     Rig rig;
     rig.openDemo(Mode::edit);
     rig.app->enterPerformance();
@@ -185,8 +148,7 @@ TEST_CASE("application: entering and leaving performance toggles keep-awake",
     CHECK_FALSE(rig.keepAwake.on);
 }
 
-TEST_CASE("application: a drag on the demo knob sends CC 74",
-          "[.pending][needs:WP-01b][needs:WP-03][needs:WP-04][needs:WP-05]") {
+TEST_CASE("application: a drag on the demo knob sends CC 74", "[.pending][needs:WP-05]") {
     Rig rig;
     rig.openDemo(Mode::performance);
     using control_engine::PointerPhase;
@@ -194,8 +156,8 @@ TEST_CASE("application: a drag on the demo knob sends CC 74",
     rig.app->pointer(kKnob, rig.event(PointerPhase::move, 60, 10));
     rig.app->pointer(kKnob, rig.event(PointerPhase::up, 60, 10));
     rig.app->frame();
-    REQUIRE_FALSE(rig.ports.sent.empty());
-    const auto& bytes = rig.ports.sent.back();
+    REQUIRE_FALSE(rig.sender.sent.empty());
+    const auto bytes = rig.lastSent();
     REQUIRE(bytes.size() == 3);
     CHECK(bytes[0] == 0xB0);
     CHECK(bytes[1] == 0x4A);
@@ -203,20 +165,19 @@ TEST_CASE("application: a drag on the demo knob sends CC 74",
 }
 
 TEST_CASE("application: inbound CC 74 sets the knob and sends nothing back",
-          "[.pending][needs:WP-01b][needs:WP-03][needs:WP-04][needs:WP-05]") {
+          "[.pending][needs:WP-05]") {
     Rig rig;
     rig.openDemo(Mode::performance);
-    rig.ports.deliver({0xB0, 0x4A, 0x7F});
+    rig.deliver({0xB0, 0x4A, 0x7F});
     rig.app->frame();
     CHECK(rig.app->live(kKnob).positions[0] == 1.0);
-    rig.ports.deliver({0xB0, 0x4A, 0x00});
+    rig.deliver({0xB0, 0x4A, 0x00});
     rig.app->frame();
     CHECK(rig.app->live(kKnob).positions[0] == 0.0);
-    CHECK(rig.ports.sent.empty());
+    CHECK(rig.sender.sent.empty());
 }
 
-TEST_CASE("application: an edit is autosaved 2 s after it, not before",
-          "[.pending][needs:WP-03][needs:WP-04][needs:WP-05]") {
+TEST_CASE("application: an edit is autosaved 2 s after it, not before", "[.pending][needs:WP-05]") {
     Rig rig;
     rig.openDemo(Mode::edit);
     const auto before = rig.repo.saves;
@@ -234,7 +195,7 @@ TEST_CASE("application: an edit is autosaved 2 s after it, not before",
 }
 
 TEST_CASE("application: undo restores the document and redo reapplies it",
-          "[.pending][needs:WP-03][needs:WP-04][needs:WP-05]") {
+          "[.pending][needs:WP-05]") {
     Rig rig;
     rig.openDemo(Mode::edit);
     const auto original = rig.app->project();
@@ -248,18 +209,17 @@ TEST_CASE("application: undo restores the document and redo reapplies it",
 }
 
 TEST_CASE("application: values survive an edit, keyed by control and channel",
-          "[.pending][needs:WP-01b][needs:WP-03][needs:WP-04][needs:WP-05]") {
+          "[.pending][needs:WP-05]") {
     Rig rig;
     rig.openDemo(Mode::edit);
-    rig.ports.deliver({0xB0, 0x4A, 0x7F});
+    rig.deliver({0xB0, 0x4A, 0x7F});
     rig.app->frame();
     REQUIRE(rig.app->live(kKnob).positions[0] == 1.0);
     REQUIRE(rig.app->execute(editing::RenameControlCommand{kKnob, "Renamed"}).ok());
     CHECK(rig.app->live(kKnob).positions[0] == 1.0);
 }
 
-TEST_CASE("application: a page switch releases held pads",
-          "[.pending][needs:WP-01b][needs:WP-03][needs:WP-04][needs:WP-05]") {
+TEST_CASE("application: a page switch releases held pads", "[.pending][needs:WP-05]") {
     Rig rig;
     REQUIRE(rig.app->listProjects().ok());
     auto demo = rig.repo.projects.front();
@@ -268,17 +228,17 @@ TEST_CASE("application: a page switch releases held pads",
     const model::ControlId pad{"drumPad-1"};
     rig.app->pointer(pad, rig.event(control_engine::PointerPhase::down, 10, 10));
     rig.app->frame();
-    REQUIRE_FALSE(rig.ports.sent.empty());
-    CHECK(rig.ports.sent.back()[0] == 0x90);
+    REQUIRE_FALSE(rig.sender.sent.empty());
+    CHECK(rig.lastSent()[0] == 0x90);
     rig.app->setCurrentPage(1);
     CHECK(rig.app->currentPage() == 1);
-    const auto& off = rig.ports.sent.back();
+    const auto off = rig.lastSent();
     CHECK(off[1] == 36);
     CHECK((off[0] == 0x80 || (off[0] == 0x90 && off[2] == 0)));
 }
 
 TEST_CASE("application: a failed save leaves an error notice and keeps the edit",
-          "[.pending][needs:WP-03][needs:WP-04][needs:WP-05]") {
+          "[.pending][needs:WP-05]") {
     Rig rig;
     rig.openDemo(Mode::edit);
     REQUIRE(rig.app->execute(editing::RenameControlCommand{kKnob, "Renamed"}).ok());
