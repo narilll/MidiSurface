@@ -185,3 +185,69 @@ TEST_CASE("routing: destruction closes everything and detaches the listener", "[
     CHECK(receiver.closed.size() == 2);  // the input and the virtual destination
     CHECK(sender.closed.size() == 1);    // the virtual source
 }
+
+TEST_CASE("routing: the connection epoch counts selections and reconnects, not removals",
+          "[unit][routing]") {
+    Rig r;
+    r.directory.add(kKeys);
+    r.directory.add(kSynth);
+    r.directory.add({{"out-2", "Other"}, Direction::output, false});
+    CHECK(r.router.connectionEpoch() == 0);
+    REQUIRE(r.router.selectOutput(kSynth.ref).ok());
+    CHECK(r.router.connectionEpoch() == 1);
+    REQUIRE(r.router.selectInput(kKeys.ref).ok());
+    CHECK(r.router.connectionEpoch() == 2);
+    REQUIRE(r.router.selectOutput(kSynth.ref).ok());  // already connected: nothing changes
+    CHECK(r.router.connectionEpoch() == 2);
+    REQUIRE(r.router.selectOutput(EndpointRef{"out-2", "Other"}).ok());  // reselect
+    CHECK(r.router.connectionEpoch() == 3);
+
+    r.directory.remove("out-2");
+    CHECK(r.router.outputStatus() == PortStatus::missing);
+    CHECK(r.router.connectionEpoch() == 3);
+    r.directory.add({{"out-7", "Other"}, Direction::output, false});  // reconnect by name
+    CHECK(r.router.outputStatus() == PortStatus::connected);
+    CHECK(r.router.connectionEpoch() == 4);
+    CHECK(r.router.selectedOutput() == EndpointRef{"out-7", "Other"});
+
+    REQUIRE(r.router.selectOutput(std::nullopt).ok());
+    CHECK(r.router.connectionEpoch() == 4);
+    r.receiver.failOpen = true;
+    r.directory.remove("in-1");
+    r.directory.add(kKeys);  // listed again, but the open fails
+    CHECK(r.router.connectionEpoch() == 4);
+}
+
+TEST_CASE("routing: RT-01..RT-04 reconnection by identifier, else by one name", "[unit][routing]") {
+    const EndpointRef stored{"123", "USB MIDI"};
+    SECTION("RT-01 identifier match: open it, name not updated") {
+        Rig r;
+        r.directory.add({{"123", "USB MIDI 2"}, Direction::output, false});
+        REQUIRE(r.router.selectOutput(stored).ok());
+        CHECK(r.router.outputStatus() == PortStatus::connected);
+        CHECK(r.router.selectedOutput() == stored);
+        CHECK(r.sender.opened.at(0).identifier == "123");
+    }
+    SECTION("RT-02 one name match: open it, identifier updated") {
+        Rig r;
+        r.directory.add({{"456", "USB MIDI"}, Direction::output, false});
+        REQUIRE(r.router.selectOutput(stored).ok());
+        CHECK(r.router.outputStatus() == PortStatus::connected);
+        CHECK(r.router.selectedOutput() == EndpointRef{"456", "USB MIDI"});
+    }
+    SECTION("RT-03 two name matches: missing") {
+        Rig r;
+        r.directory.add({{"456", "USB MIDI"}, Direction::output, false});
+        r.directory.add({{"789", "USB MIDI"}, Direction::output, false});
+        REQUIRE(r.router.selectOutput(stored).ok());
+        CHECK(r.router.outputStatus() == PortStatus::missing);
+        CHECK(r.router.selectedOutput() == stored);
+        CHECK(r.router.connectionEpoch() == 0);
+    }
+    SECTION("RT-04 no match: missing") {
+        Rig r;
+        r.directory.add({{"456", "Other"}, Direction::output, false});
+        REQUIRE(r.router.selectOutput(stored).ok());
+        CHECK(r.router.outputStatus() == PortStatus::missing);
+    }
+}
