@@ -152,7 +152,6 @@ void AppleNetworkMidiSession::setEnabled(bool on) {
         return;
     }
     if (on) {
-        session.connectionPolicy = MIDINetworkConnectionPolicy_Anyone;
         [impl_->observer startBrowsing];
     } else {
         [impl_->observer stopBrowsing];
