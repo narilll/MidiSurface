@@ -36,18 +36,20 @@ class ScriptedBehavior final : public ControlBehavior {
 public:
     explicit ScriptedBehavior(Script& s) : s_(s) {}
     [[nodiscard]] bool multiTouch() const override { return s_.multi; }
-    [[nodiscard]] BehaviorOutput onPointer(const PointerEvent&, const BehaviorContext& c,
-                                           PointerState&) const override {
+    [[nodiscard]] BehaviorOutput onPointer(const PointerEvent& /*unused*/, const BehaviorContext& c,
+                                           PointerState& /*unused*/) const override {
         ++s_.pointers;
         s_.lastDoubleTap = c.doubleTap;
         s_.lastOthers = c.otherPointers;
         return s_.next;
     }
-    [[nodiscard]] BehaviorOutput onCancel(const BehaviorContext&, PointerState&) const override {
+    [[nodiscard]] BehaviorOutput onCancel(const BehaviorContext& /*unused*/,
+                                          PointerState& /*unused*/) const override {
         ++s_.cancels;
         return s_.next;
     }
-    [[nodiscard]] BehaviorOutput onWheel(const WheelEvent&, const BehaviorContext&) const override {
+    [[nodiscard]] BehaviorOutput onWheel(const WheelEvent& /*unused*/,
+                                         const BehaviorContext& /*unused*/) const override {
         ++s_.wheels;
         return s_.next;
     }
@@ -130,7 +132,7 @@ struct Fix {
     }
 
     void ptr(const std::string& id, PointerPhase phase, float x = 0, float y = 0,
-             PointerId pointer = 1, PointerKind kind = PointerKind::touch) {
+             PointerId pointer = 1, PointerKind kind = PointerKind::touch) const {
         PointerEvent ev;
         ev.pointerId = pointer;
         ev.phase = phase;
@@ -143,7 +145,7 @@ struct Fix {
         ptr(id, PointerPhase::down, x, y);
         ptr(id, PointerPhase::up, x, y);
     }
-    void inbound(const midi::MidiEvent::Made& m, const std::string& port = "main") {
+    void inbound(const midi::MidiEvent::Made& m, const std::string& port = "main") const {
         engine->applyIncoming({m.value(), model::LogicalPortId{port}});
     }
     [[nodiscard]] double value(const std::string& id) const {

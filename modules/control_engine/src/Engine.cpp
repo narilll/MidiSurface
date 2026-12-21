@@ -171,7 +171,7 @@ struct Engine::Impl {
                 continue;
             }
             const auto raw = b.range.toRaw(v);
-            if (raw == state.lastRaw) {
+            if (std::cmp_equal(raw, state.lastRaw)) {
                 continue;  // dedup (MIDI_SPEC.md §10.1)
             }
             state.lastRaw = raw;
