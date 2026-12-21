@@ -204,8 +204,8 @@ TEST_CASE("paint: a fader without style.variant draws the cap anatomy", "[unit][
 }
 
 TEST_CASE("paint: a held button reads apart from a lit one", "[unit][presentation]") {
-    // U2: lit by the DAW = filled body, no ring; held by a finger = filled body inside an
-    // ivory ring; off = graphite body with an unlit lamp strip.
+    // U2: lit by the DAW = filled body, no ring; held by a finger = filled body with an
+    // ivory ring around it; off = graphite body with an unlit lamp strip.
     const auto s = staticInput(88, 56, "Rec", "momentary");
     auto at = [&](float h, ControlVisualState state) {
         auto d = dynamicInput(s, h, state, "");
@@ -219,8 +219,9 @@ TEST_CASE("paint: a held button reads apart from a lit one", "[unit][presentatio
     CHECK(off.find("fill #224249") != std::string::npos);       // the lamp strip in dim
     CHECK(lit.starts_with("rrect 0 0 88 56 r3 fill #38C8F0"));
     CHECK(lit.find("#ECE8DC 2") == std::string::npos);  // no ring
-    CHECK(held.starts_with("rrect 1 1 86 54 r6 stroke #ECE8DC 2\n"
-                           "rrect 4 4 80 48 r3 fill #38C8F0"));
+    // The ring lies 2 pt outside the body; the body keeps its size (scene bleed).
+    CHECK(held.starts_with("rrect -3 -3 94 62 r6 stroke #ECE8DC 2\n"
+                           "rrect 0 0 88 56 r3 fill #38C8F0"));
     CHECK(held != lit);
 }
 
@@ -238,11 +239,11 @@ rrect 0.5 0.5 87 55 r2.5 stroke #36352F 1
 rrect 8 6 72 4 r1 fill #468C9F
 text 8 0 72 56 "GO" 12 medium #121211 center
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::touched) == R"(rrect 1 1 86 54 r6 stroke #ECE8DC 2
-rrect 4 4 80 48 r3 fill #2A7285
-rrect 4.5 4.5 79 47 r2.5 stroke #36352F 1
-rrect 12 10 64 4 r1 fill #468C9F
-text 12 4 64 48 "GO" 12 medium #121211 center
+    CHECK(dyn(c, 0.5F, ControlVisualState::touched) == R"(rrect -3 -3 94 62 r6 stroke #ECE8DC 2
+rrect 0 0 88 56 r3 fill #2A7285
+rrect 0.5 0.5 87 55 r2.5 stroke #36352F 1
+rrect 8 6 72 4 r1 fill #468C9F
+text 8 0 72 56 "GO" 12 medium #121211 center
 )");
     CHECK(dyn(c, 0.5F, ControlVisualState::feedback) == R"(rrect 0 0 88 56 r3 fill #2A7285
 rrect 0.5 0.5 87 55 r2.5 stroke #36352F 1

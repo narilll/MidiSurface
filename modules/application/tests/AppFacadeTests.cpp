@@ -457,9 +457,11 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     CHECK(count(0, "button") == 13);
     CHECK(count(0, "knob") == 8);
     CHECK(count(0, "fader") == 5);
-    // U6: 8 strips of 7 controls, a strip number each, 8 row legends in the gutter
-    CHECK(project.pages[1].controls.size() == (8 * 7) + 8 + 8);
+    // U6: 8 strips of 7 controls, a strip number and its printed underline (a ruled group)
+    // each, 8 row legends in the gutter
+    CHECK(project.pages[1].controls.size() == (8 * 7) + 8 + 8 + 8);
     CHECK(count(1, "label") == 16);
+    CHECK(count(1, "group") == 8);
     CHECK(project.pages[2].controls.size() == 6);  // keys, drums, 2 faders, 2 legends
 
     // Every binding is on channel 2; each CC is used once, outside 0-13, 64-69 and 120-127,

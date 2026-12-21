@@ -31,7 +31,8 @@ ScreenFrame screenFrame(foundation::Size window, Insets platform,
     f.body = {bodyLeft, bodyTop, std::max(0.F, w - platform.right - inset - bodyLeft),
               std::max(0.F, bottomBarY - n("space.3") - bodyTop)};
 
-    const float surfaceTop = f.topBar.bottom() + n("space.2");
+    f.strip = {barLeft, platform.top, f.topBar.width, n("component.chrome.stripHeight")};
+    const float surfaceTop = f.strip.bottom();
     f.surface = {platform.left, surfaceTop, std::max(0.F, w - platform.left - platform.right),
                  std::max(0.F, h - platform.bottom - surfaceTop)};
     return f;

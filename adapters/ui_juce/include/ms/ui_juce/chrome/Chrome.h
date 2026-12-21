@@ -6,6 +6,9 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <cstddef>
+#include <cstdint>
+
 namespace ms::ui_juce {
 
 // Screen chrome shared by the views (DESIGN_SYSTEM §12.0, UI_UX_SPEC §10.5). Thread: main.
@@ -19,13 +22,52 @@ namespace ms::ui_juce {
 [[nodiscard]] juce::Rectangle<int> toJuce(const foundation::Rect& r);
 
 // Button looks of the chrome, read by MsLookAndFeel from component properties:
-//   "ms.variant": "primary" (accent fill), "secondary" (chrome fill, border), "tinted" (accent
-//                 dim fill, accent text), "ghost" (no fill; toggled: pressed fill, accent text);
-//                 absent: a raised rounded button in the button's own colours;
+//   "ms.variant": "primary" (ivory fill, graphite ink), "secondary" (no fill, border.control
+//                 outline), "tinted" (as secondary), "ghost" (no fill; toggled: pressed body and
+//                 a tabBarHeight ivory bar along the bottom); all draw caps legend type;
+//                 absent: a raised button in the button's own colours;
 //   "ms.radius":  a radius token; absent: radius.sm (variants) or radius.md;
 //   "ms.dot":     a colour token of the status dot drawn before the text.
 void setLook(juce::Button& b, const char* variant, const char* radiusToken = nullptr);
 void setDot(juce::Button& b, const char* colourToken);  // nullptr removes the dot
+
+// Night Desk chrome type (DESIGN_SYSTEM §6.3): caps legends in the legend face, semibold, with
+// type.tracking.caps; numbers in the value face. `sizeToken` is a type.size token.
+[[nodiscard]] juce::Font legendFont(const design::ResolvedTheme& theme, const char* sizeToken);
+[[nodiscard]] juce::Font valueFont(const design::ResolvedTheme& theme, const char* sizeToken,
+                                   bool bold = false);
+// Rounded up plus a point: drawText curtails text that is a fraction too wide.
+[[nodiscard]] int textWidth(const juce::Font& font, const juce::String& text);
+
+// The fixed top strip (DESIGN_SYSTEM §12.10): chrome fill from the window top to `bottom`, a 1 pt
+// printed rule on its last row.
+void paintStrip(juce::Graphics& g, const design::ResolvedTheme& theme, int width, int bottom);
+// A numbered page tab ("1 PERFORM"): mono number, caps name; active = primary ink and a
+// tabBarHeight ivory bar along the bottom of `r`. stripTabWidth is its width at least
+// stripTabMinWidth.
+[[nodiscard]] int stripTabWidth(const design::ResolvedTheme& theme, std::size_t number,
+                                const juce::String& name);
+void paintStripTab(juce::Graphics& g, const design::ResolvedTheme& theme, juce::Rectangle<int> r,
+                   std::size_t number, const juce::String& name, bool active);
+// Connection status (§12.9): status dot, mono port text, ▲ out ▼ in activity (lit when active).
+[[nodiscard]] int linkStatusWidth(const design::ResolvedTheme& theme, const juce::String& text);
+void paintLinkStatus(juce::Graphics& g, const design::ResolvedTheme& theme, juce::Rectangle<int> r,
+                     const char* dotToken, const juce::String& text, const char* textToken,
+                     bool outActive, bool inActive);
+// Recent MIDI activity of the facade's counters, for the ▲▼ marks: lit for
+// motion.duration.activity after a counter moved. Thread: main.
+class ActivityLamps {
+public:
+    // true when the lit state changed (repaint).
+    bool update(std::uint64_t out, std::uint64_t in, double nowMs, double holdMs);
+    [[nodiscard]] bool out() const { return outLit_; }
+    [[nodiscard]] bool in() const { return inLit_; }
+
+private:
+    std::uint64_t lastOut_ = 0, lastIn_ = 0;
+    double outAt_ = -1e9, inAt_ = -1e9;
+    bool outLit_ = false, inLit_ = false;
+};
 
 // The bundled faces (DESIGN_SYSTEM §6.1, ADR-20), loaded by the composition root. A null face
 // falls back to the system one.

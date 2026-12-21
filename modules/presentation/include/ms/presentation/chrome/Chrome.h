@@ -27,10 +27,14 @@ struct Insets {
 
 // Where the chrome of a screen goes, in window pt (UX-RESP-14..17).
 struct ScreenFrame {
-    foundation::Rect topBar;     // header / toolbar / Perform capsule row
+    foundation::Rect topBar;     // Library header row
     foundation::Rect body;       // floating panels and screen content, inset from the sides
     foundation::Rect bottomBar;  // bottom-centre capsule row, clear of the bottom corners
-    foundation::Rect surface;    // Performance surface: the safe area below the top bar
+    // The fixed top strip of Performance and Edit Mode (DESIGN_SYSTEM §12.10): its content row,
+    // stripHeight high at the top inset, from barLeading to barTrailing. The strip's fill runs
+    // from the window top across the full width to strip.bottom().
+    foundation::Rect strip;
+    foundation::Rect surface;  // Performance surface: the safe area below the strip
     friend bool operator==(const ScreenFrame&, const ScreenFrame&) = default;
 };
 

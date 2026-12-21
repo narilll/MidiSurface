@@ -6,6 +6,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <variant>
 
 namespace ms::presentation {
 
@@ -114,11 +115,48 @@ std::string xyReadout(const registry::ControlTypeDefinition& def, const Control&
            formatValue(static_cast<double>(pos[1]), 0, 100, 0, "");
 }
 
+// "X · CC31": the axis and the message of the first binding of the value channel `source`.
+std::string axisLegend(const Control& c, const char* source, const char* axis) {
+    for (const auto& b : c.bindings) {
+        if (b.source != source) {
+            continue;
+        }
+        std::string message;
+        if (const auto* cc = std::get_if<model::CcSpec>(&b.message)) {
+            message = "CC" + std::to_string(cc->controller);
+        } else if (std::holds_alternative<model::PitchBendSpec>(b.message)) {
+            message = "PB";
+        } else if (std::holds_alternative<model::ChannelPressureSpec>(b.message)) {
+            message = "AT";
+        } else {
+            continue;
+        }
+        return std::string{axis} + " \xC2\xB7 " + message;
+    }
+    return {};
+}
+
 bool defaultShowValue(std::string_view type) {
     return type == "knob" || type == "fader" || type == "xyPad";
 }
 
 }  // namespace
+
+std::string valueText(const registry::ControlTypeDefinition& def, const model::Control& c,
+                      const std::array<float, 2>& position) {
+    if (c.type == "xyPad") {
+        return xyReadout(def, c, position);
+    }
+    if (c.type == "drumPad") {
+        return formatValue(static_cast<double>(position[0]), 0, 127, 0, "");
+    }
+    if (c.type == "knob" || c.type == "fader") {
+        return formatValue(static_cast<double>(position[0]), number(def, c, "displayMin", 0),
+                           number(def, c, "displayMax", 127),
+                           static_cast<int>(number(def, c, "decimals", 0)), text(def, c, "unit"));
+    }
+    return {};
+}
 
 // Silenced: one pass over the control tree emitting each painter's shapes
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -136,6 +174,13 @@ SurfaceScene buildScene(const SceneRequest& request) {
     }
     scene.layout = layout::resolvePage(project, request.page, project.layoutVariants.front().id,
                                        request.viewport);
+    if (request.scaleDrawing) {
+        const float scale = std::min(scene.layout.scaleX, scene.layout.scaleY);
+        scene.drawScale = scale > 0 ? scale : 1.F;
+    }
+    scene.bleed = (theme.number("component.button.heldRingWidth") +
+                   theme.number("component.button.heldRingOffset")) *
+                  scene.drawScale;
 
     std::map<std::string, Entry, std::less<>> byId;
     collect(project.pages[request.page].controls, false, byId);
@@ -158,7 +203,7 @@ SurfaceScene buildScene(const SceneRequest& request) {
         }
 
         StaticPaintInput s;
-        s.size = {rc.frame.width, rc.frame.height};
+        s.size = {rc.frame.width / scene.drawScale, rc.frame.height / scene.drawScale};
         s.theme = &theme;
         s.slot = theme.slot(c.style.color.value_or("palette.amber"));
         const bool isLabel = c.type == "label";
@@ -170,7 +215,7 @@ SurfaceScene buildScene(const SceneRequest& request) {
         const float body = std::min(s.size.width, s.size.height - 18.F);
         const auto cls = static_cast<std::size_t>(body < 72.F ? 0 : (body < 160.F ? 1 : 2));
         constexpr std::array<float, 3> kLabelSize{11.F, 12.F, 13.F};
-        constexpr std::array<float, 3> kButtonSize{12.F, 14.F, 14.F};
+        constexpr std::array<float, 3> kButtonSize{12.F, 13.F, 15.F};  // on the type scale
         constexpr std::array<float, 3> kValueSize{12.F, 13.F, 15.F};
         const float caps = theme.number("type.tracking.caps");
         if (isLabel) {
@@ -193,6 +238,10 @@ SurfaceScene buildScene(const SceneRequest& request) {
         }
         s.fillCentre = (c.type == "fader" || c.type == "knob") && c.style.fillOrigin == "center";
         s.showValue = c.style.showValue.value_or(defaultShowValue(c.type));
+        if (c.type == "xyPad") {
+            s.axisX = axisLegend(c, "x", "X");
+            s.axisY = axisLegend(c, "y", "Y");
+        }
         if (hasProp(*def, "lowNote")) {
             s.lowNote = static_cast<int>(number(*def, c, "lowNote", 0));
             s.highNote = static_cast<int>(number(*def, c, "highNote", 0));
@@ -211,16 +260,7 @@ SurfaceScene buildScene(const SceneRequest& request) {
         d.position = live.position;
         d.state = live.state;
         if (s.showValue) {
-            if (c.type == "xyPad") {
-                d.valueText = xyReadout(*def, c, live.position);
-            } else if (c.type == "drumPad") {
-                d.valueText = formatValue(static_cast<double>(live.position[0]), 0, 127, 0, "");
-            } else if (c.type == "knob" || c.type == "fader") {
-                d.valueText = formatValue(
-                    static_cast<double>(live.position[0]), number(*def, c, "displayMin", 0),
-                    number(*def, c, "displayMax", 127),
-                    static_cast<int>(number(*def, c, "decimals", 0)), text(*def, c, "unit"));
-            }
+            d.valueText = valueText(*def, c, live.position);
         }
         d.pressHighlight = c.type == "button" ? live.position[0] : 0.F;
         d.padLevel = c.type == "drumPad" ? live.position[0] : 0.F;

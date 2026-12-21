@@ -46,6 +46,122 @@ juce::Rectangle<int> toJuce(const foundation::Rect& r) {
     return juce::Rectangle<float>{r.x, r.y, r.width, r.height}.toNearestInt();
 }
 
+juce::Font legendFont(const design::ResolvedTheme& theme, const char* sizeToken) {
+    return toFont({theme.number(sizeToken), presentation::FontWeight::semibold,
+                   presentation::FontFamily::legend, theme.number("type.tracking.caps")});
+}
+
+juce::Font valueFont(const design::ResolvedTheme& theme, const char* sizeToken, bool bold) {
+    return toFont({theme.number(sizeToken),
+                   bold ? presentation::FontWeight::semibold : presentation::FontWeight::medium,
+                   presentation::FontFamily::value, 0});
+}
+
+int textWidth(const juce::Font& font, const juce::String& text) {
+    return juce::GlyphArrangement::getStringWidthInt(font, text) + 1;
+}
+
+void paintStrip(juce::Graphics& g, const design::ResolvedTheme& theme, int width, int bottom) {
+    g.setColour(toColour(theme.colour("color.surface.chrome")));
+    g.fillRect(0, 0, width, bottom);
+    const int rule = juce::roundToInt(theme.number("stroke.hairline"));
+    g.setColour(toColour(theme.colour("color.border.default")));
+    g.fillRect(0, bottom - rule, width, rule);
+}
+
+namespace {
+// The number and name of a strip tab, and the gap between them.
+struct TabText {
+    juce::Font number, name;
+    juce::String numberText;
+    int gap;
+};
+TabText tabText(const design::ResolvedTheme& t, std::size_t number) {
+    return {valueFont(t, "type.size.md"), legendFont(t, "type.size.md"),
+            juce::String(static_cast<int>(number)),
+            juce::roundToInt(t.number("space.1") + t.number("space.half"))};
+}
+}  // namespace
+
+int stripTabWidth(const design::ResolvedTheme& theme, std::size_t number,
+                  const juce::String& name) {
+    const auto tt = tabText(theme, number);
+    const int w = textWidth(tt.number, tt.numberText) + tt.gap +
+                  textWidth(tt.name, name.toUpperCase()) +
+                  (2 * juce::roundToInt(theme.number("space.3")));
+    return std::max(w, juce::roundToInt(theme.number("component.chrome.stripTabMinWidth")));
+}
+
+void paintStripTab(juce::Graphics& g, const design::ResolvedTheme& theme, juce::Rectangle<int> r,
+                   std::size_t number, const juce::String& name, bool active) {
+    const auto tt = tabText(theme, number);
+    const auto upper = name.toUpperCase();
+    const int nw = textWidth(tt.number, tt.numberText);
+    const int total = std::min(r.getWidth(), nw + tt.gap + textWidth(tt.name, upper));
+    auto row = r.withSizeKeepingCentre(total, r.getHeight());
+    g.setFont(tt.number);
+    g.setColour(toColour(theme.colour(active ? "color.text.primary" : "color.text.tertiary")));
+    g.drawText(tt.numberText, row.removeFromLeft(nw), juce::Justification::centredLeft, false);
+    row.removeFromLeft(tt.gap);
+    g.setFont(tt.name);
+    g.setColour(toColour(theme.colour(active ? "color.text.primary" : "color.text.secondary")));
+    g.drawText(upper, row, juce::Justification::centredLeft, true);
+    if (active) {
+        const int bar = juce::roundToInt(theme.number("component.chrome.tabBarHeight"));
+        g.setColour(toColour(theme.colour("color.text.primary")));
+        g.fillRect(r.withTop(r.getBottom() - bar));
+    }
+}
+
+int linkStatusWidth(const design::ResolvedTheme& theme, const juce::String& text) {
+    const auto f = valueFont(theme, "type.size.xs");
+    const int gap = juce::roundToInt(theme.number("space.2"));
+    return juce::roundToInt(theme.number("component.chrome.statusDotDiameter")) + gap +
+           (text.isEmpty() ? 0 : textWidth(f, text) + gap) +
+           (2 * textWidth(f, juce::String::fromUTF8("\xE2\x96\xB2"))) + gap;
+}
+
+void paintLinkStatus(juce::Graphics& g, const design::ResolvedTheme& theme, juce::Rectangle<int> r,
+                     const char* dotToken, const juce::String& text, const char* textToken,
+                     bool outActive, bool inActive) {
+    const auto f = valueFont(theme, "type.size.xs");
+    const float d = theme.number("component.chrome.statusDotDiameter");
+    const int gap = juce::roundToInt(theme.number("space.2"));
+    g.setColour(toColour(theme.colour(dotToken)));
+    g.fillEllipse(static_cast<float>(r.getX()), static_cast<float>(r.getCentreY()) - (d / 2), d, d);
+    r.removeFromLeft(juce::roundToInt(d) + gap);
+    g.setFont(f);
+    const juce::String up = juce::String::fromUTF8("\xE2\x96\xB2");
+    const juce::String down = juce::String::fromUTF8("\xE2\x96\xBC");
+    const int mark = textWidth(f, up);
+    auto marks = r.removeFromRight((2 * mark) + gap / 2);
+    if (text.isNotEmpty()) {
+        g.setColour(toColour(theme.colour(textToken)));
+        g.drawText(text, r, juce::Justification::centredLeft, true);
+    }
+    g.setColour(toColour(theme.colour(outActive ? "color.text.primary" : "color.text.tertiary")));
+    g.drawText(up, marks.removeFromLeft(mark), juce::Justification::centred, false);
+    g.setColour(toColour(theme.colour(inActive ? "color.text.primary" : "color.text.tertiary")));
+    g.drawText(down, marks.removeFromRight(mark), juce::Justification::centred, false);
+}
+
+bool ActivityLamps::update(std::uint64_t out, std::uint64_t in, double nowMs, double holdMs) {
+    if (out != lastOut_) {
+        lastOut_ = out;
+        outAt_ = nowMs;
+    }
+    if (in != lastIn_) {
+        lastIn_ = in;
+        inAt_ = nowMs;
+    }
+    const bool o = nowMs - outAt_ < holdMs;
+    const bool i = nowMs - inAt_ < holdMs;
+    const bool changed = o != outLit_ || i != inLit_;
+    outLit_ = o;
+    inLit_ = i;
+    return changed;
+}
+
 void setLook(juce::Button& b, const char* variant, const char* radiusToken) {
     b.getProperties().set("ms.variant", variant);
     if (radiusToken != nullptr) {
@@ -114,23 +230,28 @@ void MsLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& b,
     const auto variant = prop(b, "ms.variant");
     const auto bounds = b.getLocalBounds().toFloat().reduced(0.5F);
     const auto radiusToken = prop(b, "ms.radius");
-    const float radius = radiusToken.isNotEmpty() ? theme_.number(radiusToken.toRawUTF8())
-                         : variant.isNotEmpty()   ? theme_.number("radius.sm")
-                                                  : theme_.number("radius.md");
+    float radius = radiusToken.isNotEmpty() ? theme_.number(radiusToken.toRawUTF8())
+                   : variant.isNotEmpty()   ? theme_.number("radius.sm")
+                                            : theme_.number("radius.md");
+    if (variant == "ghost" && radiusToken.isEmpty()) {
+        radius = 0;  // toggles are flat bodies with a bar (DESIGN_SYSTEM §12.1)
+    }
     const bool active = highlighted || down;
     std::optional<juce::Colour> fill;
     std::optional<juce::Colour> border;
+    bool bar = false;
     if (variant == "primary") {
         fill = c(down ? "color.accent.bright" : "color.accent.default");
-    } else if (variant == "secondary") {
-        fill = c(active ? "color.surface.pressed" : "color.surface.chrome");
-        border = c("color.border.default");
-    } else if (variant == "tinted") {
-        fill = c(active ? "color.surface.pressed" : "color.accent.dim");
-    } else if (variant == "ghost") {
-        if (b.getToggleState() || active) {
+    } else if (variant == "secondary" || variant == "tinted") {
+        if (active) {
             fill = c("color.surface.pressed");
         }
+        border = c("color.border.control");
+    } else if (variant == "ghost") {
+        if (b.getToggleState() || down) {
+            fill = c("color.surface.pressed");
+        }
+        bar = b.getToggleState();
     } else {
         fill = active ? background.brighter(theme_.number("component.chrome.fieldOutlineAlpha") / 4)
                       : background;
@@ -147,6 +268,11 @@ void MsLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& b,
         g.setColour(*border);
         g.drawRoundedRectangle(bounds, radius, theme_.number("stroke.hairline"));
     }
+    if (bar) {
+        g.setColour(c("color.text.primary"));
+        g.fillRect(b.getLocalBounds().toFloat().withTop(
+            static_cast<float>(b.getHeight()) - theme_.number("component.chrome.tabBarHeight")));
+    }
 }
 
 juce::Font MsLookAndFeel::getTextButtonFont(juce::TextButton& b, int buttonHeight) {
@@ -154,9 +280,7 @@ juce::Font MsLookAndFeel::getTextButtonFont(juce::TextButton& b, int buttonHeigh
     if (variant.isEmpty()) {
         return LookAndFeel_V4::getTextButtonFont(b, buttonHeight);
     }
-    const bool strong = variant == "primary" || variant == "tinted";
-    return juce::Font{juce::FontOptions{theme_.number("type.size.md"),
-                                        strong ? juce::Font::bold : juce::Font::plain}};
+    return legendFont(theme_, "type.size.sm");
 }
 
 void MsLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool highlighted,
@@ -172,10 +296,6 @@ void MsLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool 
         text = c("color.text.disabled");
     } else if (variant == "primary") {
         text = c("color.text.onColor");
-    } else if (variant == "tinted") {
-        text = c("color.accent.bright");
-    } else if (b.getToggleState()) {
-        text = c("color.accent.default");
     } else if (b.findColour(juce::TextButton::textColourOffId) !=
                findColour(juce::TextButton::textColourOffId)) {
         text = b.findColour(juce::TextButton::textColourOffId);  // set on the button itself

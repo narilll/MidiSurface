@@ -13,6 +13,7 @@
 #include <bitset>
 #include <cstddef>
 #include <functional>
+#include <string>
 #include <vector>
 
 namespace ms::presentation {
@@ -39,6 +40,10 @@ struct SurfaceScene {
     layout::ResolvedLayout layout;
     design::Rgba background;
     std::vector<ControlVisual> controls;  // draw order
+    // Draw lists are in control pt times drawScale = viewport pt (SceneRequest::scaleDrawing).
+    float drawScale = 1;
+    // How far a control may draw outside its frame (the held button ring), in viewport pt.
+    float bleed = 0;
     friend bool operator==(const SurfaceScene&, const SurfaceScene&) = default;
 };
 
@@ -52,7 +57,17 @@ struct SceneRequest {
     const PainterRegistry* painters = nullptr;
     // Empty: positions from the type's default values, state idle.
     std::function<LiveInput(const model::ControlId&)> live;
+    // Edit Mode preview: controls are painted at their canvas size and scaled as a whole by the
+    // layout's scale (drawScale), so legends, value rows and dials shrink together with the
+    // canvas instead of keeping their minimum size (DESIGN_SYSTEM §6.4).
+    bool scaleDrawing = false;
 };
+
+// The value a control shows (DESIGN_SYSTEM §11): knob and fader in their display range and unit,
+// xyPad "X64 Y100", drumPad the velocity 0-127; "" for the other types.
+[[nodiscard]] std::string valueText(const registry::ControlTypeDefinition& def,
+                                    const model::Control& control,
+                                    const std::array<float, 2>& position);
 
 // Variant = the project's first layout variant. Controls without a painter are skipped.
 [[nodiscard]] SurfaceScene buildScene(const SceneRequest& request);

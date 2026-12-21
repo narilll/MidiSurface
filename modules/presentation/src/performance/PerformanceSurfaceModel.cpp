@@ -8,6 +8,9 @@
 #include <chrono>
 #include <map>
 #include <optional>
+#include <string>
+#include <type_traits>
+#include <variant>
 
 namespace ms::presentation {
 
@@ -18,6 +21,40 @@ using std::chrono::milliseconds;
 constexpr milliseconds kExitHold{1000};
 constexpr milliseconds kHintDuration{2000};
 constexpr float kFallbackFeedbackTickMs = 250.F;
+
+const model::Control* findControl(const std::vector<model::Control>& controls,
+                                  const model::ControlId& id) {
+    for (const auto& c : controls) {
+        if (c.id == id) {
+            return &c;
+        }
+        if (const auto* child = findControl(c.children, id)) {
+            return child;
+        }
+    }
+    return nullptr;
+}
+
+// "CH2 CC25", "CH1 N36", "CH1 NOTES", "CH1 PC", "CH1 PB", "CH1 AT".
+std::string bindingText(const model::Binding& b, int defaultChannel) {
+    return std::visit(
+        [defaultChannel](const auto& spec) {
+            using T = std::decay_t<decltype(spec)>;
+            std::string out = "CH" + std::to_string(spec.channel.value_or(defaultChannel)) + " ";
+            if constexpr (std::is_same_v<T, model::CcSpec>) {
+                return out + "CC" + std::to_string(spec.controller);
+            } else if constexpr (std::is_same_v<T, model::NoteSpec>) {
+                return out + (spec.note ? "N" + std::to_string(*spec.note) : "NOTES");
+            } else if constexpr (std::is_same_v<T, model::ProgramChangeSpec>) {
+                return out + "PC" + (spec.program ? std::to_string(*spec.program) : "");
+            } else if constexpr (std::is_same_v<T, model::PitchBendSpec>) {
+                return out + "PB";
+            } else {
+                return out + "AT";
+            }
+        },
+        b.message);
+}
 
 }  // namespace
 
@@ -37,6 +74,16 @@ struct PerformanceSurfaceModel::Impl {
     bool exitReleasedAfterHold = false;  // released at or after kExitHold, before onFrame saw it
     HoldTarget exitTarget = HoldTarget::edit;  // the control held (or hinted) now
     std::optional<foundation::TimePoint> hintUntil;
+    std::optional<model::ControlId> lastTouched;    // the scribble strip's control
+    std::optional<foundation::TimePoint> released;  // when lastTouched was let go
+
+    void touch(const model::ControlId& id, bool hold) {
+        lastTouched = id;
+        released.reset();
+        if (!hold) {
+            released = deps.clock.now();
+        }
+    }
 
     [[nodiscard]] bool inProject() const {
         return deps.facade.mode() != application::Mode::library;
@@ -137,6 +184,7 @@ void PerformanceSurfaceModel::pointer(const PointerInput& input) {
             return;
         }
         it = s.pointers.emplace(input.id, Impl::Bound{*hit, frame->frame}).first;
+        s.touch(*hit, true);
     } else if (it == s.pointers.end()) {
         return;
     }
@@ -151,7 +199,13 @@ void PerformanceSurfaceModel::pointer(const PointerInput& input) {
     event.modifiers = input.modifiers;
     s.deps.facade.pointer(bound.control, event);
     if (input.phase == PointerPhase::up || input.phase == PointerPhase::cancel) {
+        const auto control = bound.control;
         s.pointers.erase(it);
+        const bool held = std::any_of(s.pointers.begin(), s.pointers.end(),
+                                      [&](const auto& p) { return p.second.control == control; });
+        if (control == s.lastTouched && !held) {
+            s.released = s.deps.clock.now();
+        }
     }
 }
 
@@ -164,7 +218,7 @@ std::vector<PerformanceSurfaceModel::Tab> PerformanceSurfaceModel::tabs() const 
     const auto current = facade.currentPage();
     const auto& pages = facade.project().pages;
     for (std::size_t i = 0; i < pages.size(); ++i) {
-        out.push_back({pages[i].name, i == current});
+        out.push_back({pages[i].name, i == current, i + 1});
     }
     return out;
 }
@@ -176,6 +230,7 @@ void PerformanceSurfaceModel::selectTab(std::size_t index) {
         return;
     }
     s.pointers.clear();  // the facade cancels the engine's pointers
+    s.lastTouched.reset();
     s.deps.facade.setCurrentPage(index);
 }
 
@@ -264,6 +319,40 @@ void PerformanceSurfaceModel::wheel(foundation::Point viewportPoint,
     auto local = event;
     local.position = {viewportPoint.x - frame->frame.x, viewportPoint.y - frame->frame.y};
     s.deps.facade.wheel(*hit, local);
+    s.touch(*hit, false);
+}
+
+std::optional<PerformanceSurfaceModel::Scribble> PerformanceSurfaceModel::scribble() const {
+    const auto& s = *impl_;
+    if (!s.lastTouched || !s.inProject()) {
+        return std::nullopt;
+    }
+    const auto hold = std::chrono::milliseconds{
+        static_cast<long long>(s.deps.theme.number("motion.duration.scribbleHold"))};
+    if (s.released && s.deps.clock.now() - *s.released >= hold) {
+        return std::nullopt;
+    }
+    const auto& project = s.deps.facade.project();
+    const auto page = s.deps.facade.currentPage();
+    const auto* c = page < project.pages.size()
+                        ? findControl(project.pages[page].controls, *s.lastTouched)
+                        : nullptr;
+    const auto* def = c != nullptr ? s.deps.types.find(c->type) : nullptr;
+    if (def == nullptr) {
+        return std::nullopt;
+    }
+    const auto live = s.deps.facade.live(c->id);
+    const std::array<float, 2> position{static_cast<float>(live.positions[0]),
+                                        static_cast<float>(live.positions[1])};
+    Scribble out;
+    out.legend = c->name;
+    if (!c->bindings.empty()) {
+        out.binding = bindingText(c->bindings.front(), project.defaults.channel);
+    }
+    out.value =
+        c->type == "button" ? (position[0] >= 0.5F ? "ON" : "OFF") : valueText(*def, *c, position);
+    out.touched = !s.released;
+    return out;
 }
 
 }  // namespace ms::presentation

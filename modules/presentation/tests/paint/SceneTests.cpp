@@ -190,3 +190,41 @@ TEST_CASE("paint: buildScene draws a group's children over its fill", "[unit][pr
     // a `ruled` group (the default) has no fill: the child's backdrop stays the base surface
     CHECK(toText(scene.controls[1].drawList).starts_with("rect 0 0 88 106 fill #121211\n"));
 }
+
+TEST_CASE("paint: scaleDrawing paints at canvas size and scales the whole control",
+          "[unit][presentation]") {
+    Control knob = control("knob-1", "knob", "Cutoff");
+    knob.props = knob.props.with("label", std::string{"Cutoff"});
+    const Project p = project({knob}, {{ControlId{"knob-1"}, {100, 100, 88, 106}}});
+    Fixture const f;
+    auto req = f.request(p);
+    req.viewport = {512, 384};  // half the 1024 x 768 canvas
+    const auto plain = buildScene(req);
+    CHECK(plain.drawScale == 1.F);
+    CHECK(toText(plain.controls[0].drawList).starts_with("rect 0 0 44 53 fill"));
+
+    req.scaleDrawing = true;  // Edit Mode: legends and rows shrink with the canvas
+    const auto scaled = buildScene(req);
+    CHECK(scaled.drawScale == 0.5F);
+    CHECK(scaled.controls[0].frame == ms::foundation::Rect{50, 50, 44, 53});  // hit testing
+    CHECK(scaled.bleed == 2.F);  // the held ring, (2 + 2) pt at half size
+    const auto text = toText(scaled.controls[0].drawList);
+    CHECK(text.starts_with("rect 0 0 88 106 fill"));  // the canvas-size drawing
+    CHECK(text.find("\"CUTOFF\" 12 semibold") != std::string::npos);  // not cut to fit 44 pt
+}
+
+TEST_CASE("paint: an XY pad prints its axis bindings under the field", "[unit][presentation]") {
+    Control xy = control("xy-1", "xyPad", "Filter");
+    Binding x;
+    x.source = "x";
+    x.message = CcSpec{2, 31};
+    Binding y = x;
+    y.source = "y";
+    y.message = CcSpec{2, 32};
+    xy.bindings = {x, y};
+    const Project p = project({xy}, {{ControlId{"xy-1"}, {0, 0, 240, 258}}});
+    Fixture const f;
+    const auto text = toText(buildScene(f.request(p)).controls[0].drawList);
+    CHECK(text.find("\"X \xC2\xB7 CC31\" 11 medium mono #938E83 left") != std::string::npos);
+    CHECK(text.find("\"Y \xC2\xB7 CC32\" 11 medium mono #938E83 right") != std::string::npos);
+}

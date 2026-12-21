@@ -23,7 +23,8 @@ TEST_CASE("chrome: iPad landscape frame matches the safe-zone design", "[unit][p
     CHECK(f.body.right() == 1164.F);
     CHECK(f.bottomBar == foundation::Rect{72, 820 - 24 - 12 - 48, 1180 - 144, 48});
     CHECK(f.body.bottom() == f.bottomBar.y - 12);
-    CHECK(f.surface == foundation::Rect{0, 92, 1180, 820 - 20 - 92});
+    CHECK(f.strip == foundation::Rect{96, 24, 1180 - 96 - 32, 56});
+    CHECK(f.surface == foundation::Rect{0, 80, 1180, 820 - 20 - 80});  // right under the strip
 }
 
 TEST_CASE("chrome: larger platform insets push the chrome inwards", "[unit][presentation]") {
@@ -49,6 +50,7 @@ TEST_CASE("chrome: no chrome row lies in a system corner, at any window size",
                 CHECK_FALSE(f.topBar.intersects(corner));
                 CHECK_FALSE(f.body.intersects(corner));
                 CHECK_FALSE(f.bottomBar.intersects(corner));
+                CHECK_FALSE(f.strip.intersects(corner));
             }
             CHECK(f.topBar.x >= 96.F);
             CHECK(f.topBar.right() <= s.width - 32.F);

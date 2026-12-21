@@ -32,8 +32,11 @@ struct StaticPaintInput {
         false;  // style.fillOrigin == "center" (fader: from mid-travel; knob: from 12 o'clock)
     bool showValue = false;          // style.showValue resolved with the type's default
     bool hasInboundBinding = false;  // any binding with direction in or inout
-    int lowNote = 0;                 // keyboard: lowNote; padGrid: baseNote (unshifted)
-    int highNote = 0;                // keyboard: highNote; padGrid: baseNote + 15
+    // xyPad axis legends printed under the field, "X · CC31" / "Y · CC32"; "" = none.
+    std::string axisX;
+    std::string axisY;
+    int lowNote = 0;   // keyboard: lowNote; padGrid: baseNote (unshifted)
+    int highNote = 0;  // keyboard: highNote; padGrid: baseNote + 15
     friend bool operator==(const StaticPaintInput&, const StaticPaintInput&) = default;
 };
 

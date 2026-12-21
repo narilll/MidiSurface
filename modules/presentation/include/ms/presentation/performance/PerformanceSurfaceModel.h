@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,7 @@ public:
     struct Tab {
         std::string name;
         bool active = false;
+        std::size_t number = 0;  // 1-based, printed before the name ("1 PERFORM", UX-PERF-02)
         friend bool operator==(const Tab&, const Tab&) = default;
     };
     [[nodiscard]] std::vector<Tab> tabs() const;  // empty when the project has one page
@@ -49,6 +51,17 @@ public:
     [[nodiscard]] float exitProgress(HoldTarget target = HoldTarget::edit) const;  // 0-1 while held
     // The target's label in the warning colour.
     [[nodiscard]] bool showExitHint(HoldTarget target = HoldTarget::edit) const;
+
+    // The scribble strip (UX-PERF-18): the control last touched or wheeled on this page, shown
+    // while touched and for motion.duration.scribbleHold after release; nullopt otherwise.
+    struct Scribble {
+        std::string legend;   // the control's name
+        std::string binding;  // first binding, "CH2 CC25" / "CH1 N36" / "CH1 PB"; "" without one
+        std::string value;    // the control's value text; button "ON"/"OFF"; "" for none
+        bool touched = false;
+        friend bool operator==(const Scribble&, const Scribble&) = default;
+    };
+    [[nodiscard]] std::optional<Scribble> scribble() const;
 
     [[nodiscard]] std::string connectionSummary() const;
     // The capsule's status text: the last device event for motion.duration.toastInfo after it

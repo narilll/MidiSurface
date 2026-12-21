@@ -341,21 +341,19 @@ void faderDynamic(const DynamicPaintInput& d, DrawList& out) {
 void buttonStatic(const StaticPaintInput& s, DrawList& out) { backdrop(s, out); }
 
 // Off: graphite body, printed border and an unlit lamp strip in the slot's dim. Lit (press or DAW
-// feedback): body base, strip bright, ink onColor. Held by a finger: lit plus an ivory ring, the
-// body drawn inside it, so your own hold reads apart from the DAW's state (§11.4).
+// feedback): body base, strip bright, ink onColor. Held by a finger: lit plus an ivory ring
+// heldRingOffset outside the body, so your own hold reads apart from the DAW's state (§11.4).
 void buttonDynamic(const DynamicPaintInput& d, DrawList& out) {
     const auto& s = *d.control;
     const float h = std::clamp(d.pressHighlight, 0.F, 1.F);
     const float radius = num(s, "radius.md");
-    const Rect frame{0, 0, s.size.width, s.size.height};
-    Rect body = frame;
-    if (d.state == ControlVisualState::touched) {
+    const Rect body{0, 0, s.size.width, s.size.height};
+    if (d.state == ControlVisualState::touched) {  // outside the frame (SurfaceScene::bleed)
         const float ring = num(s, "component.button.heldRingWidth");
         const float offset = num(s, "component.button.heldRingOffset");
         out.commands.emplace_back(
-            draw::RoundedRectangle{frame.inset(ring / 2), radius + offset + (ring / 2),
+            draw::RoundedRectangle{body.inset(-(offset + (ring / 2))), radius + offset + (ring / 2),
                                    Stroke{col(s, "color.text.primary"), ring}});
-        body = frame.inset(ring + offset);
     }
     out.commands.emplace_back(draw::RoundedRectangle{
         body, radius, Fill{mix(col(s, "color.surface.raised"), s.slot.base, h)}});
@@ -383,8 +381,11 @@ void buttonDynamic(const DynamicPaintInput& d, DrawList& out) {
 
 // ----------------------------------------------------------------- xyPad
 
+bool xyAxes(const StaticPaintInput& s) { return !s.axisX.empty() || !s.axisY.empty(); }
+
+// The field above the bottom row, which holds the label (centred) and the axis legends.
 Rect xyField(const StaticPaintInput& s) {
-    return {0, 0, s.size.width, s.size.height - (labelShown(s) ? labelRow(s) : 0.F)};
+    return {0, 0, s.size.width, s.size.height - (labelShown(s) || xyAxes(s) ? labelRow(s) : 0.F)};
 }
 
 // A recessed well with printed dots at the grid crossings (§11.5).
@@ -408,10 +409,18 @@ void xyStatic(const StaticPaintInput& s, DrawList& out) {
                 Fill{col(s, "color.text.tertiary")}});
         }
     }
+    const float row = labelRow(s);
+    const Rect bottom{0, s.size.height - row, s.size.width, row};
     if (labelShown(s)) {
-        const float row = labelRow(s);
-        textRun(out, {0, s.size.height - row, s.size.width, row}, caps(s.label), s.labelFont,
-                col(s, "color.text.primary"), TextAlign::center);
+        textRun(out, bottom, caps(s.label), s.labelFont, col(s, "color.text.primary"),
+                TextAlign::center);
+    }
+    if (xyAxes(s)) {
+        const FontSpec font{num(s, "type.size.2xs"), FontWeight::medium, FontFamily::value, 0};
+        const Rect half{0, bottom.y, s.size.width / 2, row};
+        textRun(out, half, s.axisX, font, col(s, "color.text.tertiary"), TextAlign::left);
+        textRun(out, {half.right(), bottom.y, half.width, row}, s.axisY, font,
+                col(s, "color.text.tertiary"), TextAlign::right);
     }
 }
 

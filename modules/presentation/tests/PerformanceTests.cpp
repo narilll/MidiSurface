@@ -199,11 +199,13 @@ TEST_CASE("performance: tabs appear with two pages and selectTab switches the pa
     CHECK(single.model.tabs().empty());
 
     Perf p{2};
-    const std::vector<PerformanceSurfaceModel::Tab> expected{{"Page 1", true}, {"Page 2", false}};
+    const std::vector<PerformanceSurfaceModel::Tab> expected{{"Page 1", true, 1},
+                                                             {"Page 2", false, 2}};
     CHECK(p.model.tabs() == expected);
     p.model.selectTab(1);
     CHECK(p.facade.currentPage() == 1);
-    const std::vector<PerformanceSurfaceModel::Tab> after{{"Page 1", false}, {"Page 2", true}};
+    const std::vector<PerformanceSurfaceModel::Tab> after{{"Page 1", false, 1},
+                                                          {"Page 2", true, 2}};
     CHECK(p.model.tabs() == after);
     p.model.selectTab(7);  // out of range: ignored
     CHECK(p.facade.currentPage() == 1);
@@ -244,4 +246,65 @@ TEST_CASE("performance: wheel on a knob changes its value", "[unit][presentation
     wheel.timestamp = f.clock.now();
     f.model.wheel({70, 70}, wheel);
     CHECK(f.facade.live(model::ControlId{"k0"}).positions[0] > before);
+}
+
+// ---- UX-PERF-18: scribble strip ----
+
+TEST_CASE("performance: the scribble strip shows the last touched control and its binding",
+          "[unit][presentation]") {
+    Perf p;
+    CHECK_FALSE(p.model.scribble().has_value());
+    auto project = p.facade.project();
+    model::Binding b;
+    b.source = "value";
+    b.message = model::CcSpec{2, 25};
+    project.pages[0].controls[0].bindings.push_back(b);
+    project.pages[0].controls[0].name = "Macro 3";
+    REQUIRE(p.facade.openProjectFromMemory(project, application::Mode::performance).ok());
+    (void)p.model.onFrame();
+
+    p.model.pointer(input(1, PointerPhase::down, 60, 60, p.clock));  // knob k0
+    p.model.pointer(input(1, PointerPhase::move, 60, 20, p.clock));
+    auto s = p.model.scribble();
+    REQUIRE(s.has_value());
+    CHECK(s->legend == "Macro 3");
+    CHECK(s->binding == "CH2 CC25");
+    CHECK(s->touched);
+    CHECK(s->value != "0");  // follows the drag
+    CHECK(s->value ==
+          formatValue(p.facade.live(model::ControlId{"k0"}).positions[0], 0, 127, 0, ""));
+
+    p.model.pointer(input(2, PointerPhase::down, 230, 100, p.clock));  // fader f0: newest wins
+    CHECK(p.model.scribble()->legend == "f0");
+    CHECK(p.model.scribble()->binding.empty());
+    p.model.pointer(input(1, PointerPhase::up, 60, 20, p.clock));  // the older one: no effect
+    CHECK(p.model.scribble()->touched);
+}
+
+TEST_CASE("performance: the scribble strip holds 1.5 s after release, then clears",
+          "[unit][presentation]") {
+    Perf p;
+    p.model.pointer(input(1, PointerPhase::down, 60, 60, p.clock));
+    p.clock.advance(5000ms);  // held long: still shown
+    REQUIRE(p.model.scribble().has_value());
+    p.model.pointer(input(1, PointerPhase::up, 60, 60, p.clock));
+    CHECK_FALSE(p.model.scribble()->touched);
+    p.clock.advance(1499ms);
+    CHECK(p.model.scribble().has_value());
+    p.clock.advance(1ms);
+    CHECK_FALSE(p.model.scribble().has_value());
+}
+
+TEST_CASE("performance: a wheel sets the scribble strip and a page switch clears it",
+          "[unit][presentation]") {
+    Perf p{2};
+    control_engine::WheelEvent wheel;
+    wheel.deltaY = -20;
+    wheel.timestamp = p.clock.now();
+    p.model.wheel({70, 70}, wheel);
+    REQUIRE(p.model.scribble().has_value());
+    CHECK(p.model.scribble()->legend == "k0");
+    CHECK_FALSE(p.model.scribble()->touched);
+    p.model.selectTab(1);
+    CHECK_FALSE(p.model.scribble().has_value());
 }

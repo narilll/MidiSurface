@@ -5,6 +5,8 @@
 #include "ms/ui_juce/chrome/Chrome.h"
 #include "ms/ui_juce/render/Render.h"
 
+#include <algorithm>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -18,10 +20,10 @@ constexpr float kWheelScale = 100.F;
 
 }  // namespace
 
-// The surface fills the safe area below the top bar row; above it, centred, one floating capsule
-// holds the page tabs, the connection status and the "Hold to edit" and "Hold for projects"
-// controls (UX-PERF-02, UX-PERF-07). Touches on the capsule never reach the surface and the reverse
-// (UX-PERF-04).
+// The surface fills the safe area below the fixed top strip (UX-PERF-01, -02): numbered page tabs
+// at the left, the scribble strip (UX-PERF-18), the connection status, and the "Hold to edit"
+// and "Hold for projects" controls at the right. Touches on the strip never reach the surface
+// and the reverse (UX-PERF-04).
 struct PerformanceView::Impl {
     Impl(PerformanceView& o, UiDeps d)
         : owner(o), deps(d),
@@ -35,98 +37,99 @@ struct PerformanceView::Impl {
     juce::VBlankAttachment vblank;
     std::set<int> surfacePointers;
     int lockPointer = -1;
-    Hold lockTarget = Hold::edit;
     bool wasHeld = false;
 
-    // Capsule layout, rebuilt when the window, the tabs or the status text change.
-    juce::Rectangle<int> surface, capsule, status, editRect, projectsRect;
-    bool compact = false;  // both hold controls show their icon only (narrow window)
+    // Strip layout, rebuilt when the window, the tabs or the status text change.
+    juce::Rectangle<int> surface, strip, status, scribbleRect, editRect, projectsRect;
+    int stripBottom = 0;
+    bool compact = false;    // both hold controls show their icon only (narrow window)
+    bool statusText = true;  // the port text fits next to the status dot
     std::vector<juce::Rectangle<int>> tabRects;
-    std::vector<int> separators;
     std::vector<presentation::PerformanceSurfaceModel::Tab> tabs;
-    std::string statusText;
+    std::string shownStatus;
+    std::optional<presentation::PerformanceSurfaceModel::Scribble> shownScribble;
+    ActivityLamps lamps;
 
     int px(const char* token) const { return juce::roundToInt(deps.theme.number(token)); }
     juce::Colour col(const char* token) const { return toColour(deps.theme.colour(token)); }
-    juce::Font font(const char* size) const {
-        return juce::Font{juce::FontOptions{deps.theme.number(size)}};
-    }
-    // Rounded up plus a point: drawText curtails text that is a fraction too wide.
-    static int width(const juce::Font& f, const juce::String& s) {
-        return juce::GlyphArrangement::getStringWidthInt(f, s) + 1;
-    }
     static juce::String text(const std::string& s) { return juce::String::fromUTF8(s.c_str()); }
+
+    [[nodiscard]] int holdWidth(const char* label) const {
+        return px("space.3") + px("component.chrome.holdIcon") +
+               (compact
+                    ? 0
+                    : px("space.2") + textWidth(legendFont(deps.theme, "type.size.sm"), label)) +
+               px("space.3");
+    }
 
     void layout() {
         const auto frame = screenFrameOf(owner, deps.theme);
         surface = toJuce(frame.surface);
+        strip = toJuce(frame.strip);
+        stripBottom = strip.getBottom();
         tabs = model.tabs();
-        statusText = model.capsuleText();
-        const int pad = px("space.1");
-        const int h = px("component.chrome.capsuleHeight");
-        const int sep = px("space.3");
-        const int item = px("space.4");
+        shownStatus = model.capsuleText();
+        const int gap = px("space.3");
+        int tabsW = 0;
         std::vector<int> widths;
         for (const auto& t : tabs) {
-            widths.push_back(width(font("type.size.sm"), text(t.name)) + (2 * item));
+            widths.push_back(stripTabWidth(deps.theme, t.number, text(t.name)));
+            tabsW += widths.back();
         }
-        const int statusW = px("component.chrome.statusDotDiameter") + px("space.2") +
-                            width(font("type.size.sm"), text(statusText)) + (2 * px("space.2"));
-        const auto holdW = [&](const char* label) {
-            return px("space.4") +
-                   (compact ? 0 : px("space.2") + width(font("type.size.sm"), label)) +
-                   (2 * px("space.3"));
-        };
-        const auto bar = toJuce(frame.topBar);
-        int total = 0;
-        int editW = 0;
-        int projectsW = 0;
-        // Wider than the bar row with the labels: icons only (UX-PERF-02).
-        for (compact = false;; compact = true) {
-            editW = holdW("Hold to edit");
-            projectsW = holdW("Hold for projects");
-            total = pad + statusW + sep + editW + projectsW + pad;
-            for (const int w : widths) {
-                total += w;
-            }
-            total += tabs.empty() ? 0 : sep;
-            if (compact || total <= bar.getWidth()) {
+        const int scribbleW = px("component.chrome.scribbleWidth");
+        // Narrow windows (UX-PERF-02): the hold labels go first, then the port text, then the
+        // scribble strip shrinks.
+        int rightW = 0;
+        for (int step = 0; step < 3; ++step) {
+            compact = step >= 1;
+            statusText = step < 2;
+            rightW = linkStatusWidth(deps.theme, statusText ? text(shownStatus) : juce::String{}) +
+                     gap + holdWidth("HOLD TO EDIT") + gap + holdWidth("HOLD FOR PROJECTS");
+            if (tabsW + (tabs.empty() ? 0 : gap) + scribbleW + gap + rightW <= strip.getWidth()) {
                 break;
             }
         }
-        total = std::min(total, bar.getWidth());
-        const int x = std::clamp((owner.getWidth() / 2) - (total / 2), bar.getX(),
-                                 std::max(bar.getX(), bar.getRight() - total));
-        capsule = {x, bar.getCentreY() - (h / 2), total, h};
-
-        auto row = capsule.reduced(pad);
+        auto row = strip;
         tabRects.clear();
-        separators.clear();
         for (const int w : widths) {
             tabRects.push_back(row.removeFromLeft(w));
         }
         if (!tabs.empty()) {
-            separators.push_back(row.removeFromLeft(sep).getCentreX());
+            row.removeFromLeft(gap);
         }
-        projectsRect = row.removeFromRight(projectsW);
-        editRect = row.removeFromRight(editW);
-        separators.push_back(row.removeFromRight(sep).getCentreX());
-        status = row;
+        const int h = px("component.chrome.stripControlHeight");
+        projectsRect = row.removeFromRight(holdWidth("HOLD FOR PROJECTS"));
+        row.removeFromRight(gap);
+        editRect = row.removeFromRight(holdWidth("HOLD TO EDIT"));
+        row.removeFromRight(gap);
+        status = row.removeFromRight(
+            linkStatusWidth(deps.theme, statusText ? text(shownStatus) : juce::String{}));
+        row.removeFromRight(gap);
+        const int sw = std::min(scribbleW, row.getWidth());
+        scribbleRect = sw >= px("component.chrome.tabMinWidth")
+                           ? row.removeFromLeft(sw).withSizeKeepingCentre(sw, h)
+                           : juce::Rectangle<int>{};
     }
 
     void onVBlank() {
         const bool changed = model.onFrame();
         const bool held =
             model.exitProgress(Hold::edit) > 0.F || model.exitProgress(Hold::projects) > 0.F;
-        if (model.tabs() != tabs || model.capsuleText() != statusText) {
+        const auto scribble = model.scribble();
+        const bool lit =
+            lamps.update(deps.facade.outputActivity(), deps.facade.inputActivity(),
+                         juce::Time::getMillisecondCounterHiRes(),
+                         static_cast<double>(deps.theme.number("motion.duration.activity")));
+        if (model.tabs() != tabs || model.capsuleText() != shownStatus) {
             layout();
             owner.repaint();
         } else if (changed) {
             owner.repaint();
-        } else if (held || wasHeld || model.showExitHint(Hold::edit) ||
-                   model.showExitHint(Hold::projects)) {
-            owner.repaint(capsule);
+        } else if (held || wasHeld || lit || scribble != shownScribble ||
+                   model.showExitHint(Hold::edit) || model.showExitHint(Hold::projects)) {
+            owner.repaint(0, 0, owner.getWidth(), stripBottom);
         }
+        shownScribble = scribble;
         wasHeld = held;
     }
 
@@ -146,7 +149,7 @@ struct PerformanceView::Impl {
         return in;
     }
 
-    // The `lock` glyph: shackle arc over a rounded body.
+    // The `lock` glyph: shackle arc over a body.
     void lockGlyph(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c) const {
         const float stroke = deps.theme.number("stroke.regular");
         const auto body = r.withTrimmedTop(r.getHeight() * 0.42F);
@@ -161,35 +164,41 @@ struct PerformanceView::Impl {
                                stroke);
     }
 
-    // The `library` glyph: a 2x2 grid of rounded squares.
+    // The `library` glyph: a 2x2 grid of squares.
     void libraryGlyph(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c) const {
-        const float gap = deps.theme.number("space.half");
+        const float gap = deps.theme.number("space.1");
         const float cell = (r.getWidth() - gap) / 2;
+        const float stroke = deps.theme.number("stroke.regular");
         g.setColour(c);
         for (int i = 0; i < 4; ++i) {
             const juce::Rectangle<float> sq{r.getX() + (static_cast<float>(i % 2) * (cell + gap)),
                                             r.getY() + (static_cast<float>(i / 2) * (cell + gap)),
                                             cell, cell};
-            g.drawRoundedRectangle(sq.reduced(deps.theme.number("stroke.regular") / 2),
-                                   deps.theme.number("radius.sm") / 2,
-                                   deps.theme.number("stroke.regular"));
+            g.drawRect(sq.reduced(stroke / 2), stroke);
         }
     }
 
-    // A hold control: glyph, progress ring while held, label (warning after an early release,
-    // UX-PERF-09).
+    // A hold control: outlined body, glyph, progress ring while held, caps label (warning after
+    // an early release, UX-PERF-09).
     void paintHold(juce::Graphics& g, juce::Rectangle<int> rect, Hold target,
                    const char* label) const {
         const auto progress = model.exitProgress(target);
+        const auto body =
+            rect.withSizeKeepingCentre(rect.getWidth(), px("component.chrome.stripControlHeight"))
+                .toFloat()
+                .reduced(0.5F);
         if (progress > 0.F) {
             g.setColour(col("color.surface.pressed"));
-            g.fillRoundedRectangle(rect.toFloat(), static_cast<float>(rect.getHeight()) / 2);
+            g.fillRoundedRectangle(body, deps.theme.number("radius.sm"));
         }
+        g.setColour(col("color.border.control"));
+        g.drawRoundedRectangle(body, deps.theme.number("radius.sm"),
+                               deps.theme.number("stroke.hairline"));
         auto e = rect.reduced(px("space.3"), 0);
-        const auto icon =
-            e.removeFromLeft(px("space.4"))
-                .toFloat()
-                .withSizeKeepingCentre(deps.theme.number("space.4"), deps.theme.number("space.4"));
+        const float iconSize = deps.theme.number("component.chrome.holdIcon");
+        const auto icon = e.removeFromLeft(px("component.chrome.holdIcon"))
+                              .toFloat()
+                              .withSizeKeepingCentre(iconSize, iconSize);
         const auto glyph = icon.reduced(deps.theme.number("space.half"));
         if (target == Hold::edit) {
             lockGlyph(g, glyph, col("color.text.primary"));
@@ -197,7 +206,7 @@ struct PerformanceView::Impl {
             libraryGlyph(g, glyph, col("color.text.primary"));
         }
         if (progress > 0.F) {
-            const auto ring = icon.expanded(deps.theme.number("space.1"));
+            const auto ring = icon.expanded(deps.theme.number("space.half"));
             juce::Path arc;
             arc.addCentredArc(ring.getCentreX(), ring.getCentreY(), ring.getWidth() / 2,
                               ring.getHeight() / 2, 0.F, 0.F,
@@ -209,48 +218,65 @@ struct PerformanceView::Impl {
             return;
         }
         e.removeFromLeft(px("space.2"));
+        g.setFont(legendFont(deps.theme, "type.size.sm"));
         g.setColour(col(model.showExitHint(target) ? "color.state.warning" : "color.text.primary"));
         g.drawText(label, e, juce::Justification::centredLeft, true);
     }
 
-    void paintCapsule(juce::Graphics& g) const {
-        const auto r = capsule.toFloat().reduced(0.5F);
-        g.setColour(col("color.surface.chrome"));
-        g.fillRoundedRectangle(r, r.getHeight() / 2);
+    // UX-PERF-18: a sunken well with the last touched control's legend, binding and value.
+    void paintScribble(juce::Graphics& g) const {
+        if (scribbleRect.isEmpty()) {
+            return;
+        }
+        const auto well = scribbleRect.toFloat().reduced(0.5F);
+        g.setColour(col("color.surface.sunken"));
+        g.fillRoundedRectangle(well, deps.theme.number("radius.sm"));
         g.setColour(col("color.border.default"));
-        g.drawRoundedRectangle(r, r.getHeight() / 2, deps.theme.number("stroke.hairline"));
+        g.drawRoundedRectangle(well, deps.theme.number("radius.sm"),
+                               deps.theme.number("stroke.hairline"));
+        if (!shownScribble) {
+            return;
+        }
+        const auto& s = *shownScribble;
+        auto r = scribbleRect.reduced(px("space.3"), 0);
+        const auto ink = col(s.touched ? "color.text.primary" : "color.text.secondary");
+        const auto valueF = valueFont(deps.theme, "type.size.xl", true);
+        const auto value = text(s.value);
+        g.setColour(ink);
+        g.setFont(valueF);
+        g.drawText(value, r.removeFromRight(textWidth(valueF, value)),
+                   juce::Justification::centredRight, false);
+        r.removeFromRight(px("space.2"));
+        const auto legendF = legendFont(deps.theme, "type.size.sm");
+        const auto legend = text(s.legend).toUpperCase();
+        const int lw = std::min(r.getWidth(), textWidth(legendF, legend));
+        g.setFont(legendF);
+        g.drawText(legend, r.removeFromLeft(lw), juce::Justification::centredLeft, true);
+        r.removeFromLeft(px("space.2"));
+        const auto bindingF = valueFont(deps.theme, "type.size.2xs");
+        if (textWidth(bindingF, text(s.binding)) <= r.getWidth()) {
+            g.setFont(bindingF);
+            g.setColour(col("color.text.tertiary"));
+            g.drawText(text(s.binding), r, juce::Justification::centredLeft, false);
+        }
+    }
 
-        g.setFont(font("type.size.sm"));
+    void paintStripChrome(juce::Graphics& g) const {
+        paintStrip(g, deps.theme, owner.getWidth(), stripBottom);
         for (std::size_t i = 0; i < tabRects.size() && i < tabs.size(); ++i) {
-            const auto t = tabRects[i].toFloat();
-            if (tabs[i].active) {
-                g.setColour(col("color.accent.dim"));
-                g.fillRoundedRectangle(t, t.getHeight() / 2);
-            }
-            g.setColour(col(tabs[i].active ? "color.text.primary" : "color.text.secondary"));
-            g.drawText(text(tabs[i].name), tabRects[i], juce::Justification::centred, true);
+            paintStripTab(g, deps.theme, tabRects[i], tabs[i].number, text(tabs[i].name),
+                          tabs[i].active);
         }
-        g.setColour(col("color.border.default"));
-        const int sepH = px("space.6");
-        for (const int x : separators) {
-            g.fillRect(x, capsule.getCentreY() - (sepH / 2), px("stroke.hairline"), sepH);
-        }
-
+        paintScribble(g);
         // Connection status: symbol and short port text (display-only, UX-PERF-17).
-        auto s = status.reduced(px("space.2"), 0);
-        const float d = deps.theme.number("component.chrome.statusDotDiameter");
         const auto state =
             presentation::linkState(deps.facade.inputStatus(), deps.facade.outputStatus());
-        g.setColour(col(presentation::linkColourToken(state)));
-        g.fillEllipse(static_cast<float>(s.getX()), static_cast<float>(s.getCentreY()) - (d / 2), d,
-                      d);
-        s.removeFromLeft(juce::roundToInt(d) + px("space.2"));
-        g.setColour(
-            col(model.connectionProblem() ? "color.state.warning" : "color.text.secondary"));
-        g.drawText(text(statusText), s, juce::Justification::centredLeft, true);
-
-        paintHold(g, editRect, Hold::edit, "Hold to edit");
-        paintHold(g, projectsRect, Hold::projects, "Hold for projects");
+        paintLinkStatus(g, deps.theme, status, presentation::linkColourToken(state),
+                        statusText ? text(shownStatus) : juce::String{},
+                        model.connectionProblem() ? "color.state.warning" : "color.text.secondary",
+                        lamps.out(), lamps.in());
+        paintHold(g, editRect, Hold::edit, "HOLD TO EDIT");
+        paintHold(g, projectsRect, Hold::projects, "HOLD FOR PROJECTS");
     }
 };
 
@@ -275,26 +301,24 @@ void PerformanceView::paint(juce::Graphics& g) {
         g.setOrigin(impl_->surface.getPosition());
         renderScene(g, impl_->model.scene());
     }
-    impl_->paintCapsule(g);
+    impl_->paintStripChrome(g);
 }
 
 void PerformanceView::mouseDown(const juce::MouseEvent& e) {
     const auto id = e.source.getIndex();
     const auto pos = e.getPosition();
-    if (impl_->capsule.contains(pos)) {
-        // The exit control's hit area is the capsule's full height (≥ 44 pt, UX-PERF-07).
+    if (pos.y < impl_->stripBottom) {
+        // A hold control's hit area is its width by the strip's full height (UX-PERF-07).
         for (const auto target : {Impl::Hold::edit, Impl::Hold::projects}) {
             const auto& rect = target == Impl::Hold::edit ? impl_->editRect : impl_->projectsRect;
-            if (rect.withY(impl_->capsule.getY())
-                    .withHeight(impl_->capsule.getHeight())
-                    .contains(pos)) {
+            if (pos.x >= rect.getX() && pos.x < rect.getRight()) {
                 impl_->lockPointer = id;
                 impl_->model.exitDown(target);
                 return;
             }
         }
         for (std::size_t i = 0; i < impl_->tabRects.size(); ++i) {
-            if (impl_->tabRects[i].contains(pos)) {
+            if (pos.x >= impl_->tabRects[i].getX() && pos.x < impl_->tabRects[i].getRight()) {
                 impl_->model.selectTab(i);
                 break;
             }
@@ -312,7 +336,7 @@ void PerformanceView::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void PerformanceView::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) {
-    if (impl_->capsule.contains(e.getPosition())) {
+    if (e.getPosition().y < impl_->stripBottom) {
         return;
     }
     const auto pos = e.getEventRelativeTo(this).position - impl_->surface.getPosition().toFloat();

@@ -126,8 +126,15 @@ void renderScene(juce::Graphics& g, const presentation::SurfaceScene& scene) {
     g.fillAll(toColour(scene.background));
     for (const auto& control : scene.controls) {
         const juce::Graphics::ScopedSaveState state(g);
-        g.reduceClipRegion(toRect(control.frame, {}).getSmallestIntegerContainer());
-        renderDrawList(g, control.drawList, {control.frame.x, control.frame.y});
+        g.reduceClipRegion(
+            toRect(control.frame, {}).expanded(scene.bleed).getSmallestIntegerContainer());
+        if (scene.drawScale == 1.F) {
+            renderDrawList(g, control.drawList, {control.frame.x, control.frame.y});
+        } else {
+            g.addTransform(juce::AffineTransform::scale(scene.drawScale)
+                               .translated(control.frame.x, control.frame.y));
+            renderDrawList(g, control.drawList, {});
+        }
     }
 }
 

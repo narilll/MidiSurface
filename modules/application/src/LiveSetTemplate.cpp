@@ -166,7 +166,7 @@ void tracks(Builder& b) {
     const std::pair<const char*, model::Placement> rows[]{
         {"TRACK", {kGutter, 12, 64, 28}},    {"PAN", {kGutter, 44, 64, 68}},
         {"SEND A", {kGutter, 132, 64, 68}},  {"SEND B", {kGutter, 220, 64, 68}},
-        {"VOLUME", {kGutter, 312, 64, 280}}, {"MUTE", {kGutter, 604, 64, 44}},
+        {"VOLUME", {kGutter, 324, 64, 268}}, {"MUTE", {kGutter, 604, 64, 44}},
         {"SOLO", {kGutter, 652, 64, 44}},    {"ARM", {kGutter, 700, 64, 44}}};
     for (const auto& [text, at] : rows) {
         b.label(text, at, "2xs");
@@ -174,11 +174,13 @@ void tracks(Builder& b) {
     for (int i = 0; i < 8; ++i) {
         const auto n = std::to_string(i + 1);
         const std::int32_t x = kLeft + (i * kPitch);
-        b.label(n, {x, 12, kWidth, 28}, "xl", "palette.white");
+        b.label(n, {x, 8, kWidth, 28}, "xl", "palette.white");
+        b.add("group", "Track " + n + " rule", {x, 36, kWidth, 4});  // the printed underline
         b.knob("Pan " + n, "", 50 + i, {x, 44, kWidth, 84}, "palette.white", true);
         b.knob("Send A " + n, "", 70 + i, {x, 132, kWidth, 84}, "palette.violet");
         b.knob("Send B " + n, "", 78 + i, {x, 220, kWidth, 84}, "palette.violet");
-        b.fader("Volume " + n, "", Builder::cc(42 + i), {x, 312, kWidth, 280});
+        // 20 pt below Send B: the fader's value row reads apart from Send B's.
+        b.fader("Volume " + n, "", Builder::cc(42 + i), {x, 324, kWidth, 268});
         b.button("Mute " + n, "Mute", 86 + i, {x, 604, kWidth, 44}, "palette.yellow");
         b.button("Solo " + n, "Solo", 94 + i, {x, 652, kWidth, 44}, "palette.blue");
         b.button("Arm " + n, "Arm", 102 + i, {x, 700, kWidth, 44}, "palette.red");

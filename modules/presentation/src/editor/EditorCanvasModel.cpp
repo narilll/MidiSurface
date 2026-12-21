@@ -623,6 +623,7 @@ bool EditorCanvasModel::onFrame() {
                              &m.deps.theme,
                              &m.deps.painters,
                              {}};
+        request.scaleDrawing = true;
         auto& facade = m.deps.facade;
         request.live = [&facade](const model::ControlId& id) {
             const auto live = facade.live(id);
