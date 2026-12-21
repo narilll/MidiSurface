@@ -1,18 +1,17 @@
 #pragma once
 
-#include <memory>
+#include "ms/application/AppPaths.h"
 
-namespace juce {
-class DocumentWindow;
-}
+#include <memory>
 
 namespace ms::app {
 
 // Builds every object of the application and hands each its dependencies through constructors
-// (ADR-16). Empty for now: it only owns the main window and shows it. Thread: main.
+// (ADR-16). Owns them in construction order, so destruction runs in reverse. Thread: main.
 class CompositionRoot {
 public:
-    CompositionRoot();
+    // `paths` null: the platform's JuceAppPaths.
+    explicit CompositionRoot(std::unique_ptr<application::AppPaths> paths = nullptr);
     ~CompositionRoot();
     CompositionRoot(const CompositionRoot&) = delete;
     CompositionRoot& operator=(const CompositionRoot&) = delete;
@@ -21,8 +20,14 @@ public:
 
     [[nodiscard]] bool mainWindowVisible() const;
 
+    void suspend();
+    void resume();
+    // Saves the open project and returns to the library (call before destruction).
+    void closeProject();
+
 private:
-    std::unique_ptr<juce::DocumentWindow> mainWindow_;
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 }  // namespace ms::app

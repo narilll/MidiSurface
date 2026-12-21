@@ -14,6 +14,7 @@ juce_add_gui_app(MidiSurface
     PRODUCT_NAME "MidiSurface"
     VERSION ${MS_APP_VERSION}
     BUNDLE_ID "${MS_BUNDLE_ID}"
+    BACKGROUND_AUDIO_ENABLED TRUE  # JUCE publishes virtual MIDI ports on iOS only with it
     # iOS: iPad in every orientation (iPhone follows later); no capabilities or usage texts yet (E-05)
     IPAD_SCREEN_ORIENTATIONS UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown
                              UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight)
