@@ -6,6 +6,9 @@ include("${CMAKE_CURRENT_LIST_DIR}/Warnings.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/Sanitizers.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/Coverage.cmake")
 
+# Contract suites (tests/contract/<Port>Contract.h) are included by the test target of every implementation.
+set(MS_CONTRACT_DIR "${CMAKE_CURRENT_LIST_DIR}/../tests/contract")
+
 # ms_matrix_entry(<name> LAYER <layer> DEPENDS <deps...> [THIRD_PARTY <t...>] [THIRD_PARTY_PRIVATE <t...>]
 #                 [APPLE_FRAMEWORKS])  # APPLE_FRAMEWORKS: may link items "-framework <Name>"
 function(ms_matrix_entry name)
@@ -196,7 +199,11 @@ function(ms_add_module)
     endif()
     include(Catch)
     add_executable(ms_${name}_tests ${test_sources})
-    target_link_libraries(ms_${name}_tests PRIVATE ms_${name} ms_${name}_doubles Catch2::Catch2WithMain)
+    # contract suites include <Port>Contract.h and run threads
+    find_package(Threads REQUIRED)
+    target_include_directories(ms_${name}_tests PRIVATE "${MS_CONTRACT_DIR}")
+    target_link_libraries(ms_${name}_tests PRIVATE ms_${name} ms_${name}_doubles Catch2::Catch2WithMain
+                          Threads::Threads)
     foreach(dep IN LISTS deps)
         if(TARGET ms_${dep}_doubles)
             target_link_libraries(ms_${name}_tests PRIVATE ms_${dep}_doubles)

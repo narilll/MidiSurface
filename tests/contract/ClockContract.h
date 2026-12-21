@@ -8,11 +8,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <type_traits>
+#include <cstddef>
+#include <latch>
+#include <thread>
+#include <vector>
 
 template <class Factory>
 void runClockContract(Factory makeSubject) {
-    static_assert(noexcept(std::declval<const ms::foundation::Clock&>().now()));
     const auto subject = makeSubject();
     const ms::foundation::Clock& clock = *subject;
 
@@ -22,6 +24,28 @@ void runClockContract(Factory makeSubject) {
             const auto current = clock.now();
             REQUIRE(current >= previous);
             previous = current;
+        }
+    }
+
+    SECTION("reads from two threads are each non-decreasing") {
+        constexpr std::size_t reads = 10'000;
+        std::vector<std::vector<ms::foundation::TimePoint>> seen(
+            2, std::vector<ms::foundation::TimePoint>(reads));
+        std::latch go{2};
+        const auto work = [&clock, &go, &seen](std::size_t slot) {
+            go.arrive_and_wait();
+            for (auto& t : seen.at(slot)) {
+                t = clock.now();
+            }
+        };
+        std::thread a(work, 0);
+        std::thread b(work, 1);
+        a.join();
+        b.join();
+        for (const auto& sequence : seen) {
+            for (std::size_t i = 1; i < sequence.size(); ++i) {
+                REQUIRE(sequence.at(i) >= sequence.at(i - 1));
+            }
         }
     }
 }

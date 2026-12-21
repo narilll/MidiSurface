@@ -11,6 +11,7 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <latch>
 #include <string>
 #include <thread>
 
@@ -32,7 +33,9 @@ void runLoggerContract(Factory makeSubject) {
 
     SECTION("concurrent calls from two threads are safe") {
         std::atomic<bool> threw{false};
+        std::latch go{2};
         const auto work = [&] {
+            go.arrive_and_wait();
             try {
                 for (int i = 0; i < 1000; ++i) {
                     logger.log(levels.at(static_cast<std::size_t>(i % 4)), "concurrent");

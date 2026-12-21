@@ -27,11 +27,3 @@ if(BUILD_TESTING)
     set_tests_properties(foundation.id_conversion PROPERTIES LABELS "unit;foundation"
                          RESOURCE_LOCK ms_build_tree)
 endif()
-
-if(BUILD_TESTING AND TARGET ms_foundation_tests)
-    # contract suites live in tests/contract/ and are instantiated here (TESTING.md §3.2)
-    target_include_directories(ms_foundation_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests/contract")
-    # the Logger contract starts threads
-    find_package(Threads REQUIRED)
-    target_link_libraries(ms_foundation_tests PRIVATE Threads::Threads)
-endif()
