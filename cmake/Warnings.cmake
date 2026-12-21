@@ -2,6 +2,9 @@
 function(ms_apply_warnings target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /WX /permissive- /utf-8 /Zc:__cplusplus /EHsc)
+        # ISO library functions such as std::getenv are not deprecated by the standard; without
+        # this, C4996 under /WX rejects portable code.
+        target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
         return()
     endif()
     target_compile_options(${target} PRIVATE
