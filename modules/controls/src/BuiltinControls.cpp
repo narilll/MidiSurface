@@ -118,7 +118,7 @@ registry::ControlTypeDefinition faderType() {
             {label(), choice("orientation", "Orientation", "vertical", {"vertical", "horizontal"}),
              displayMin(), displayMax(), decimals(), unit(), defaultValue(), sensitivity(),
              touchMode("absolute"), boolean("invert", "Invert")},
-            {"color", "showValue", "font"},
+            {"color", "showValue", "font", "fillOrigin"},
             {64, 240},
             {44, 44},
             true,
@@ -300,7 +300,8 @@ class FaderBehavior final : public ControlBehavior {
 public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
-        if (auto r = reset(ev, ctx, st, 1, false)) {  // ⌥-click only (UX-CTL-08)
+        // ⌥-click; a bipolar fader (fillOrigin center) also double-tap, for touch (UX-CTL-08)
+        if (auto r = reset(ev, ctx, st, 1, ctx.control.style.fillOrigin == "center")) {
             return *r;
         }
         if (ev.phase == PointerPhase::up || st.ignore) {

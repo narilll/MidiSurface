@@ -232,8 +232,8 @@ Toolbar buttons show a tooltip after 500 ms of pointer hover: action name plus s
 
 | Rule | Statement |
 |---|---|
-| UX-PAL-01 | Owner: `EditorCanvasModel`. Tiles come from `ControlTypeRegistry::all()` filtered by the build's release, in two titled groups: **Controls** — Knob, Fader (vertical), Fader (horizontal), Button, XY pad, Drum pad; V1 adds Encoder, Switch, Keyboard. **Display & layout** — Label, Group; V1 adds Value display, LED, Meter, Divider, Page selector. |
-| UX-PAL-02 | Tiles that are presets of one type set props on insertion: Fader (horizontal) sets `orientation: "horizontal"`; Switch (V1) is `button` with `behavior: "toggle"` and `style.variant: "switch"`. Icons are the `ctl.*` icons of DESIGN_SYSTEM.md §10.2. |
+| UX-PAL-01 | Owner: `EditorCanvasModel`. Tiles come from `ControlTypeRegistry::all()` filtered by the build's release, in two titled groups: **Controls** — Knob, Fader, Fader H, Fader ± (bipolar), Fader ± H, Button, XY pad, Drum pad, Keyboard, Drum grid 4×4 (the last two appear once their types are registered); V1 adds Encoder, Switch. **Display & layout** — Label, Group; V1 adds Value display, LED, Meter, Divider, Page selector. |
+| UX-PAL-02 | Tiles that are presets of one type set props and style on insertion: Fader H sets `orientation: "horizontal"`; Fader ± sets `style.fillOrigin: "center"`, `defaultValue: 64/127`, `displayMin: -64`, `displayMax: 63` (the centre reads 0 and sends CC 64; reset lands on it); Fader ± H both; Switch (V1) is `button` with `behavior: "toggle"` and `style.variant: "switch"`. Icons are the `ctl.*` icons of DESIGN_SYSTEM.md §10.2. |
 | UX-PAL-03 | A new control gets: the type's default size (fader per orientation), all props and style absent (descriptor defaults apply), no bindings, name "<tile caption> n" with the smallest n ≥ 1 unused by controls of the project with that caption, and an id per the id generation rule of DATA_MODEL.md. |
 | UX-PAL-04 | A palette tile is never selected or focused by canvas shortcuts; Return on a keyboard-focused tile (Tab into the palette) inserts as UX-EDIT-02. |
 
@@ -377,7 +377,7 @@ The inspector is generated from the control type's `PropertyDescriptor`s and `St
 | Appearance | Font | `style.font` (size, weight; family V1) | label MVP (REQ-CFG-025); others V1 | menus | MVP / V1 |
 | Appearance | Align | `style.align` | label (MVP, REQ-CFG-025), valueDisplay (V1) | segmented | MVP / V1 |
 | Appearance | Style | `style.variant` | group `filled` MVP; fader, button, led, meter, divider, other group values V1 | segmented or menu | MVP / V1 |
-| Appearance | Fill origin, Colour mode, Dimmable | `style.fillOrigin`, `style.colorMode`, `style.dimmable` | knob, meter, led | segmented, switch | V1 |
+| Appearance | Fill origin, Colour mode, Dimmable | `style.fillOrigin`, `style.colorMode`, `style.dimmable` | fader, knob, meter, led | segmented, switch | V1 |
 | Appearance | Icon | `style.icon` | button, drumPad | icon menu | V1 |
 | Behaviour | Behaviour | `props.behavior` | button | segmented Momentary · Toggle · Trigger | MVP |
 | Behaviour | Touch mode | `props.touchMode` | knob, fader, xyPad | segmented Absolute · Relative | MVP |
@@ -520,7 +520,7 @@ Gesture-to-value logic lives in each control's `ControlBehavior` (`controls`), d
 | UX-CTL-05 | **Steps** (V1, REQ-CFG-016): relative gestures accumulate an unquantised `p` in `PointerState`, so slow drags still pass step boundaries; only `v` is quantised and the control is drawn at the quantised position. |
 | UX-CTL-06 | **Invert** (REQ-CFG-013): the drawn position follows the finger; the value runs the other way. **Curve** (V1): the drawn position follows the finger linearly; the value follows the curve. |
 | UX-CTL-07 | **Wheel** (pointer, continuous controls): a wheel line changes `p` by `kWheelStep × sensitivity`, or by one step when `steps` ≥ 2; continuous trackpad scrolling changes `p` by `Δpt × sensitivity ÷ kKnobDragDistance`. Vertical scroll up increases; horizontal scroll right increases (`xyPad`: horizontal scroll drives X). |
-| UX-CTL-08 | **Reset to default**: double-tap (`kDoubleTap`; the engine in `control_engine` keeps each control's last tap and tells the behaviour when a tap is the second of a double-tap) or ⌥-click sets `v` to `defaultValue` (`defaultX`, `defaultY`) and sends it like a gesture. Double-tap reset applies to knob, encoder and xyPad; faders reset only with ⌥-click (a double-tap on a fader in a live set must not silence a channel). In absolute mode the first tap's jump has already been sent; the reset follows it. |
+| UX-CTL-08 | **Reset to default**: double-tap (`kDoubleTap`; the engine in `control_engine` keeps each control's last tap and tells the behaviour when a tap is the second of a double-tap) or ⌥-click sets `v` to `defaultValue` (`defaultX`, `defaultY`) and sends it like a gesture. Double-tap reset applies to knob, encoder, xyPad and a bipolar fader (`style.fillOrigin: "center"`, so it can return to centre on touch); other faders reset only with ⌥-click (a double-tap on a plain fader in a live set must not silence a channel). In absolute mode the first tap's jump has already been sent; the reset follows it. |
 | UX-CTL-09 | **Feedback display** (REQ-MAP-002, REQ-MAP-004; which values apply: MIDI_SPEC.md §9): an applied incoming value is drawn on the next frame with the feedback tick (DESIGN_SYSTEM.md §9.3); a touched control shows no tick and keeps following its touch. |
 | UX-CTL-10 | **Touched visual** appears on the first frame after touch-down and is removed on the first frame after release (DESIGN_SYSTEM.md §11.0); MIDI is sent before the frame is drawn (UX-TOUCH-06). |
 | UX-CTL-11 | **Cancel** (system gesture, call, app suspension, page switch, mode exit): the control's `onCancel` runs (outputs per MIDI_SPEC.md §8 and §13); the touched visual is removed on the next frame. |
@@ -553,7 +553,7 @@ Gesture-to-value logic lives in each control's `ControlBehavior` (`controls`), d
 | Touch, absolute (default) | `p` = position of the touch along the bar (bottom or left = 0), clamped; the whole frame is active, so a touch beside the bar maps by its coordinate along the bar. |
 | Touch, relative | `Δp = Δalong × sensitivity ÷ bar length` (screen pt). |
 | Pointer | Click follows `touchMode`; Shift-drag is fine and relative; wheel UX-CTL-07; ⌥-click resets. |
-| Reset | ⌥-click only (UX-CTL-08). |
+| Reset | ⌥-click; double-tap too when bipolar (UX-CTL-08). |
 | Orientation | `orientation` selects the axis; changing it in the inspector swaps width and height (UX-INSP-04). |
 | Edge cases | A touch that leaves the frame keeps controlling the fader, clamped at the end. |
 
@@ -946,5 +946,5 @@ Pointer behaviour (macOS, iPadOS with a pointer): the hover outline (`color.edit
 |---|---|---|
 | UQ1 | The brief asks Performance Mode to make maximum use of the display area (REQ-PERF-001). Fully hiding the strip would either re-fit the surface under the fingers or cover controls, and would make page switching take two taps (REQ-PERF-005). Does a strip that stays in place and collapses to tabs, a status dot and the lock icon satisfy REQ-PERF-001? | Superseded by the owner-approved redesign (2026-12-21): a floating capsule in the top bar row that never collapses (UX-PERF-02, UX-PERF-03). |
 | UQ2 | Is a 1000 ms hold on the "Hold to edit" control enough protection, or should it be longer (for example 2000 ms) or user-configurable? | 1000 ms, fixed (`motion.duration.holdConfirm`). |
-| UQ3 | Should double-tap reset faders as it does knobs and XY pads? A stray double-tap on a fader would jump a volume to its default. | No; faders reset with ⌥-click only (UX-CTL-08). |
+| UQ3 | Should double-tap reset faders as it does knobs and XY pads? A stray double-tap on a fader would jump a volume to its default. | No for plain faders (⌥-click only); yes for a bipolar fader (`fillOrigin: "center"`), whose reset is the centre and cannot silence a channel, and which would otherwise have no reset on touch (UX-CTL-08). |
 | UQ4 | Should Performance Mode lock the screen orientation on iPad and iPhone to the orientation in which it was entered, so that a turned device does not re-fit the surface during a set? | No lock; both orientations work (REQ-LAYOUT-003). |

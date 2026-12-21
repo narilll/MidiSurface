@@ -65,8 +65,11 @@ registry::ControlTypeRegistry testTypes() {
                  {value},
                  {prop("label", PT::string, std::string{}),
                   prop("orientation", PT::enumeration, std::string{"vertical"}, 0, 0,
-                       {"vertical", "horizontal"})},
-                 {"color", "showValue"},
+                       {"vertical", "horizontal"}),
+                  prop("displayMin", PT::number, 0.0, -1e6, 1e6),
+                  prop("displayMax", PT::number, 127.0, -1e6, 1e6),
+                  prop("defaultValue", PT::number, 0.0, 0, 1)},
+                 {"color", "showValue", "fillOrigin"},
                  {64, 200},
                  {44, 120},
                  true,
@@ -140,12 +143,18 @@ const model::Control& only(const model::Project& p) { return p.pages.front().con
 
 }  // namespace
 
-TEST_CASE("editor: palette lists touch types and label in registration order", "[unit]") {
+TEST_CASE("editor: palette is the fixed tile list, unregistered types skipped", "[unit]") {
     const auto items = paletteItems(testTypes());
-    REQUIRE(items.size() == 5);
-    CHECK(items[0] == PaletteItem{"knob", "Knob"});
-    CHECK(items[3] == PaletteItem{"drumPad", "Drum Pad"});
-    CHECK(items[4] == PaletteItem{"label", "Label"});
+    std::vector<std::string> titles;
+    for (const auto& i : items) {
+        titles.push_back(i.title);
+    }
+    CHECK(titles == std::vector<std::string>{"Knob", "Fader", "Fader H", "Fader ±", "Fader ± H",
+                                             "Button", "Drum pad", "Label", "Group"});
+    CHECK(items[0].icon == "ctl.knob");
+    CHECK(items[2].icon == "ctl.faderH");
+    CHECK(items[3].style.fillOrigin == "center");
+    CHECK(items[1].style == model::Style{});
 }
 
 TEST_CASE("editor: gesture constants", "[unit]") {
@@ -698,6 +707,32 @@ TEST_CASE("editor: grid snap off moves freely and is persisted", "[unit]") {
     s.facade.undo();
     s.facade.undo();
     CHECK(s.canvas.gridSnap());
+}
+
+TEST_CASE("editor: palette presets set props and style, size per orientation, name n", "[unit]") {
+    Session s;
+    const auto items = paletteItems(s.types);
+    const auto tile = [&](std::string_view title) {
+        return *std::find_if(items.begin(), items.end(),
+                             [&](const auto& i) { return i.title == title; });
+    };
+    s.canvas.addControl(tile("Fader ± H"));
+    const auto id = *s.canvas.selection();
+    const auto* c =
+        model::controlAt(s.facade.project(), *model::findControl(s.facade.project(), id));
+    REQUIRE(c != nullptr);
+    CHECK(c->name == "Fader ± H 1");
+    CHECK(c->style.fillOrigin == "center");
+    CHECK(std::get<std::string>(*c->props.find("orientation")) == "horizontal");
+    CHECK(std::get<double>(*c->props.find("defaultValue")) == 64.0 / 127.0);
+    CHECK(std::get<double>(*c->props.find("displayMin")) == -64.0);
+    CHECK(s.placement(id).width == 200);  // default 64 x 200 swapped
+    CHECK(s.placement(id).height == 64);
+    s.canvas.addControl(tile("Fader ± H"));
+    const auto id2 = *s.canvas.selection();
+    CHECK(
+        model::controlAt(s.facade.project(), *model::findControl(s.facade.project(), id2))->name ==
+        "Fader ± H 2");
 }
 
 TEST_CASE("editor: addControl places without overlap and selects; delete and undo", "[unit]") {

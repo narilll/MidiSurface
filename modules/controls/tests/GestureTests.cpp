@@ -28,6 +28,8 @@ TEST_CASE("builtin: nine types in registration order with their channels, sizes 
     CHECK(registry::effectiveString(knob, {}, "touchMode") == "relative");
     CHECK(registry::effectiveNumber(knob, {}, "displayMax") == 127);
     CHECK(registry::effectiveString(*types.find("fader"), {}, "touchMode") == "absolute");
+    const auto& fk = types.find("fader")->styleKeys;
+    CHECK(std::find(fk.begin(), fk.end(), "fillOrigin") != fk.end());  // bipolar fader
     CHECK(types.find("button")->channels[0].kind == registry::ChannelKind::binary);
     CHECK(registry::effectiveString(*types.find("button"), {}, "behavior") == "momentary");
     CHECK(types.find("drumPad")->channels[0].kind == registry::ChannelKind::gate);

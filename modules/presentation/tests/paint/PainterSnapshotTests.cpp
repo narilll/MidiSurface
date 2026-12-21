@@ -114,6 +114,29 @@ text 120 0 120 18 "64" 15 semibold #ECEEF2 right
 )");
 }
 
+TEST_CASE("paint: bipolar fader fills from the middle", "[unit][presentation]") {
+    for (const bool vertical : {true, false}) {
+        auto s = vertical ? staticInput(64, 240, "Vol", "vertical")
+                          : staticInput(240, 64, "Vol", "horizontal");
+        s.fillCentre = true;
+        const auto at = [&](float v) {
+            return paintDynamic(painter("fader"), dynamicInput(s, v, ControlVisualState::idle, ""));
+        };
+        const auto up = at(0.75F);
+        const auto down = at(0.25F);
+        CHECK(up != down);
+        CHECK(at(0.5F).find("fill #38C8F0") == std::string::npos);  // no fill at the middle
+        CHECK(at(0.5F).find("#A9AEB8") != std::string::npos);       // the centre tick
+        if (vertical) {
+            CHECK(up.starts_with("rrect 12 69 40 51 r4 fill #38C8F0"));     // 120 up to 69
+            CHECK(down.starts_with("rrect 12 120 40 51 r4 fill #38C8F0"));  // 120 down to 171
+        } else {
+            CHECK(up.starts_with("rrect 120 22 60 38 r4 fill #38C8F0"));
+            CHECK(down.starts_with("rrect 60 22 60 38 r4 fill #38C8F0"));
+        }
+    }
+}
+
 TEST_CASE("paint: Button snapshots", "[unit][presentation]") {
     const Spec c{"button", "momentary", 88, 56, "Go"};
     CHECK(stat(c) == R"(rect 0 0 88 56 fill #0E0F12

@@ -160,6 +160,7 @@ ResolvedTheme builtinDark() {
         {"component.chrome.toolbarHeight", 52.0F},
         {"component.chrome.paletteWidth", 196.0F},
         {"component.chrome.paletteTile", 76.0F},
+        {"component.chrome.paletteIcon", 28.0F},
         {"component.chrome.inspectorWidth", 320.0F},
         {"component.chrome.sectionHeaderHeight", 32.0F},
         {"component.chrome.rowHeight", 44.0F},
