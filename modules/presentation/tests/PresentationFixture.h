@@ -2,9 +2,12 @@
 
 // Shared by the performance and library tests: a real AppFacade over in-memory ports.
 
+#include "InMemoryRuntimeStateStore.h"
+#include "InMemorySettingsStore.h"
 #include "ManualClock.h"
 
 #include "ms/application/AppFacade.h"
+#include "ms/application/NetworkMidiSession.h"
 #include "ms/controls/BuiltinControls.h"
 #include "ms/design/Theme.h"
 #include "ms/presentation/ModelDeps.h"
@@ -125,11 +128,16 @@ struct Fixture : Registries {
     PainterRegistry painters;
     MemoryRepository repository;
     NoKeepAwake keepAwake;
+    storage::InMemorySettingsStore settings;
+    storage::InMemoryRuntimeStateStore runtimeState;
+    application::UnavailableNetworkMidiSession network;
     NoPorts ports;
     routing::Router router{ports, ports, ports, ports};
     application::AppFacade facade;
 
-    Fixture() : facade{{repository, router, types, behaviors, clock, keepAwake}} {
+    Fixture()
+        : facade{{repository, router, types, behaviors, clock, keepAwake, settings, runtimeState,
+                  network}} {
         registerBuiltinPainters(painters);
     }
 

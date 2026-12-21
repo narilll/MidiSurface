@@ -492,4 +492,10 @@ void Engine::setPosition(const model::ControlId& control, std::string_view chann
     }
 }
 
+// ponytail: contract stub, R2-02 replaces it
+void Engine::wheel(const model::ControlId& /*control*/, const WheelEvent& /*event*/) {}
+
+// ponytail: contract stub, R2-02 replaces it
+void Engine::resetSentState() {}
+
 }  // namespace ms::control_engine

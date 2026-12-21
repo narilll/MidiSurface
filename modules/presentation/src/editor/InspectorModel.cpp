@@ -45,4 +45,14 @@ foundation::Result<void> InspectorModel::set(std::string_view key, std::string_v
     return m.facade.execute(*command.value());
 }
 
+// --- R2-06 ---
+
+// ponytail: contract stub, R2-06 replaces it
+void InspectorModel::setSelection(const std::vector<model::ControlId>& controls) {
+    setSelection(controls.size() == 1 ? std::optional{controls.front()} : std::nullopt);
+}
+
+// ponytail: contract stub, R2-06 replaces it
+std::string InspectorModel::title() const { return {}; }
+
 }  // namespace ms::presentation

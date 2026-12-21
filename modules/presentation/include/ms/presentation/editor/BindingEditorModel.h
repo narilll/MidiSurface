@@ -42,6 +42,17 @@ public:
     [[nodiscard]] foundation::Result<void> update(std::size_t index, const Row& row);
     [[nodiscard]] foundation::Result<void> remove(std::size_t index);
 
+    // MIDI learn (UX-LEARN-01..05, R2-06); a selection change cancels.
+    struct LearnView {
+        bool armed = false;
+        std::optional<std::size_t> row;  // armed row; nullopt: a new binding
+        std::string text;                // "Waiting for MIDI…", "No MIDI input connected", ...
+        friend bool operator==(const LearnView&, const LearnView&) = default;
+    };
+    [[nodiscard]] foundation::Result<void> learn(std::optional<std::size_t> row);  // nullopt: new
+    void cancelLearn();
+    [[nodiscard]] LearnView learnView() const;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

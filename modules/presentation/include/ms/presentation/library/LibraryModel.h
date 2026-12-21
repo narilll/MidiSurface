@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ms::presentation {
@@ -35,6 +36,20 @@ public:
     [[nodiscard]] foundation::Result<void> open(std::size_t index, application::Mode target);
     [[nodiscard]] foundation::Result<void> create(std::string name);
     [[nodiscard]] foundation::Result<void> remove(std::size_t index);
+
+    // Round 2 (R2-07). Indexes are into items().
+    [[nodiscard]] foundation::Result<model::ProjectId>
+    createUntitled();  // "Untitled", "Untitled 2"
+    [[nodiscard]] foundation::Result<void> rename(std::size_t index, std::string_view name);
+    [[nodiscard]] foundation::Result<model::ProjectId> duplicate(std::size_t index);
+    [[nodiscard]] foundation::Result<application::ImportResult>
+    importBytes(std::string_view bytes, application::ImportMode mode);
+    [[nodiscard]] foundation::Result<std::string> exportBytes(std::size_t index);
+    // The name with each of /\:*?"<>| replaced by '-', plus ".midisurface".
+    [[nodiscard]] std::string exportFileName(std::size_t index) const;
+    [[nodiscard]] std::optional<std::size_t> indexOf(const model::ProjectId& id) const;
+    // Issue dialog lines (UX-LIB-13): "path: message" per issue, "(file)" for an empty path.
+    [[nodiscard]] static std::vector<std::string> issueLines(const foundation::Error& error);
 
 private:
     struct Impl;

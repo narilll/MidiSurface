@@ -113,4 +113,18 @@ foundation::Result<void> BindingEditorModel::remove(std::size_t index) {
     return impl_->replace(*c, std::move(list));
 }
 
+// --- R2-06 ---
+
+// ponytail: contract stub, R2-06 replaces it
+foundation::Result<void> BindingEditorModel::learn(std::optional<std::size_t> /*row*/) {
+    return foundation::Error{
+        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+}
+
+// ponytail: contract stub, R2-06 replaces it
+void BindingEditorModel::cancelLearn() {}
+
+// ponytail: contract stub, R2-06 replaces it
+BindingEditorModel::LearnView BindingEditorModel::learnView() const { return {}; }
+
 }  // namespace ms::presentation

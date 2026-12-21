@@ -43,6 +43,9 @@ public:
     [[nodiscard]] std::optional<EndpointRef> selectedOutput() const;
     [[nodiscard]] PortStatus inputStatus() const;
     [[nodiscard]] PortStatus outputStatus() const;
+    // +1 each time a selected endpoint becomes connected, by select or by reconnect (R2-02); the
+    // facade resets the engine's sent state when it changes.
+    [[nodiscard]] std::uint32_t connectionEpoch() const;
 
     // Encodes with Midi1Codec and sends to the selected output and the virtual source.
     void send(const midi::MidiEvent& event) noexcept;

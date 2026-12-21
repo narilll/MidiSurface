@@ -5,6 +5,8 @@
 #include "FakeKeepAwake.h"
 #include "FakeVirtualEndpointHost.h"
 #include "InMemoryProjectRepository.h"
+#include "InMemoryRuntimeStateStore.h"
+#include "InMemorySettingsStore.h"
 #include "ManualClock.h"
 #include "RecordingMidiSender.h"
 #include "RecordingMidiSink.h"
@@ -117,8 +119,8 @@ namespace {
 struct FacadeRig : Types {
     FacadeRig() {
         static_cast<void>(router.openVirtualPorts("MidiSurface"));
-        app = std::make_unique<application::AppFacade>(
-            application::AppFacade::Deps{repo, router, types, behaviors, clock, keepAwake});
+        app = std::make_unique<application::AppFacade>(application::AppFacade::Deps{
+            repo, router, types, behaviors, clock, keepAwake, settings, runtimeState, network});
         const auto listed = app->listProjects();  // seeds "Demo"
         REQUIRE(listed.ok());
         REQUIRE(listed.value().size() == 1);
@@ -145,6 +147,9 @@ struct FacadeRig : Types {
     foundation::ManualClock clock;
     application::FakeKeepAwake keepAwake;
     application::InMemoryProjectRepository repo;
+    storage::InMemorySettingsStore settings;
+    storage::InMemoryRuntimeStateStore runtimeState;
+    application::UnavailableNetworkMidiSession network;
     std::unique_ptr<application::AppFacade> app;
 };
 

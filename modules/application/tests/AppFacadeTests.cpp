@@ -1,7 +1,10 @@
 #include "FakeEndpointDirectory.h"
 #include "FakeKeepAwake.h"
+#include "FakeNetworkMidiSession.h"
 #include "FakeVirtualEndpointHost.h"
 #include "InMemoryProjectRepository.h"
+#include "InMemoryRuntimeStateStore.h"
+#include "InMemorySettingsStore.h"
 #include "ManualClock.h"
 #include "RecordingMidiSender.h"
 #include "ScriptedMidiReceiver.h"
@@ -28,8 +31,8 @@ struct Rig {
     Rig() {
         controls::registerBuiltinControls(types, behaviors);
         static_cast<void>(router.openVirtualPorts("MidiSurface"));
-        app = std::make_unique<AppFacade>(
-            AppFacade::Deps{repo, router, types, behaviors, clock, keepAwake});
+        app = std::make_unique<AppFacade>(AppFacade::Deps{
+            repo, router, types, behaviors, clock, keepAwake, settings, runtimeState, network});
     }
 
     // Seeds the library and opens the demo.
@@ -69,6 +72,9 @@ struct Rig {
     foundation::ManualClock clock;
     FakeKeepAwake keepAwake;
     InMemoryProjectRepository repo;
+    storage::InMemorySettingsStore settings;
+    storage::InMemoryRuntimeStateStore runtimeState;
+    FakeNetworkMidiSession network;
     std::unique_ptr<AppFacade> app;
 };
 

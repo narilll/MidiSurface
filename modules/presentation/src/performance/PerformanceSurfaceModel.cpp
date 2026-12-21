@@ -223,4 +223,10 @@ bool PerformanceSurfaceModel::connectionProblem() const {
            facade.outputStatus() == routing::PortStatus::missing;
 }
 
+// --- R2-07 ---
+
+// ponytail: contract stub, R2-07 replaces it
+void PerformanceSurfaceModel::wheel(foundation::Point /*viewportPoint*/,
+                                    const control_engine::WheelEvent& /*event*/) {}
+
 }  // namespace ms::presentation
