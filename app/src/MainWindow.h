@@ -33,6 +33,9 @@ private:
     void handleAsyncUpdate() override;
     void timerCallback() override;
     void showMode();
+#if JUCE_DEBUG
+    void debugStart();
+#endif
 
     // The mode view below, the notice overlay above, both filling the window.
     class Root final : public juce::Component {
@@ -40,6 +43,7 @@ private:
         explicit Root(ui_juce::UiDeps deps);
         void setView(std::unique_ptr<juce::Component> view);
         void resized() override;
+        void debugKey(const juce::KeyPress& key);  // the debug screenshot hook
 
     private:
         std::unique_ptr<juce::Component> view_;

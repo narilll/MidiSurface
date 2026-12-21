@@ -25,6 +25,9 @@ MainWindow::MainWindow(ui_juce::UiDeps deps)
     setResizable(true, false);
     centreWithSize(1024, 768);
 #endif
+#if JUCE_DEBUG
+    debugStart();
+#endif
     changed_ = deps.facade.changed.connect([this] {
         if (deps_.facade.mode() != shownMode_) {
             triggerAsyncUpdate();
@@ -39,6 +42,62 @@ MainWindow::~MainWindow() {
     clearContentComponent();
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
+
+#if JUCE_DEBUG
+// Screenshot hook for the simulator, which has no input tool here (debug builds only):
+// MS_DEBUG_START=edit|performance opens the first project in that mode, MS_DEBUG_SELECT=1 then
+// selects all, MS_DEBUG_PANEL=connections opens Connections, MS_DEBUG_SIZE=WxH sizes the macOS
+// window, MS_DEBUG_SNAPSHOT=<file.png> writes the window content 3 s after start (the window may
+// be off screen). Pass them with SIMCTL_CHILD_ on `xcrun simctl launch`.
+void MainWindow::debugStart() {
+    const auto env = [](const char* name) {
+        return juce::SystemStats::getEnvironmentVariable(name, {});
+    };
+    if (const auto size = env("MS_DEBUG_SIZE"); size.containsChar('x')) {
+        centreWithSize(size.upToFirstOccurrenceOf("x", false, false).getIntValue(),
+                       size.fromFirstOccurrenceOf("x", false, false).getIntValue());
+    }
+    if (const auto start = env("MS_DEBUG_START"); start.isNotEmpty()) {
+        auto& f = deps_.facade;
+        if (const auto list = f.listProjects(); list.ok() && !list.value().empty()) {
+            static_cast<void>(f.openProject(list.value().front().id,
+                                            start == "performance" ? application::Mode::performance
+                                                                   : application::Mode::edit));
+        }
+    }
+    juce::Timer::callAfterDelay(1500, [safe = juce::Component::SafePointer<MainWindow>(this),
+                                       select = env("MS_DEBUG_SELECT"),
+                                       panel = env("MS_DEBUG_PANEL")] {
+        if (safe == nullptr || safe->root_ == nullptr) {
+            return;
+        }
+        if (select.isNotEmpty()) {
+            safe->root_->debugKey(juce::KeyPress('A', juce::ModifierKeys::commandModifier, 0));
+        }
+        if (panel == "connections") {
+            safe->root_->debugKey(juce::KeyPress(
+                'K', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0));
+        }
+    });
+    if (const auto file = env("MS_DEBUG_SNAPSHOT"); file.isNotEmpty()) {
+        juce::Timer::callAfterDelay(
+            3000, [safe = juce::Component::SafePointer<MainWindow>(this), file] {
+                if (safe != nullptr) {
+                    // Off the desktop the whole window paints, even where the screen hides it.
+                    auto* content = safe->getContentComponent();
+                    const auto bounds = content->getScreenBounds();
+                    content->removeFromDesktop();
+                    content->setBounds(bounds.withZeroOrigin());
+                    const auto image =
+                        content->createComponentSnapshot(content->getLocalBounds(), true, 2.F);
+                    juce::File{file}.deleteFile();
+                    juce::FileOutputStream out(juce::File{file});
+                    juce::PNGImageFormat().writeImageToStream(image, out);
+                }
+            });
+    }
+}
+#endif
 
 void MainWindow::closeButtonPressed() {
     if (auto* application = juce::JUCEApplicationBase::getInstance()) {
@@ -94,6 +153,12 @@ void MainWindow::Root::setView(std::unique_ptr<juce::Component> view) {
     addAndMakeVisible(*view_);
     overlay_.toFront(false);
     resized();
+}
+
+void MainWindow::Root::debugKey(const juce::KeyPress& key) {
+    if (view_ != nullptr) {
+        view_->keyPressed(key);
+    }
 }
 
 void MainWindow::Root::resized() {

@@ -25,7 +25,8 @@ struct NoticeOverlay::Impl {
 
     int pad() const { return static_cast<int>(deps.theme.number("space.3")); }
 
-    // Banners under the top bar, toasts above the bottom capsule row (UX-RESP-16).
+    // Banners centred under the top bar, toasts above the bottom capsule row (UX-RESP-16), both at
+    // most toastMaxWidth wide so they stay between the floating panels.
     std::vector<Placed> layout() const {
         std::vector<Placed> out;
         const auto frame = screenFrameOf(owner, deps.theme);
@@ -33,14 +34,14 @@ struct NoticeOverlay::Impl {
         const auto h = static_cast<int>(deps.theme.number("component.chrome.toastMinHeight"));
         const auto maxW = static_cast<int>(deps.theme.number("component.chrome.toastMaxWidth"));
         const auto gap = static_cast<int>(deps.theme.number("space.2"));
+        const auto body = toJuce(frame.body);
+        const auto w = std::min(maxW, body.getWidth());
         int y = bar.getBottom() + gap;
         for (std::size_t i = 0; i < model.banners().size(); ++i) {
-            out.push_back({{bar.getX(), y, bar.getWidth(), h}, i, true});
+            out.push_back({{body.getCentreX() - (w / 2), y, w, h}, i, true});
             y += h + gap;
         }
-        const auto body = toJuce(frame.body);
         int bottom = toJuce(frame.bottomBar).getY() - gap;
-        const auto w = std::min(maxW, body.getWidth());
         for (std::size_t i = model.toasts().size(); i-- > 0;) {
             out.push_back({{body.getCentreX() - (w / 2), bottom - h, w, h}, i, false});
             bottom -= h + gap;
