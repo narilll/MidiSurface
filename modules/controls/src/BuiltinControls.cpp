@@ -73,6 +73,9 @@ PropertyDescriptor integer(std::string key, std::string label, std::int64_t def,
 PropertyDescriptor boolean(std::string key, std::string label) {
     return descriptor(std::move(key), std::move(label), PropertyType::boolean, false);
 }
+PropertyDescriptor doubleTapReset(bool def) {
+    return descriptor("doubleTapReset", "Double-tap to reset", PropertyType::boolean, def);
+}
 PropertyDescriptor choice(std::string key, std::string label, std::string def,
                           std::vector<std::string> allowed) {
     auto d =
@@ -105,7 +108,7 @@ registry::ControlTypeDefinition knobType() {
             "Knob",
             {{"value", ChannelKind::continuous}},
             {label(), displayMin(), displayMax(), decimals(), unit(), defaultValue(), sensitivity(),
-             touchMode("relative"), boolean("invert", "Invert")},
+             touchMode("relative"), boolean("invert", "Invert"), doubleTapReset(true)},
             {"color", "showValue", "font", "fillOrigin"},
             {88, 106},
             {56, 74},
@@ -118,7 +121,7 @@ registry::ControlTypeDefinition faderType() {
             {{"value", ChannelKind::continuous}},
             {label(), choice("orientation", "Orientation", "vertical", {"vertical", "horizontal"}),
              displayMin(), displayMax(), decimals(), unit(), defaultValue(), sensitivity(),
-             touchMode("absolute"), boolean("invert", "Invert")},
+             touchMode("absolute"), boolean("invert", "Invert"), doubleTapReset(false)},
             {"color", "showValue", "font", "fillOrigin"},
             {64, 240},
             {44, 44},
@@ -145,7 +148,8 @@ registry::ControlTypeDefinition xyPadType() {
             {label(), displayMin("displayMinX"), displayMax("displayMaxX"),
              displayMin("displayMinY"), displayMax("displayMaxY"), decimals(), unit(),
              defaultValue("defaultX", 0.5), defaultValue("defaultY", 0.5), sensitivity(),
-             touchMode("absolute"), boolean("invertX", "Invert X"), boolean("invertY", "Invert Y")},
+             touchMode("absolute"), boolean("invertX", "Invert X"), boolean("invertY", "Invert Y"),
+             doubleTapReset(true)},
             {"color", "showValue", "font"},
             {240, 258},
             {120, 138},
@@ -229,10 +233,11 @@ double fineFactor(const PointerEvent& ev, PointerState& st) {
     return ev.modifiers.shift || st.fine ? kFineFactor : 1;
 }
 
-// Reset to default (UX-CTL-08) on a `down` that is ⌥-click or, where allowed, a double-tap; the
-// rest of that gesture does nothing.
+// Reset to default (UX-CTL-08) on a `down` that is ⌥-click or, when `doubleTapReset` is on, a
+// double-tap; the rest of that gesture does nothing.
 std::optional<BehaviorOutput> reset(const PointerEvent& ev, const BehaviorContext& ctx,
-                                    PointerState& st, std::size_t channels, bool onDoubleTap) {
+                                    PointerState& st, std::size_t channels) {
+    const bool onDoubleTap = registry::effectiveBool(ctx.type, ctx.control.props, "doubleTapReset");
     if (ev.phase != PointerPhase::down || !(ev.modifiers.alt || (onDoubleTap && ctx.doubleTap))) {
         return std::nullopt;
     }
@@ -258,7 +263,7 @@ class KnobBehavior final : public ControlBehavior {
 public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
-        if (auto r = reset(ev, ctx, st, 1, true)) {
+        if (auto r = reset(ev, ctx, st, 1)) {
             return *r;
         }
         if (ev.phase == PointerPhase::up || st.ignore) {
@@ -302,8 +307,7 @@ class FaderBehavior final : public ControlBehavior {
 public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
-        // ⌥-click; a bipolar fader (fillOrigin center) also double-tap, for touch (UX-CTL-08)
-        if (auto r = reset(ev, ctx, st, 1, ctx.control.style.fillOrigin == "center")) {
+        if (auto r = reset(ev, ctx, st, 1)) {
             return *r;
         }
         if (ev.phase == PointerPhase::up || st.ignore) {
@@ -331,7 +335,7 @@ class XyPadBehavior final : public ControlBehavior {
 public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
-        if (auto r = reset(ev, ctx, st, 2, true)) {
+        if (auto r = reset(ev, ctx, st, 2)) {
             return *r;
         }
         if (ev.phase == PointerPhase::up || st.ignore) {

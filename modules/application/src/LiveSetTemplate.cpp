@@ -105,6 +105,7 @@ struct Builder {
         auto& c = add("fader", name, at, std::move(props));
         c.style.color = "palette.white";
         if (bipolar) {
+            c.props = c.props.with("doubleTapReset", true);
             c.style.fillOrigin = "center";
         }
         bind(c, "value", message);
@@ -198,6 +199,7 @@ void play(Builder& b) {
     pitch.props = pitch.props.with("defaultValue", 8192.0 / 16383.0)
                       .with("displayMin", -8192.0)
                       .with("displayMax", 8191.0);
+    pitch.props = pitch.props.with("doubleTapReset", true);
     pitch.style.fillOrigin = "center";
     b.legend("Mod", {496, 472, 504, 24});
     b.fader("Mod", "", Builder::cc(1), {496, 504, 504, 112}, true);

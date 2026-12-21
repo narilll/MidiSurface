@@ -375,6 +375,7 @@ Rotary control with end stops. Channels: `value` (`continuous`, 0–1).
 | `sensitivity` | number | `1` | 0.1–10 | MVP | B8 |
 | `touchMode` | string | `"relative"` | `absolute` \| `relative` | MVP | B12 |
 | `invert` | boolean | `false` | | MVP | B9 |
+| `doubleTapReset` | boolean | `true` | double-tap returns to `defaultValue` (UX-CTL-08) | MVP | B7 |
 | `curve` | string | `"linear"` | curve set | V1 | B10 |
 | `steps` | integer | `0` | 0 or 2–1024 | V1 | B11 |
 
@@ -414,6 +415,7 @@ Linear control; vertical and horizontal faders are one type. Channels: `value` (
 | `sensitivity` | number | `1` | 0.1–10 | MVP | B8 |
 | `touchMode` | string | `"absolute"` | `absolute` \| `relative` | MVP | B12 |
 | `invert` | boolean | `false` | | MVP | B9 |
+| `doubleTapReset` | boolean | `false` | double-tap returns to `defaultValue` (UX-CTL-08) | MVP | B7 |
 | `curve` | string | `"linear"` | curve set | V1 | B10 |
 | `steps` | integer | `0` | 0 or 2–1024 | V1 | B11 |
 
@@ -446,6 +448,7 @@ Two-dimensional pad. Channels: `x` (`continuous`, 0 = left, 1 = right), `y` (`co
 | `sensitivity` | number | `1` | 0.1–10 | MVP | B8 |
 | `touchMode` | string | `"absolute"` | `absolute` \| `relative` | MVP | B12 |
 | `invertX`, `invertY` | boolean | `false` | | MVP | B9 |
+| `doubleTapReset` | boolean | `true` | double-tap returns to `defaultX`, `defaultY` (UX-CTL-08) | MVP | B7 |
 | `curve` | string | `"linear"` | curve set; both axes | V1 | B10 |
 | `steps` | integer | `0` | 0 or 2–1024; both axes | V1 | B11 |
 

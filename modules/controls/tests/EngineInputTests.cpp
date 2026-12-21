@@ -264,12 +264,10 @@ TEST_CASE("engine: alt-click resets knob, fader and xyPad and ignores the rest o
     CHECK(k.value("k") == Approx(0.25));
 }
 
-TEST_CASE("engine: bipolar fader double-tap resets to the centre, CC 64; plain fader does not",
+TEST_CASE("engine: doubleTapReset on a fader resets to the centre, CC 64; default does not",
           "[unit][controls]") {
     Rig r;
-    auto bipolar = control("b", "fader", {{"defaultValue", 64.0 / 127.0}});
-    bipolar.style.fillOrigin = "center";
-    r.add(bipolar);
+    r.add(control("b", "fader", {{"defaultValue", 64.0 / 127.0}, {"doubleTapReset", true}}));
     r.bind("b", "value", Direction::out, TargetKind::cc, 1, 7);
     r.add(control("p", "fader", {{"defaultValue", 64.0 / 127.0}}));
     r.publish();
@@ -360,4 +358,22 @@ TEST_CASE("engine: a touch held still for kFineHold drags fine", "[unit][control
     r.clock.advance(600ms);
     pointer(r, "k", PointerPhase::move, 50, 70);
     CHECK(r.value("k") == Approx(0.0635 + 0.15));
+}
+
+TEST_CASE(
+    "engine: knob double-tap resets by default, not with doubleTapReset false; alt still does",
+    "[unit][controls]") {
+    Rig r;
+    r.add(control("k", "knob", {{"defaultValue", 0.25}}));
+    r.add(control("n", "knob", {{"defaultValue", 0.25}, {"doubleTapReset", false}}));
+    r.publish();
+    for (const char* id : {"k", "n"}) {
+        r.engine.setPosition(model::ControlId{id}, "value", 1);
+        tap(r, id, 0, 254, {}, kFader);
+        tap(r, id, 0, 254, {}, kFader);
+    }
+    CHECK(r.value("k") == Approx(0.25));
+    CHECK(r.value("n") != Approx(0.25));
+    pointer(r, "n", PointerPhase::down, 0, 0, PointerKind::mouse, {.alt = true});
+    CHECK(r.value("n") == Approx(0.25));
 }
