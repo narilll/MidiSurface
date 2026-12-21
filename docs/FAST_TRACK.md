@@ -237,9 +237,11 @@ Round-1 review findings (all closed except those below)
 Round-2 review findings (fast2/review.md, fast2/fix-report.md)
 - ~~1, 2, 3, 4, 5, 6, 7, 8, 9~~ fixed in commits 442810c, c39bb0b, fc47da2. The fix report covers
   1-8 only; 9 is closed by the fix for 1. Item 4 has no UI test (no JUCE harness).
-- ~~10, 11, 12, 13~~ fixed in C-02 (fast3/C-02-report.md): page clamped in `publish`; network
-  session keeps the system connection policy; Files exposure keys removed; view literals are tokens
-  (`kWheelScale` stays a calibrated constant).
+- ~~10, 11, 12, 13~~ fixed in C-02 (fast3/C-02-report.md), merge d5d870f: 10 page clamped in
+  `publish` (c2cbafe); 11 network session keeps the system connection policy (56840bf); 12 Files
+  exposure keys removed (44161d0); 13 view literals are tokens (629b741; `kWheelScale` stays a
+  calibrated constant). Open question from C-02: on iOS the recovery copy is now in the app
+  container only; if it must be user-reachable, the app needs a share-sheet offer after a failed save.
 
 Left by the round-2 integration pass (fast2/integration-report.md)
 - No stubs and no `[.pending]` tests remain.
@@ -254,8 +256,27 @@ Left by the round-2 integration pass (fast2/integration-report.md)
 - `EditorCanvasModel` still prunes the selection lazily; the facade no longer emits `changed`
   with a closed project in edit mode, so it could prune in the slot.
 
-Not run today
-- clang-tidy (`MS_CLANG_TIDY=OFF` throughout).
-- Coverage gate.
-- BACKLOG.md status register not updated; the folded tasks are still `todo`.
+Closed by the cleanup of 2026-12-21 (fast3)
+- ~~Coverage gate~~ passes: `ctest --preset macos-coverage` exit 0, every pure module at or above 90 %
+  lines and 80 %; tests only, merge 79e280e (fast3/C-03-report.md). Branch margin is about 2 points
+  in storage, application and presentation, so a new untested branch there trips the gate.
+- ~~BACKLOG.md status register not updated~~ done in the commit that adds the rows for every
+  folded task; none is `done` (see below), and the hand-off files are `docs/gates/G1-2026-12-21.md`
+  and `docs/device-tests/2026-12-21-ipad.md`.
 
+Still open after the cleanup
+- GCC and MSVC portability: fixes made in C-01 (merge d90f33a: `PointerState` members initialised,
+  float literals in the built-in theme) but neither compiler is available locally; the CI jobs
+  Linux GCC and Windows MSVC must confirm them. Not struck until they do.
+- clang-tidy is not clean (fast3/tidy-report.md): 14 `FAST: fix clang-tidy findings` commits
+  (90915ed to 584bed0) applied the automatic fixes, 309 diagnostic
+  lines remain (unchecked optional access in tests, recursion over the control tree, `snprintf`
+  family, cognitive complexity of test cases, others). Owner decision needed: per-check exclusions
+  in `.clang-tidy`, a larger NOLINT budget, or rewrites. Also, on a host whose Homebrew llvm@22
+  expects a missing SDK (`MacOSX27.sdk`) the committed `macos-debug` preset (`MS_CLANG_TIDY=ON`) does
+  not build: every translation unit fails in clang-tidy; `-DMS_CLANG_TIDY=OFF` or
+  `-DCMAKE_OSX_SYSROOT=` works around it (`cmake/ClangTools.cmake` comment is wrong for this host).
+- Sanitizers (asan, tsan) were not run on the fast-track code.
+- No task is `done`: Definition of done 4, 5 and 7 are open for all of them.
+- One run of the integration test "survive a second CompositionRoot" failed once and passed on
+  rerun (C-02 report): possibly flaky.
