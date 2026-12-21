@@ -44,6 +44,13 @@ struct Notice {
     friend bool operator==(const Notice&, const Notice&) = default;
 };
 
+// The last device arrival or removal (UX-NOTE-03): "<name> connected" / "<name> disconnected".
+struct DeviceEvent {
+    std::string text;
+    foundation::TimePoint time;
+    friend bool operator==(const DeviceEvent&, const DeviceEvent&) = default;
+};
+
 // Import of a project file whose id exists already (UX-LIB-10).
 enum class ImportMode : std::uint8_t { refuseExisting, keepBoth, replace };
 
@@ -141,6 +148,13 @@ public:
     [[nodiscard]] std::optional<routing::EndpointRef> selectedOutput() const;
     [[nodiscard]] routing::PortStatus inputStatus() const;
     [[nodiscard]] routing::PortStatus outputStatus() const;
+    // Router::sentCount / receivedCount (activity indicators, UX-CONN-03).
+    [[nodiscard]] std::uint64_t outputActivity() const;
+    [[nodiscard]] std::uint64_t inputActivity() const;
+    // UX-NOTE-03: devices (by endpoint name, own virtual ports excluded) that appeared or went
+    // since start-up. Each raises a "deviceConnected"/"deviceDisconnected" notice outside
+    // Performance and becomes the last device event (the Performance capsule text).
+    [[nodiscard]] std::optional<DeviceEvent> lastDeviceEvent() const;
 
     // false and a notice on failure; retries while failing add no further notice.
     [[nodiscard]] bool saveNow();
@@ -175,7 +189,8 @@ public:
     // Devices and session (R2-04).
     // Performance input, like pointer; `event` is control-local.
     void wheel(const model::ControlId& control, const control_engine::WheelEvent& event);
-    // Default endpoints of the device settings, used for projects without a mapping.
+    // Default endpoints of the device settings, used for projects without a mapping; a stored
+    // null reads as routing::allDevices() (MIDI_SPEC.md §12.6).
     [[nodiscard]] foundation::Result<void>
     setDefaultEndpoints(const std::optional<routing::EndpointRef>& input,
                         const std::optional<routing::EndpointRef>& output);

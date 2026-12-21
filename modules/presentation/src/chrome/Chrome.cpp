@@ -148,9 +148,12 @@ std::vector<PortChoice> portChoices(const std::vector<routing::EndpointInfo>& en
     const auto isSelected = [&selected](const routing::EndpointRef& r) {
         return selected && selected->identifier == r.identifier;
     };
-    std::vector<PortChoice> out{{std::nullopt, "None", !selected}};
-    if (selected && std::none_of(listed.begin(), listed.end(),
-                                 [&](const auto& e) { return isSelected(e.ref); })) {
+    const bool all = selected && routing::isAllDevices(*selected);
+    std::vector<PortChoice> out{{std::nullopt, "None", !selected},
+                                {routing::allDevices(), "All devices", all}};
+    if (selected && !all && std::none_of(listed.begin(), listed.end(), [&](const auto& e) {
+            return isSelected(e.ref);
+        })) {
         out.push_back({selected, selected->name + " (not connected)", true});
     }
     for (const auto& e : listed) {

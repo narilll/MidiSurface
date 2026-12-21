@@ -30,6 +30,15 @@ std::optional<routing::EndpointRef> toRouting(const std::optional<storage::Endpo
     return routing::EndpointRef{e->identifier, e->name};
 }
 
+// A null default endpoint means All devices (MIDI_SPEC.md §12.6).
+std::optional<storage::EndpointRef> orAll(const std::optional<storage::EndpointRef>& e) {
+    if (e) {
+        return e;
+    }
+    const auto all = routing::allDevices();
+    return storage::EndpointRef{all.identifier, all.name};
+}
+
 // DATA_MODEL §9.1 / §8: continuous channels, and binary ones of a toggle; never gates.
 bool persistent(const model::Project& project, const registry::ControlTypeRegistry& types,
                 const mapping::ChannelInfo& channel) {
@@ -62,9 +71,9 @@ storage::PortEndpoints* AppFacade::Impl::mapping() {
 
 void AppFacade::Impl::applyEndpoints() {
     const auto* stored = mapping();
-    const auto wanted = stored != nullptr
-                            ? *stored
-                            : storage::PortEndpoints{settings.defaultInput, settings.defaultOutput};
+    const auto wanted = stored != nullptr ? *stored
+                                          : storage::PortEndpoints{orAll(settings.defaultInput),
+                                                                   orAll(settings.defaultOutput)};
     selecting = true;
     static_cast<void>(deps.router.selectInput(toRouting(wanted.input)));
     static_cast<void>(deps.router.selectOutput(toRouting(wanted.output)));
@@ -99,16 +108,46 @@ void AppFacade::Impl::storeSelection(bool input) {
         const auto& project = doc().current();
         auto& ports = settings.projects[project.id.value()];
         // First choice for this project: the other direction keeps what it uses now, the default.
-        auto& stored =
-            ports
-                .try_emplace(project.defaults.port.value(),
-                             storage::PortEndpoints{settings.defaultInput, settings.defaultOutput})
-                .first->second;
+        auto& stored = ports
+                           .try_emplace(project.defaults.port.value(),
+                                        storage::PortEndpoints{orAll(settings.defaultInput),
+                                                               orAll(settings.defaultOutput)})
+                           .first->second;
         (input ? stored.input : stored.output) = selected;
     } else {
         (input ? settings.defaultInput : settings.defaultOutput) = selected;
     }
     static_cast<void>(saveSettings());
+}
+
+void AppFacade::Impl::updateDevices(bool announce) {
+    std::set<std::string> now;
+    for (const auto& e : deps.router.endpoints()) {
+        if (!e.ownVirtual) {
+            now.insert(e.ref.name);
+        }
+    }
+    const auto raise = [&](const std::string& name, bool connected) {
+        lastDevice =
+            DeviceEvent{name + (connected ? " connected" : " disconnected"), deps.clock.now()};
+        if (mode != Mode::performance) {  // the capsule shows it there (UX-NOTE-03)
+            notice(Notice::Severity::info, lastDevice->text,
+                   connected ? "deviceConnected" : "deviceDisconnected");
+        }
+    };
+    if (announce) {
+        for (const auto& name : now) {
+            if (!devices.contains(name)) {
+                raise(name, true);
+            }
+        }
+        for (const auto& name : devices) {
+            if (!now.contains(name)) {
+                raise(name, false);
+            }
+        }
+    }
+    devices = std::move(now);
 }
 
 foundation::Result<void> AppFacade::Impl::saveSettings() {
@@ -196,8 +235,10 @@ AppFacade::AppFacade(Deps deps) : impl_(std::make_unique<Impl>(deps)) {
             impl_->rematch();
         }
         impl_->checkEpoch();
+        impl_->updateDevices(true);
         changed.emit();
     });
+    d.updateDevices(false);  // the list at start-up raises nothing
     d.networkChanged = deps.network.changed.connect([this] { changed.emit(); });
     // ponytail: only "on" is applied; "off" would switch off a session another app may own (macOS)
     if (d.settings.networkSessionEnabled) {
@@ -500,6 +541,12 @@ routing::PortStatus AppFacade::inputStatus() const { return impl_->deps.router.i
 
 routing::PortStatus AppFacade::outputStatus() const { return impl_->deps.router.outputStatus(); }
 
+std::uint64_t AppFacade::outputActivity() const { return impl_->deps.router.sentCount(); }
+
+std::uint64_t AppFacade::inputActivity() const { return impl_->deps.router.receivedCount(); }
+
+std::optional<DeviceEvent> AppFacade::lastDeviceEvent() const { return impl_->lastDevice; }
+
 bool AppFacade::saveNow() { return impl_->save().ok(); }
 
 void AppFacade::suspend() {
@@ -546,11 +593,11 @@ AppFacade::setDefaultEndpoints(const std::optional<routing::EndpointRef>& input,
 }
 
 std::optional<routing::EndpointRef> AppFacade::defaultInput() const {
-    return toRouting(impl_->settings.defaultInput);
+    return toRouting(orAll(impl_->settings.defaultInput));
 }
 
 std::optional<routing::EndpointRef> AppFacade::defaultOutput() const {
-    return toRouting(impl_->settings.defaultOutput);
+    return toRouting(orAll(impl_->settings.defaultOutput));
 }
 
 NetworkMidiSession& AppFacade::networkSession() { return impl_->deps.network; }

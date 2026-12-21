@@ -46,7 +46,8 @@ TEST_CASE("application: the endpoint choice of a project survives a new facade",
           storage::PortEndpoints{stored(kSynthIn), stored(kSynthOut)});
     CHECK_FALSE(rig.settings.stored.defaultInput.has_value());
     REQUIRE(rig.app->closeProject().ok());
-    CHECK_FALSE(rig.app->selectedInput().has_value());  // the library uses the (empty) defaults
+    // The library uses the defaults: none stored means All devices (MIDI_SPEC.md §12.6).
+    CHECK(rig.app->selectedInput() == routing::allDevices());
 
     rig.restart();
     rig.openDemo(Mode::performance);
@@ -67,8 +68,8 @@ TEST_CASE("application: closing never signals a change while a closed project lo
             ++open;  // reading project() here crashed when the history was already gone
         }
     });
-    REQUIRE(rig.app->closeProject().ok());  // the defaults (none) replace the project's input
-    CHECK_FALSE(rig.app->selectedInput().has_value());
+    REQUIRE(rig.app->closeProject().ok());  // the defaults (All devices) replace the input
+    CHECK(rig.app->selectedInput() == routing::allDevices());
     CHECK(open == 0);
 }
 
@@ -282,4 +283,64 @@ TEST_CASE("application: after a reconnect the same value is sent again", "[unit]
 TEST_CASE("application: the virtual ports report open", "[unit][application]") {
     Rig rig;  // opens them
     CHECK(rig.app->virtualPortsOpen());
+}
+
+// MIDI_SPEC.md §12.6: with no stored choice, every device is used; a device plugged in later too.
+TEST_CASE("application: an unmapped project uses All devices and follows hot-plug",
+          "[unit][application]") {
+    Rig rig;
+    rig.openDemo(Mode::edit);
+    CHECK(rig.app->selectedOutput() == routing::allDevices());
+    CHECK(rig.app->defaultOutput() == routing::allDevices());
+    CHECK(rig.app->outputStatus() == routing::PortStatus::missing);  // nothing plugged yet
+    plug(rig, kSynthOut, routing::Direction::output);
+    CHECK(rig.app->outputStatus() == routing::PortStatus::connected);
+    REQUIRE(rig.sender.opened.size() == 1);
+    CHECK(rig.sender.opened[0] == kSynthOut);
+    CHECK_FALSE(rig.settings.stored.defaultOutput.has_value());  // nothing written
+}
+
+// UX-NOTE-03: one notice per device name, none for the start-up list or the own ports; in
+// Performance only the last device event (the capsule text).
+TEST_CASE("application: devices raise connected and disconnected notices", "[unit][application]") {
+    Rig rig;
+    plug(rig, kPadsIn, routing::Direction::input);
+    rig.restart();  // Pads is in the start-up list
+    while (rig.app->takeNotice()) {
+    }
+    CHECK_FALSE(rig.app->lastDeviceEvent().has_value());
+
+    plug(rig, kSynthIn, routing::Direction::input);
+    plug(rig, kSynthOut, routing::Direction::output);
+    rig.directory.add({{"v-9", "MidiSurface"}, routing::Direction::output, true});
+    auto n = rig.app->takeNotice();
+    REQUIRE(n);
+    CHECK(n->code == "deviceConnected");
+    CHECK(n->text == "Synth connected");
+    CHECK_FALSE(rig.app->takeNotice());  // input and output of Synth: one notice; own: none
+    REQUIRE(rig.app->lastDeviceEvent());
+    CHECK(rig.app->lastDeviceEvent()->text == "Synth connected");
+    CHECK(rig.app->lastDeviceEvent()->time == rig.clock.now());
+
+    rig.openDemo(Mode::performance);
+    rig.clock.advance(5s);
+    rig.directory.remove("201");
+    CHECK_FALSE(rig.app->takeNotice());  // Performance: no toast waits
+    CHECK(rig.app->lastDeviceEvent()->text == "Pads disconnected");
+    CHECK(rig.app->lastDeviceEvent()->time == rig.clock.now());
+}
+
+TEST_CASE("application: activity counts what the selected ports carry", "[unit][application]") {
+    Rig rig;
+    plug(rig, kSynthIn, routing::Direction::input);
+    rig.openDemo(Mode::edit);
+    REQUIRE(rig.app->selectInput(kSynthIn).ok());
+    CHECK(rig.app->inputActivity() == 0);
+    const std::vector<std::uint8_t> cc{0xB0, 1, 2};
+    // The newest handle: All devices had opened Synth before the explicit choice reopened it.
+    rig.receiver.deliver(
+        routing::InputHandle{static_cast<std::uint32_t>(rig.receiver.opened.size())}, cc);
+    rig.app->frame();
+    CHECK(rig.app->inputActivity() == 1);
+    CHECK(rig.app->outputActivity() == 0);
 }

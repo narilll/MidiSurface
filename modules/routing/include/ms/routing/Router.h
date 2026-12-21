@@ -17,6 +17,11 @@ namespace ms::routing {
 
 enum class PortStatus : std::uint8_t { unmapped, connected, missing };
 
+// The "All devices" choice (MIDI_SPEC.md §12.6): every listed endpoint of the direction except
+// the app's own virtual ones. `*` is never a system identifier.
+[[nodiscard]] inline EndpointRef allDevices() { return {"*", "All devices"}; }
+[[nodiscard]] inline bool isAllDevices(const EndpointRef& e) { return e.identifier == "*"; }
+
 // One selected input and one selected output plus the app's own virtual source and destination
 // (fast track: no PortMap of logical ports). Inbound bytes are decoded on the midi-input thread
 // into an SpscQueue per open input and drained on main (WP-01). Every operation: Thread: main.
@@ -40,6 +45,8 @@ public:
     [[nodiscard]] std::vector<EndpointInfo> endpoints() const;
 
     // nullopt = none. Selecting an endpoint that is not present records it as missing.
+    // allDevices() opens every listed endpoint of the direction but the own ones; connected while
+    // at least one is open.
     [[nodiscard]] foundation::Result<void> selectInput(std::optional<EndpointRef> endpoint);
     [[nodiscard]] foundation::Result<void> selectOutput(std::optional<EndpointRef> endpoint);
     [[nodiscard]] std::optional<EndpointRef> selectedInput() const;
@@ -51,8 +58,12 @@ public:
     // note states on an input change would leave held notes without their note off.
     [[nodiscard]] std::uint32_t connectionEpoch() const;
 
-    // Encodes with Midi1Codec and sends to the selected output and the virtual source.
+    // Encodes with Midi1Codec and sends to the selected output(s) and the virtual source.
     void send(const midi::MidiEvent& event) noexcept;
+    // Messages sent while the output was connected / received while the input was connected,
+    // since construction (activity indicators, UX-CONN-03).
+    [[nodiscard]] std::uint64_t sentCount() const;
+    [[nodiscard]] std::uint64_t receivedCount() const;
     // Calls `visit` for every event received since the last drain, in arrival order (selected
     // input, then virtual destination); SysEx and real-time are dropped. Returns the count.
     std::size_t drainInbound(const std::function<void(const midi::MidiEvent&)>& visit);

@@ -124,20 +124,27 @@ TEST_CASE("chrome: endpoint picker lists None, a missing choice, names, then the
         {{"i", "Keys"}, Direction::input, false},
     };
     const auto none = portChoices(eps, Direction::output, std::nullopt);
-    REQUIRE(none.size() == 4);
+    REQUIRE(none.size() == 5);
     CHECK(none[0] == PortChoice{std::nullopt, "None", true});
-    CHECK(none[1].label == "Alpha");
-    CHECK(none[2].label == "Zeta");
-    CHECK(none[3].label == "MidiSurface (this app)");
-    CHECK_FALSE(none[3].selected);
+    CHECK(none[1] == PortChoice{routing::allDevices(), "All devices", false});
+    CHECK(none[2].label == "Alpha");
+    CHECK(none[3].label == "Zeta");
+    CHECK(none[4].label == "MidiSurface (this app)");
+    CHECK_FALSE(none[4].selected);
 
     const auto picked = portChoices(eps, Direction::output, routing::EndpointRef{"b", "Zeta"});
     CHECK_FALSE(picked[0].selected);
-    CHECK(picked[2].selected);
+    CHECK(picked[3].selected);
 
     const auto missing = portChoices(eps, Direction::input, routing::EndpointRef{"x", "Gone"});
-    REQUIRE(missing.size() == 3);
-    CHECK(missing[1] ==
+    REQUIRE(missing.size() == 4);
+    CHECK(missing[2] ==
           PortChoice{routing::EndpointRef{"x", "Gone"}, "Gone (not connected)", true});
-    CHECK(missing[2].label == "Keys");
+    CHECK(missing[3].label == "Keys");
+
+    // All devices is listed once, selected, never as "(not connected)" (MIDI_SPEC.md §12.6).
+    const auto all = portChoices(eps, Direction::output, routing::allDevices());
+    REQUIRE(all.size() == 5);
+    CHECK(all[1].selected);
+    CHECK_FALSE(all[0].selected);
 }

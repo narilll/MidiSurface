@@ -82,7 +82,7 @@ TEST_CASE("application: the monitor records a knob drag out with the control nam
     CHECK(e.event.kind == midi::MessageKind::controlChange);
     CHECK(e.event.index == 74);
     CHECK(e.control == "Cutoff");
-    CHECK(e.endpoint == "MidiSurface (this app)");
+    CHECK(e.endpoint == "All devices");  // the default of an unmapped project
     CHECK(rig.app->monitorCount() == rig.app->monitor().size());
 }
 

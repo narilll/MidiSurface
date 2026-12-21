@@ -57,8 +57,7 @@ struct PerformanceView::Impl {
         const auto frame = screenFrameOf(owner, deps.theme);
         surface = toJuce(frame.surface);
         tabs = model.tabs();
-        statusText =
-            presentation::shortPortText(deps.facade.selectedInput(), deps.facade.selectedOutput());
+        statusText = model.capsuleText();
         const int pad = px("space.1");
         const int h = px("component.chrome.capsuleHeight");
         const int sep = px("space.3");
@@ -99,9 +98,7 @@ struct PerformanceView::Impl {
     void onVBlank() {
         const bool changed = model.onFrame();
         const bool held = model.exitProgress() > 0.F;
-        if (model.tabs() != tabs ||
-            presentation::shortPortText(deps.facade.selectedInput(),
-                                        deps.facade.selectedOutput()) != statusText) {
+        if (model.tabs() != tabs || model.capsuleText() != statusText) {
             layout();
             owner.repaint();
         } else if (changed) {

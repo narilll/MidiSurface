@@ -128,6 +128,8 @@ TEST_CASE("notices: portUnmapped shows with a project open and no port, nothing 
     Notes f;
     CHECK_FALSE(f.model.onFrame());  // library: no banner
     REQUIRE(f.facade.openProject(model::ProjectId{"demo"}, application::Mode::edit).ok());
+    REQUIRE(f.facade.selectInput(std::nullopt).ok());  // None, not the All devices default
+    REQUIRE(f.facade.selectOutput(std::nullopt).ok());
     CHECK(f.model.onFrame());
     REQUIRE(f.model.banners().size() == 1);
     CHECK(f.model.banners()[0].code == "portUnmapped");

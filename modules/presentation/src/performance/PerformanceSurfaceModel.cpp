@@ -2,6 +2,7 @@
 
 #include "ms/control_engine/InputEvents.h"
 #include "ms/layout/Layout.h"
+#include "ms/presentation/chrome/Chrome.h"
 
 #include <algorithm>
 #include <chrono>
@@ -215,6 +216,18 @@ std::string PerformanceSurfaceModel::connectionSummary() const {
         return "No MIDI port";
     }
     return (in ? in->name : "no input") + " \xE2\x86\x92 " + (out ? out->name : "no output");
+}
+
+std::string PerformanceSurfaceModel::capsuleText() const {
+    const auto& d = impl_->deps;
+    if (const auto event = d.facade.lastDeviceEvent()) {
+        const auto shown = std::chrono::milliseconds{
+            static_cast<long long>(d.theme.number("motion.duration.toastInfo"))};
+        if (d.clock.now() - event->time < shown) {
+            return event->text;
+        }
+    }
+    return shortPortText(d.facade.selectedInput(), d.facade.selectedOutput());
 }
 
 bool PerformanceSurfaceModel::connectionProblem() const {

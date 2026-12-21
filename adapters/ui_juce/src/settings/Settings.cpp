@@ -119,13 +119,14 @@ public:
     }
 
 private:
-    // UX-CONN-02 menu: id 1 = "None", then the endpoints of `dir` (the own virtual port as
-    // "MidiSurface (this app)"), then a default no longer listed as "<name> (not connected)".
+    // UX-SET-01 menu: id 1 = "All devices" (a default has no None), then the endpoints of `dir`
+    // (the own virtual port as "MidiSurface (this app)"), then a default no longer listed as
+    // "<name> (not connected)".
     void fill(juce::ComboBox& box, std::vector<routing::EndpointRef>& refs, routing::Direction dir,
               const std::optional<routing::EndpointRef>& selected) {
         refs.clear();
         box.clear(juce::dontSendNotification);
-        box.addItem("None", 1);
+        box.addItem("All devices", 1);
         int pick = 1;
         for (const auto& e : facade_.endpoints()) {
             if (e.direction != dir) {
@@ -138,7 +139,7 @@ private:
                 pick = id;
             }
         }
-        if (selected && pick == 1) {
+        if (selected && !routing::isAllDevices(*selected) && pick == 1) {
             refs.push_back(*selected);
             pick = static_cast<int>(refs.size()) + 1;
             box.addItem(selected->name + " (not connected)", pick);
@@ -156,7 +157,7 @@ private:
         if (const auto id = box.getSelectedId(); id >= 2) {
             return refs[static_cast<std::size_t>(id - 2)];
         }
-        return std::nullopt;
+        return routing::allDevices();
     }
 
     void choose() {

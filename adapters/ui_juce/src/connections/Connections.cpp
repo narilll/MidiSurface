@@ -8,6 +8,7 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -31,6 +32,7 @@ public:
         const char* dot = nullptr;  // colour token of a leading status dot
         bool hollowDot = false;
         bool chevron = false;
+        bool activity = false;  // an activity dot before the status (UX-CONN-03)
     };
     Row(const design::ResolvedTheme& theme, Content c, std::function<void(Row&)> onTap)
         : theme_(theme), c_(std::move(c)), onTap_(std::move(onTap)) {}
@@ -63,6 +65,14 @@ public:
             g.drawText(c_.label, r.removeFromLeft(px("component.chrome.endpointLabelWidth")),
                        juce::Justification::centredLeft, true);
         }
+        if (c_.activity) {
+            const float d = theme_.number("component.chrome.statusDotDiameter");
+            const auto dot =
+                r.removeFromRight(juce::roundToInt(d)).toFloat().withSizeKeepingCentre(d, d);
+            g.setColour(col(lit_ ? "color.state.success" : "color.text.tertiary"));
+            g.fillEllipse(dot);
+            r.removeFromRight(px("space.2"));
+        }
         if (c_.status.isNotEmpty()) {
             g.setColour(col(c_.statusColour));
             g.setFont(juce::FontOptions(theme_.number("type.size.sm")));
@@ -80,12 +90,19 @@ public:
             onTap_(*this);
         }
     }
+    void setLit(bool lit) {
+        if (lit != lit_) {
+            lit_ = lit;
+            repaint();
+        }
+    }
 
 private:
     int px(const char* token) const { return juce::roundToInt(theme_.number(token)); }
 
     const design::ResolvedTheme& theme_;
     Content c_;
+    bool lit_ = false;
     std::function<void(Row&)> onTap_;
 };
 
@@ -121,7 +138,9 @@ private:
 // NETWORK (session switch, peers with Connect / Disconnect), OTHER (Bluetooth MIDI devices, ports
 // for other apps). From the Library only the device sections and the note of UX-CONN-08. Rebuilt
 // asynchronously on every change, never while a picker is open.
-class ConnectionsView final : public juce::Component, private juce::AsyncUpdater {
+class ConnectionsView final : public juce::Component,
+                              private juce::AsyncUpdater,
+                              private juce::Timer {
 public:
     ConnectionsView(application::AppFacade& facade, const design::ResolvedTheme& theme)
         : facade_(facade), theme_(theme) {
@@ -134,9 +153,13 @@ public:
         setSize(width_, content_.getHeight());
         conn_ = facade_.changed.connect([this] { triggerAsyncUpdate(); });
         netConn_ = facade_.networkSession().changed.connect([this] { triggerAsyncUpdate(); });
+        startTimerHz(60);  // activity dots: lit for motion.duration.activity, at least a frame
     }
 
-    ~ConnectionsView() override { cancelPendingUpdate(); }
+    ~ConnectionsView() override {
+        stopTimer();
+        cancelPendingUpdate();
+    }
 
     void resized() override {
         viewport_.setBounds(getLocalBounds());
@@ -187,6 +210,29 @@ private:
     private:
         const design::ResolvedTheme& theme_;
     };
+
+    // UX-CONN-03: a dot lights while the row's port carried a message in the last
+    // motion.duration.activity.
+    struct Activity {
+        Row* row = nullptr;
+        std::uint64_t seen = 0;
+        juce::uint32 until = 0;
+    };
+    void timerCallback() override {
+        const auto now = juce::Time::getMillisecondCounter();
+        const auto hold = static_cast<juce::uint32>(theme_.number("motion.duration.activity"));
+        const auto tick = [&](Activity& a, std::uint64_t count) {
+            if (count != a.seen) {
+                a.seen = count;
+                a.until = now + hold;
+            }
+            if (a.row != nullptr) {
+                a.row->setLit(now < a.until);
+            }
+        };
+        tick(outActivity_, facade_.outputActivity());
+        tick(inActivity_, facade_.inputActivity());
+    }
 
     void handleAsyncUpdate() override {
         if (juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0) {
@@ -255,7 +301,10 @@ private:
                                                                       : "color.text.tertiary";
         }
         c.chevron = true;
-        row(std::move(c), [this, input, choices](Row& anchor) { pick(anchor, input, choices); });
+        c.activity = selected.has_value();
+        auto& r = row(std::move(c),
+                      [this, input, choices](Row& anchor) { pick(anchor, input, choices); });
+        (input ? inActivity_ : outActivity_).row = &r;
     }
 
     // UX-CONN-02: the picker of one direction; choosing writes the device settings at once.
@@ -276,6 +325,8 @@ private:
     }
 
     void rebuild() {
+        outActivity_.row = nullptr;
+        inActivity_.row = nullptr;
         rows_.clear();
         content_.titles.clear();
         content_.groups.clear();
@@ -378,6 +429,7 @@ private:
     juce::Viewport viewport_;
     std::vector<std::unique_ptr<juce::Component>> rows_;
     juce::String message_;
+    Activity outActivity_, inActivity_;
     int width_ = 0;
     int groupTop_ = 0;
     int* y_ = nullptr;

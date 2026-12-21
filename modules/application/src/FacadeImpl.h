@@ -14,6 +14,7 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -77,6 +78,10 @@ struct AppFacade::Impl {
     std::uint32_t epoch = 0;           // the Router's connectionEpoch last seen
     bool selecting = false;            // the facade itself is changing the Router's selection
     std::optional<foundation::TimePoint> valuesChangedSince;  // first value change not in the state
+    std::set<std::string> devices;  // names of the foreign endpoints last listed (UX-NOTE-03)
+    std::optional<DeviceEvent> lastDevice;
+    // Compares the Router's endpoints with `devices`; raises device notices when `announce`.
+    void updateDevices(bool announce);
 
     // The open project's stored endpoints of its default port; null: no project or none stored.
     storage::PortEndpoints* mapping();

@@ -5,6 +5,7 @@
 #include "ms/midi/Midi1Codec.h"
 
 #include <algorithm>
+#include <vector>
 
 namespace ms::routing {
 
@@ -56,6 +57,21 @@ struct Router::Impl {
 
     std::uint32_t epoch = 0;  // +1 per output handle opened on a selection
 
+    // "All devices": the fan-out lists, rebuilt by reconcile on main, walked by send and drain.
+    struct OpenOutput {
+        EndpointRef ref;
+        OutputHandle handle;
+    };
+    struct OpenInput {
+        EndpointRef ref;
+        InputHandle handle;
+        std::unique_ptr<InputPipeline> pipeline;
+    };
+    std::vector<OpenOutput> allOutputs;
+    std::vector<OpenInput> allInputs;
+    std::uint64_t sent = 0;
+    std::uint64_t received = 0;
+
     std::optional<OutputHandle> virtualSource;
     std::optional<InputHandle> virtualDestination;
     std::unique_ptr<InputPipeline> virtualPipeline;
@@ -76,11 +92,70 @@ struct Router::Impl {
         outputOpened.reset();
     }
 
+    // Is `ref` listed as a foreign endpoint of `direction`?
+    static bool listed(const std::vector<EndpointInfo>& all, Direction direction,
+                       const EndpointRef& ref) {
+        return std::any_of(all.begin(), all.end(), [&](const EndpointInfo& e) {
+            return e.direction == direction && !e.ownVirtual && e.ref.identifier == ref.identifier;
+        });
+    }
+
+    // Brings the "All devices" lists in line with the directory; `on` false closes them.
+    void reconcileAllInputs(const std::vector<EndpointInfo>& all, bool on) {
+        std::erase_if(allInputs, [&](const OpenInput& o) {
+            const bool gone = !on || !listed(all, Direction::input, o.ref);
+            if (gone) {
+                receiver.close(o.handle);  // returns when no callback runs: the pipeline may go
+            }
+            return gone;
+        });
+        for (const auto& e : all) {
+            if (!on || e.direction != Direction::input || e.ownVirtual ||
+                std::any_of(allInputs.begin(), allInputs.end(), [&](const OpenInput& o) {
+                    return o.ref.identifier == e.ref.identifier;
+                })) {
+                continue;
+            }
+            auto pipeline = std::make_unique<InputPipeline>();
+            if (auto h = receiver.open(e.ref, *pipeline); h.ok()) {
+                allInputs.push_back({e.ref, h.value(), std::move(pipeline)});
+            }
+        }
+    }
+    void reconcileAllOutputs(const std::vector<EndpointInfo>& all, bool on) {
+        std::erase_if(allOutputs, [&](const OpenOutput& o) {
+            const bool gone = !on || !listed(all, Direction::output, o.ref);
+            if (gone) {
+                sender.close(o.handle);
+            }
+            return gone;
+        });
+        for (const auto& e : all) {
+            if (!on || e.direction != Direction::output || e.ownVirtual ||
+                std::any_of(allOutputs.begin(), allOutputs.end(), [&](const OpenOutput& o) {
+                    return o.ref.identifier == e.ref.identifier;
+                })) {
+                continue;
+            }
+            if (auto h = sender.open(e.ref); h.ok()) {
+                allOutputs.push_back({e.ref, h.value()});
+                ++epoch;  // a new device gets fresh sent state (MIDI_SPEC.md §12.6)
+            }
+        }
+    }
+
     // Brings handle and status in line with the selection and the directory.
     void reconcile() {
         const auto all = directory.list();
+        const bool allIn = input && isAllDevices(*input);
+        const bool allOut = output && isAllDevices(*output);
+        reconcileAllInputs(all, allIn);
+        reconcileAllOutputs(all, allOut);
 
-        if (!input) {
+        if (allIn) {
+            closeInput();
+            inputStatus = allInputs.empty() ? PortStatus::missing : PortStatus::connected;
+        } else if (!input) {
             closeInput();
             inputStatus = PortStatus::unmapped;
         } else if (const auto found = find(all, Direction::input, *input)) {
@@ -106,7 +181,10 @@ struct Router::Impl {
             inputStatus = PortStatus::missing;
         }
 
-        if (!output) {
+        if (allOut) {
+            closeOutput();
+            outputStatus = allOutputs.empty() ? PortStatus::missing : PortStatus::connected;
+        } else if (!output) {
             closeOutput();
             outputStatus = PortStatus::unmapped;
         } else if (const auto found = find(all, Direction::output, *output)) {
@@ -141,6 +219,8 @@ Router::~Router() {
     impl_->directory.setListener(nullptr);
     impl_->closeInput();
     impl_->closeOutput();
+    impl_->reconcileAllInputs({}, false);
+    impl_->reconcileAllOutputs({}, false);
     if (impl_->virtualDestination) {
         impl_->receiver.close(*impl_->virtualDestination);
     }
@@ -207,14 +287,21 @@ void Router::send(const midi::MidiEvent& event) noexcept {
     if (i.outputHandle) {
         (void)i.sender.send(*i.outputHandle, bytes);
     }
+    for (const auto& o : i.allOutputs) {
+        (void)i.sender.send(o.handle, bytes);
+    }
+    if (i.outputStatus == PortStatus::connected) {
+        ++i.sent;
+    }
     if (i.virtualSource) {
         (void)i.sender.send(*i.virtualSource, bytes);
     }
 }
 
 std::size_t Router::drainInbound(const std::function<void(const midi::MidiEvent&)>& visit) {
+    auto& i = *impl_;
     std::size_t count = 0;
-    for (InputPipeline* p : {impl_->inputPipeline.get(), impl_->virtualPipeline.get()}) {
+    const auto take = [&](InputPipeline* p) {
         while (p != nullptr) {
             const auto e = p->pop();
             if (!e) {
@@ -223,6 +310,19 @@ std::size_t Router::drainInbound(const std::function<void(const midi::MidiEvent&
             visit(*e);
             ++count;
         }
+    };
+    take(i.inputPipeline.get());
+    for (const auto& o : i.allInputs) {
+        take(o.pipeline.get());
+    }
+    const bool ownSelected = i.inputOpened && !i.inputHandle;  // the virtual destination
+    if (!ownSelected && i.inputStatus == PortStatus::connected) {
+        i.received += count;  // the selected input(s) only
+    }
+    const std::size_t before = count;
+    take(i.virtualPipeline.get());
+    if (ownSelected) {
+        i.received += count - before;
     }
     return count;
 }
@@ -233,5 +333,9 @@ void Router::endpointsChanged() {
 }
 
 std::uint32_t Router::connectionEpoch() const { return impl_->epoch; }
+
+std::uint64_t Router::sentCount() const { return impl_->sent; }
+
+std::uint64_t Router::receivedCount() const { return impl_->received; }
 
 }  // namespace ms::routing

@@ -75,11 +75,24 @@ TEST_CASE("performance: a second exitDown while holding is ignored", "[unit][pre
 TEST_CASE("performance: connectionSummary and connectionProblem", "[unit][presentation]") {
     Fixture f;
     PerformanceSurfaceModel const model{f.deps()};
-    CHECK(model.connectionSummary() == "No MIDI port");
-    CHECK_FALSE(model.connectionProblem());
+    // The All devices default with no device listed: missing (MIDI_SPEC.md §12.6).
+    CHECK(model.connectionSummary() == "All devices \xE2\x86\x92 All devices");
+    CHECK(model.connectionProblem());
 }
 
 // ---- behaviour through the real AppFacade ----
+
+// UX-NOTE-03: a device event replaces the port text for motion.duration.toastInfo (3000 ms).
+TEST_CASE("performance: the capsule shows a device event for 3 s", "[unit][presentation]") {
+    Perf p;
+    CHECK(p.model.capsuleText() == "All devices");
+    p.ports.plug({{"9", "Drums"}, routing::Direction::output, false});
+    CHECK(p.model.capsuleText() == "Drums connected");
+    p.clock.advance(2999ms);
+    CHECK(p.model.capsuleText() == "Drums connected");
+    p.clock.advance(1ms);
+    CHECK(p.model.capsuleText() == "All devices");
+}
 
 TEST_CASE("performance: exit hold completes at 1000 ms, not at 999 ms", "[unit][presentation]") {
     Perf p;

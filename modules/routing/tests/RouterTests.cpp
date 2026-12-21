@@ -287,3 +287,63 @@ TEST_CASE("routing: RT-01..RT-04 reconnection by identifier, else by one name", 
         CHECK(r.router.outputStatus() == PortStatus::missing);
     }
 }
+
+// MIDI_SPEC.md §12.6: "All devices" fans out over every foreign endpoint, follows hot-plug.
+TEST_CASE("routing: All devices sends to every foreign output and follows hot-plug",
+          "[unit][routing]") {
+    Rig r;
+    REQUIRE(r.router.openVirtualPorts("MidiSurface").ok());
+    r.directory.add(kSynth);
+    r.directory.add({{"v-s", "MidiSurface"}, Direction::output, true});
+    CHECK(r.router.sentCount() == 0);
+    REQUIRE(r.router.selectOutput(allDevices()).ok());
+    CHECK(r.router.outputStatus() == PortStatus::connected);
+    CHECK(r.sender.opened == std::vector<EndpointRef>{kSynth.ref});  // never the own source
+    const auto epoch = r.router.connectionEpoch();
+
+    r.directory.add({{"out-2", "Drums"}, Direction::output, false});
+    CHECK(r.sender.opened.size() == 2);
+    CHECK(r.router.connectionEpoch() == epoch + 1);  // the new device gets fresh sent state
+
+    r.router.send(midi::MidiEvent::controlChange(midi::Channel{1}, 7, 1).value());
+    REQUIRE(r.sender.sent.size() == 3);  // Synth, Drums, the own source: once each
+    CHECK(r.sender.sent[0].handle == OutputHandle{1});
+    CHECK(r.sender.sent[1].handle == OutputHandle{2});
+    CHECK(r.sender.sent[2].handle == r.host.source);
+    CHECK(r.router.sentCount() == 1);
+
+    r.directory.remove("out-1");
+    CHECK(r.sender.closed == std::vector<OutputHandle>{OutputHandle{1}});
+    CHECK(r.router.outputStatus() == PortStatus::connected);
+    r.directory.remove("out-2");
+    CHECK(r.router.outputStatus() == PortStatus::missing);
+    CHECK(r.router.selectedOutput() == allDevices());
+
+    r.directory.add(kSynth);
+    REQUIRE(r.router.selectOutput(std::nullopt).ok());
+    CHECK(r.sender.closed.size() == 3);
+    CHECK(r.router.outputStatus() == PortStatus::unmapped);
+}
+
+TEST_CASE("routing: All devices merges every foreign input", "[unit][routing]") {
+    Rig r;
+    REQUIRE(r.router.openVirtualPorts("MidiSurface").ok());
+    r.directory.add(kKeys);
+    r.directory.add({{"in-2", "Pads"}, Direction::input, false});
+    r.directory.add({{"v-d", "MidiSurface"}, Direction::input, true});
+    REQUIRE(r.router.selectInput(allDevices()).ok());
+    CHECK(r.router.inputStatus() == PortStatus::connected);
+    REQUIRE(r.receiver.opened.size() == 2);
+
+    const std::vector<std::uint8_t> a{0xB0, 1, 2};
+    const std::vector<std::uint8_t> b{0x90, 60, 100};
+    r.receiver.deliver(InputHandle{1}, a);
+    r.receiver.deliver(InputHandle{2}, b);
+    r.host.deliver(a);  // the own destination is drained as always, but is not "received"
+    CHECK(drain(r.router).size() == 3);
+    CHECK(r.router.receivedCount() == 2);
+
+    REQUIRE(r.router.selectInput(kKeys.ref).ok());  // back to one: the others close
+    CHECK(r.receiver.closed.size() == 2);
+    CHECK(r.receiver.opened.size() == 3);
+}

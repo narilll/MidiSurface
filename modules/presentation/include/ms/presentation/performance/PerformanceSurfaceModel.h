@@ -48,6 +48,9 @@ public:
     [[nodiscard]] bool showExitHint() const;   // "Hold to edit" in the warning colour
 
     [[nodiscard]] std::string connectionSummary() const;
+    // The capsule's status text: the last device event for motion.duration.toastInfo after it
+    // happened (UX-NOTE-03), otherwise shortPortText of the selection.
+    [[nodiscard]] std::string capsuleText() const;
     [[nodiscard]] bool connectionProblem() const;  // a selected endpoint is missing
 
 private:

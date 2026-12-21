@@ -68,8 +68,17 @@ class NoPorts final : public routing::EndpointDirectory,
                       public routing::MidiReceiver,
                       public routing::VirtualEndpointHost {
 public:
-    std::vector<routing::EndpointInfo> list() const override { return {}; }
-    void setListener(routing::EndpointListener* /*listener*/) override {}
+    std::vector<routing::EndpointInfo> list() const override { return listed; }
+    void setListener(routing::EndpointListener* l) override { listener = l; }
+    // A device appears (hot-plug).
+    void plug(routing::EndpointInfo e) {
+        listed.push_back(std::move(e));
+        if (listener != nullptr) {
+            listener->endpointsChanged();
+        }
+    }
+    std::vector<routing::EndpointInfo> listed;
+    routing::EndpointListener* listener = nullptr;
     foundation::Result<routing::OutputHandle>
     open(const routing::EndpointRef& /*unused*/) override {
         return routing::OutputHandle{1};
