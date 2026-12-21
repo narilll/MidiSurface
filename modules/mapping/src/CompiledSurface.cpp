@@ -89,10 +89,14 @@ struct Compiler {
         }
         const auto first = static_cast<ChannelIndex>(out.channels.size());
         for (const auto& ch : def->channels) {
-            out.channels.push_back(
-                {c.id, ch.name, ch.kind,
-                 registry::effectiveBool(*def, c.props, channelKey("invert", ch.name)),
-                 registry::effectiveNumber(*def, c.props, channelKey("defaultValue", ch.name))});
+            ChannelInfo info{c.id, ch.name, ch.kind,
+                             registry::effectiveBool(*def, c.props, channelKey("invert", ch.name)),
+                             0};
+            // `defaultValue` is a channel value (DATA_MODEL.md §4); the channel stores positions.
+            info.defaultValue =
+                inverse(info, registry::effectiveNumber(*def, c.props,
+                                                        channelKey("defaultValue", ch.name)));
+            out.channels.push_back(std::move(info));
         }
         for (const auto& b : c.bindings) {
             const auto index = static_cast<BindingIndex>(out.bindings.size());

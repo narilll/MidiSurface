@@ -47,7 +47,7 @@ struct ChannelInfo {
     std::string channel;  // value channel name, e.g. "x"
     registry::ChannelKind kind = registry::ChannelKind::continuous;
     bool invert = false;      // the control's `invert` property
-    double defaultValue = 0;  // position 0-1
+    double defaultValue = 0;  // position 0-1: the `defaultValue` property through `inverse`
     friend bool operator==(const ChannelInfo&, const ChannelInfo&) = default;
 };
 

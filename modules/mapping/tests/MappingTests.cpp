@@ -216,3 +216,21 @@ TEST_CASE("mapping: compile errors", "[unit][mapping]") {
     REQUIRE_FALSE(r2.ok());
     CHECK(r2.error().code == "E_SOURCE_UNKNOWN");
 }
+
+TEST_CASE("mapping: an inverted channel's default value is stored as its position",
+          "[unit][mapping]") {
+    const auto types = makeTypes();
+    auto p = minimal();
+    auto& props = p.pages[0].controls[0].props;
+    props = props.with("invert", true);  // defaultValue 0 (type default)
+    auto r = compile(p, types, 1);
+    REQUIRE(r.ok());
+    // Value 0 under invert is position 1: a fresh inverted knob starts full and sends 0.
+    CHECK(r.value().channels[0].defaultValue == 1.0);
+    CHECK(forward(r.value().channels[0], r.value().channels[0].defaultValue) == 0.0);
+
+    props = props.with("defaultValue", 0.25);
+    r = compile(p, types, 1);
+    REQUIRE(r.ok());
+    CHECK(r.value().channels[0].defaultValue == 0.75);
+}
