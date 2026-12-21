@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <map>
+#include <stdexcept>
 
 // Test cases of this file start with "editor: " (shared target, see PresentationContractTests.cpp).
 
@@ -605,8 +606,7 @@ struct Session {
                 return *at;
             }
         }
-        FAIL("no placement");
-        return {};
+        throw std::logic_error("no placement");
     }
 };
 
