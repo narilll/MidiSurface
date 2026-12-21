@@ -385,7 +385,8 @@ private:
         });
         const bool noInput = lv.text == "No MIDI input connected";
         if (noInput) {
-            button("Connections…", r.removeFromRight(bw + px(theme_, "space.4")),
+            button(juce::String::fromUTF8("Connections…"),
+                   r.removeFromRight(bw + px(theme_, "space.4")),
                    [this] { hooks_.connections(*this); });
         }
         label(lv.text, r, "palette.amber.base", "type.size.xs");

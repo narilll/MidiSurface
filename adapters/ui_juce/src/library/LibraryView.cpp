@@ -43,7 +43,7 @@ struct LibraryView::Impl final : juce::ListBoxModel {
     }
 
     void add(juce::TextButton& b, const char* label, std::function<void()> fn) {
-        b.setButtonText(label);
+        b.setButtonText(juce::String::fromUTF8(label));
         b.setColour(juce::TextButton::buttonColourId,
                     toColour(deps.theme.colour("color.surface.raised")));
         b.setColour(juce::TextButton::textColourOffId,
@@ -307,7 +307,7 @@ struct LibraryView::Impl final : juce::ListBoxModel {
                     error.setText("Export failed", juce::dontSendNotification);
                 }
 #else
-                juce::ignoreUnused(fc);
+                juce::ignoreUnused(fc, this);  // iOS: the picker already exported temp
 #endif
             });
     }

@@ -163,7 +163,7 @@ private:
 
         section(area, "Devices and transports");
         if (juce::BluetoothMidiDevicePairingDialogue::isAvailable()) {
-            button("Bluetooth MIDI…", area.removeFromTop(row),
+            button(juce::String::fromUTF8("Bluetooth MIDI…"), area.removeFromTop(row),
                    [] { juce::BluetoothMidiDevicePairingDialogue::open(); });
             area.removeFromTop(gap);
         }
