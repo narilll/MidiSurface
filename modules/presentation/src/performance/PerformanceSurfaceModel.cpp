@@ -35,6 +35,7 @@ struct PerformanceSurfaceModel::Impl {
     std::map<control_engine::PointerId, Bound> pointers;
     std::optional<foundation::TimePoint> exitHeldSince;
     bool exitReleasedAfterHold = false;  // released at or after kExitHold, before onFrame saw it
+    HoldTarget exitTarget = HoldTarget::edit;  // the control held (or hinted) now
     std::optional<foundation::TimePoint> hintUntil;
 
     [[nodiscard]] bool inProject() const {
@@ -93,7 +94,14 @@ bool PerformanceSurfaceModel::onFrame() {
         s.exitHeldSince.reset();
         s.exitReleasedAfterHold = false;
         s.pointers.clear();
-        s.deps.facade.enterEdit();
+        if (s.exitTarget == HoldTarget::projects) {
+            // A failed save keeps the project open (the facade's notice tells the user).
+            if (!s.deps.facade.closeProject().ok()) {
+                return false;
+            }
+        } else {
+            s.deps.facade.enterEdit();
+        }
         s.scene = {};
         return true;
     }
@@ -169,12 +177,13 @@ void PerformanceSurfaceModel::selectTab(std::size_t index) {
     s.deps.facade.setCurrentPage(index);
 }
 
-void PerformanceSurfaceModel::exitDown() {
+void PerformanceSurfaceModel::exitDown(HoldTarget target) {
     auto& s = *impl_;
     if (s.exitHeldSince) {
         return;  // UX-PERF-09: a second touch while holding is ignored
     }
     s.exitHeldSince = s.deps.clock.now();
+    s.exitTarget = target;
     s.exitReleasedAfterHold = false;
     s.hintUntil.reset();
 }
@@ -193,9 +202,9 @@ void PerformanceSurfaceModel::exitUp() {
     s.hintUntil = now + kHintDuration;
 }
 
-float PerformanceSurfaceModel::exitProgress() const {
+float PerformanceSurfaceModel::exitProgress(HoldTarget target) const {
     const auto& s = *impl_;
-    if (!s.exitHeldSince) {
+    if (!s.exitHeldSince || s.exitTarget != target) {
         return 0;
     }
     const auto held =
@@ -203,9 +212,9 @@ float PerformanceSurfaceModel::exitProgress() const {
     return std::clamp(held / kExitHold, 0.F, 1.F);
 }
 
-bool PerformanceSurfaceModel::showExitHint() const {
+bool PerformanceSurfaceModel::showExitHint(HoldTarget target) const {
     const auto& s = *impl_;
-    return s.hintUntil && s.deps.clock.now() < *s.hintUntil;
+    return s.exitTarget == target && s.hintUntil && s.deps.clock.now() < *s.hintUntil;
 }
 
 std::string PerformanceSurfaceModel::connectionSummary() const {

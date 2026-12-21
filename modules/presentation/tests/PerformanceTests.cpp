@@ -128,6 +128,36 @@ TEST_CASE("performance: early release stays in Performance Mode", "[unit][presen
     CHECK(p.facade.mode() == application::Mode::performance);
 }
 
+TEST_CASE("performance: the projects hold completes at 1000 ms and opens the Library",
+          "[unit][presentation]") {
+    Perf p;
+    using Hold = PerformanceSurfaceModel::HoldTarget;
+    p.model.exitDown(Hold::projects);
+    CHECK(p.model.exitProgress(Hold::edit) == 0.F);
+    p.clock.advance(500ms);
+    CHECK(p.model.exitProgress(Hold::projects) == 0.5F);
+    p.clock.advance(499ms);
+    (void)p.model.onFrame();
+    CHECK(p.facade.mode() == application::Mode::performance);
+    p.clock.advance(1ms);
+    CHECK(p.model.onFrame());
+    CHECK(p.facade.mode() == application::Mode::library);
+}
+
+TEST_CASE("performance: an early release of the projects hold warns only on its label",
+          "[unit][presentation]") {
+    Perf p;
+    using Hold = PerformanceSurfaceModel::HoldTarget;
+    p.model.exitDown(Hold::projects);
+    p.clock.advance(400ms);
+    p.model.exitUp();
+    CHECK(p.model.showExitHint(Hold::projects));
+    CHECK_FALSE(p.model.showExitHint(Hold::edit));
+    p.clock.advance(2000ms);
+    (void)p.model.onFrame();
+    CHECK(p.facade.mode() == application::Mode::performance);
+}
+
 TEST_CASE("performance: two pointers on two controls stay independent", "[unit][presentation]") {
     Perf p;
     REQUIRE_FALSE(p.model.scene().controls.empty());

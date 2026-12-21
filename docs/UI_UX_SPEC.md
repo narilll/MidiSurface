@@ -451,7 +451,7 @@ States: `idle → armed → captured → idle` (or `armed → idle` on cancel or
 
 ```
 +-- safe area -------------------------------------------------------------------+
-|                 ( [Page 1] Mixer  FX  |  ● IAC Bus 1  |  🔒 Hold to edit )      |  capsule
+|                 ( [Page 1] Mixer  FX  |  ● IAC Bus 1  |  🔒 Hold to edit  ▦ Hold for projects )  |  capsule
 |                                                                                |
 |   ( 64 )   ( 12 )   ( 99 )        |####|  |####|  |    |                       |
 |   Cutoff   Reso     Drive         |####|  |####|  |####|     +-------------+   |
@@ -471,7 +471,7 @@ frame (section 10.5), centred, so no part of it sits in a corner of the window.
 | Rule | Statement |
 |---|---|
 | UX-PERF-01 | The surface occupies the safe area below the capsule row (the Performance area, section 10.3), fitted by the variant's `fit` (REQ-PERF-001, REQ-LAYOUT-004, REQ-LAYOUT-005); unused area is `color.surface.base`. On iPadOS and iOS the status bar is hidden, the home indicator auto-hides and system edge gestures are deferred on all four edges where the platform allows. These three are the responsibility of the `ui_juce` adapter while `PerformanceView` is shown (no port; device scenario DT-19). On macOS the surface fills the window content area; the window keeps its size and title bar. |
-| UX-PERF-02 | The Performance capsule (DESIGN_SYSTEM.md §12.10) is always present, 48 pt high, centred in the top bar row; the surface starts below that row, so it never re-fits because of chrome. Contents left to right: page tabs (only when the project has two or more pages and no page contains a `pageSelector` control), a separator, the connection status (symbol and short port text: the output's name, else the input's, else "No MIDI port"), a separator, the exit control ("Hold to edit" with the `lock` icon). |
+| UX-PERF-02 | The Performance capsule (DESIGN_SYSTEM.md §12.10) is always present, 48 pt high, centred in the top bar row; the surface starts below that row, so it never re-fits because of chrome. Contents left to right: page tabs (only when the project has two or more pages and no page contains a `pageSelector` control), a separator, the connection status (symbol and short port text: the output's name, else the input's, else "No MIDI port"), a separator, the two exit controls: "Hold to edit" with the `lock` icon, then "Hold for projects" with the `library` icon. At widths where the capsule does not fit the top bar row both show their icon only. |
 | UX-PERF-03 | The capsule does not collapse; it is as wide as its content. A status message (UX-PERF-05) replaces the short port text for its duration; a missing endpoint draws the port text in `color.state.warning`. Page tabs work at all times. |
 | UX-PERF-04 | No editing gesture exists: no selection, handles, context menu, drag of controls, keyboard editing shortcut or undo (REQ-PERF-002). The only shortcut is the exit hold (UX-PERF-08). Touches and clicks on the capsule never reach controls; touches on the surface never reach the capsule. |
 | UX-PERF-05 | Toasts never appear in Performance Mode (DESIGN_SYSTEM.md §12.8); notices of any severity are shown as status messages in the capsule's status area for `motion.duration.toast` of their severity (errors 5000 ms here, because nothing may need dismissing during play) and leave the connection symbol in its current state. |
@@ -481,9 +481,9 @@ frame (section 10.5), centred, so no part of it sits in a corner of the window.
 
 | Rule | Statement |
 |---|---|
-| UX-PERF-07 | The exit control is the "Hold to edit" item at the right end of the capsule, away from the window corners; its hit area is the item's width by the capsule's full height (48 pt). |
-| UX-PERF-08 | Touch-down (or mouse-down) on the exit control starts the hold: the progress ring fills linearly over `kExitHold` (`motion.easing.linear`). The hold completes when the same touch stays down for `kExitHold` and never moves farther than `kExitCancelMargin` outside the hit area. Keyboard: ⌘E held for `kExitHold` (auto-repeat ignored; key-up cancels). |
-| UX-PERF-09 | Release, cancel or leaving the margin before completion removes the ring on the next frame and does nothing else. A release within `kExitHold` additionally draws "Hold to edit" in `color.state.warning` for 2000 ms. A second touch on the exit control while one is holding is ignored. Touches on controls during the hold are unaffected. |
+| UX-PERF-07 | The exit controls are the "Hold to edit" and "Hold for projects" items at the right end of the capsule, away from the window corners; its hit area is the item's width by the capsule's full height (48 pt). |
+| UX-PERF-08 | Touch-down (or mouse-down) on the exit control starts the hold: the progress ring fills linearly over `kExitHold` (`motion.easing.linear`). The hold completes ("Hold to edit": Edit Mode; "Hold for projects": the project is saved and the Library opens, as the editor's "‹ Projects") when the same touch stays down for `kExitHold` and never moves farther than `kExitCancelMargin` outside the hit area. Keyboard: ⌘E held for `kExitHold` (auto-repeat ignored; key-up cancels). |
+| UX-PERF-09 | Release, cancel or leaving the margin before completion removes the ring on the next frame and does nothing else. A release within `kExitHold` additionally draws that control's label in `color.state.warning` for 2000 ms. A second touch on either exit control while one is holding is ignored. Touches on controls during the hold are unaffected. |
 | UX-PERF-10 | On completion, MVP: the app enters Edit Mode immediately (UX-APP-05); the holding touch is consumed until it lifts. V1: the Performance menu opens instead (UX-PERF-14). |
 | UX-PERF-11 | The exit control cannot be triggered by playing: it is not part of the surface, a swipe that enters it from a control does not start a hold (the touch belongs to the control, UX-TOUCH-01), and holding requires the touch to begin on it. |
 
