@@ -1,9 +1,11 @@
 #include "ms/ui_juce/platform/JuceKeepAwake.h"
 
-// ponytail: contract stub, WP-11 replaces it
+#include <juce_gui_basics/juce_gui_basics.h>
 
 namespace ms::ui_juce {
 
-void JuceKeepAwake::setKeepAwake(bool /*on*/) {}
+void JuceKeepAwake::setKeepAwake(bool on) {
+    juce::Desktop::getInstance().setScreenSaverEnabled(!on);
+}
 
 }  // namespace ms::ui_juce

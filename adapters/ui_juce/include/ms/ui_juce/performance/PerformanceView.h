@@ -19,6 +19,12 @@ public:
     PerformanceView(PerformanceView&&) = delete;
     PerformanceView& operator=(PerformanceView&&) = delete;
 
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

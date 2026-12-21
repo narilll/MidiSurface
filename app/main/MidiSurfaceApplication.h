@@ -14,6 +14,8 @@ public:
     const juce::String getApplicationVersion() override { return MS_APP_VERSION; }
     void initialise(const juce::String& commandLine) override;
     void shutdown() override;
+    void suspended() override;
+    void resumed() override;
 
 private:
     std::unique_ptr<CompositionRoot> root_;

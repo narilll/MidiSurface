@@ -19,6 +19,9 @@ public:
     LibraryView(LibraryView&&) = delete;
     LibraryView& operator=(LibraryView&&) = delete;
 
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

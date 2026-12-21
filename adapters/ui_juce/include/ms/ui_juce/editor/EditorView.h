@@ -19,6 +19,10 @@ public:
     EditorView(EditorView&&) = delete;
     EditorView& operator=(EditorView&&) = delete;
 
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    bool keyPressed(const juce::KeyPress& key) override;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
