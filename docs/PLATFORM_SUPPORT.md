@@ -169,7 +169,7 @@ OS transports on Android are USB, software routing and BLE.
 | `NSLocalNetworkUsageDescription` | iOS/iPadOS | Local-network permission string (TN3179, iOS 14+) | Network RTP-MIDI | Unverified → G4/G6 (and whether `MIDINetworkSession` needs it) |
 | `NSBonjourServices` | iOS/iPadOS | Declares browsed or registered Bonjour types (`_apple-midi._udp` is the control-port type) | Network RTP-MIDI | Unverified → G4/G6 (exact required value not confirmed) |
 | Multicast Networking entitlement | iOS/iPadOS | Restricted entitlement granted on request (JUCE: `NETWORK_MULTICAST_ENABLED`) | Possibly network RTP-MIDI | Unverified → G6 (not in Apple's table; involvement not confirmed) |
-| File sharing / document browser keys | iOS/iPadOS | Project import and export via Files (`FILE_SHARING_ENABLED`, `DOCUMENT_BROWSER_ENABLED`) | Project storage | Unverified → G6 (keys, expected to work) |
+| File sharing / document browser keys | iOS/iPadOS | Deliberately not set (`FILE_SHARING_ENABLED`, `DOCUMENT_BROWSER_ENABLED`): import and export use the document picker and share sheet, and the app's internal files stay out of Files | Project storage | Not needed |
 | `com.apple.security.device.bluetooth` | macOS (sandbox) | Bluetooth access | BLE | Unverified → G4 |
 | `com.apple.security.network.client` / `.server` | macOS (sandbox) | Network access | Network RTP-MIDI (need unconfirmed) | Unverified → G4 |
 | `com.apple.security.device.usb` | macOS (sandbox) | USB access | USB (not shown to be needed) | Unverified → G4 |
