@@ -22,7 +22,8 @@ class Callback final : public juce::MidiInputCallback {
 public:
     explicit Callback(routing::RawMidiHandler& handler) : handler_(handler) {}
 
-    void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) override {
+    void handleIncomingMidiMessage(juce::MidiInput* /*source*/,
+                                   const juce::MidiMessage& message) override {
         handler_.bytesReceived(
             {message.getRawData(), static_cast<std::size_t>(message.getRawDataSize())},
             foundation::TimePoint{static_cast<std::int64_t>(message.getTimeStamp() * 1.0e6)});

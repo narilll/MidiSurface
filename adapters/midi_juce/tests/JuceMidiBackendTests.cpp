@@ -18,12 +18,12 @@ namespace {
 class Collector final : public routing::RawMidiHandler {
 public:
     void bytesReceived(std::span<const std::uint8_t> bytes,
-                       foundation::TimePoint) noexcept override {
-        const std::lock_guard lock(mutex);
+                       foundation::TimePoint /*unused*/) noexcept override {
+        const std::scoped_lock lock(mutex);
         received.insert(received.end(), bytes.begin(), bytes.end());
     }
     std::vector<std::uint8_t> snapshot() {
-        const std::lock_guard lock(mutex);
+        const std::scoped_lock lock(mutex);
         return received;
     }
     std::mutex mutex;
@@ -34,7 +34,7 @@ public:
 
 TEST_CASE("midi_juce: lists endpoints", "[adapter][midi_juce]") {
     const juce::ScopedJuceInitialiser_GUI juce;
-    JuceMidiBackend backend;
+    JuceMidiBackend const backend;
     for (const auto& e : backend.list()) {
         CHECK_FALSE(e.ref.identifier.empty());
         CHECK_FALSE(e.ownVirtual);  // none created yet
