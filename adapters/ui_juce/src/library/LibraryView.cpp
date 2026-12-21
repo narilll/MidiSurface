@@ -30,90 +30,129 @@ juce::Colour col(const design::ResolvedTheme& t, const char* token) {
     return toColour(t.colour(token));
 }
 
-// Height of a project card (and of the New project tile): thumbnail, name, date, buttons.
-int cardHeight(const design::ResolvedTheme& t) {
-    return px(t, "component.chrome.cardThumbHeight") + px(t, "space.3") + px(t, "space.6") +
-           px(t, "space.6") + px(t, "space.3") + px(t, "component.chrome.rowHeight") +
-           px(t, "space.4");
-}
+using Mark = presentation::LibraryModel::Mark;
 
-// Grid dots of the neutral surface thumbnail (no project is loaded to draw a real preview).
-void thumbnail(juce::Graphics& g, const design::ResolvedTheme& t, juce::Rectangle<float> r) {
+// The layout thumbnail (UX-LIB-02): a sunken well with page 1 drawn as flat marks in each
+// control's colour, the canvas fitted inside with its aspect kept.
+void thumbnail(juce::Graphics& g, const design::ResolvedTheme& t, juce::Rectangle<float> r,
+               const presentation::LibraryModel::Item& item) {
+    const float radius = t.number("radius.sm");
     g.setColour(col(t, "color.surface.sunken"));
-    g.fillRect(r);
-    g.setColour(col(t, "color.border.subtle"));
-    const float step = t.number("space.4");
-    for (float y = r.getY() + step; y < r.getBottom(); y += step) {
-        for (float x = r.getX() + step; x < r.getRight(); x += step) {
-            g.fillRect(x, y, 1.F, 1.F);
+    g.fillRoundedRectangle(r, radius);
+    g.setColour(col(t, "color.border.default"));
+    g.drawRoundedRectangle(r.reduced(0.5F), radius, t.number("stroke.hairline"));
+    if (item.aspect <= 0) {
+        return;
+    }
+    auto area = r.reduced(t.number("space.3"));
+    area = area.getAspectRatio() > item.aspect
+               ? area.withSizeKeepingCentre(area.getHeight() * item.aspect, area.getHeight())
+               : area.withSizeKeepingCentre(area.getWidth(), area.getWidth() / item.aspect);
+    const float gap = t.number("stroke.emphasis");  // keeps neighbouring marks apart
+    for (const auto& m : item.thumbnail) {
+        const juce::Rectangle<float> box{
+            area.getX() + (m.rect.x * area.getWidth()), area.getY() + (m.rect.y * area.getHeight()),
+            m.rect.width * area.getWidth(), m.rect.height * area.getHeight()};
+        g.setColour(toColour(t.colour(m.colour)));
+        if (m.shape == Mark::Shape::dot) {
+            const float d = std::min(box.getWidth(), box.getHeight()) * 0.7F;
+            g.fillEllipse(box.withSizeKeepingCentre(d, d));
+        } else if (m.shape == Mark::Shape::bar) {
+            const float w = t.number("stroke.emphasis") + 1.F;
+            g.fillRect(box.getHeight() >= box.getWidth()
+                           ? box.withSizeKeepingCentre(w, box.getHeight() - (2 * gap))
+                           : box.withSizeKeepingCentre(box.getWidth() - (2 * gap), w));
+        } else {
+            g.fillRect(box.reduced(std::min(gap / 2, box.getWidth() / 4)));
         }
     }
 }
 
-// One project card (UX-LIB-02, -03): tap = edit, Play = perform, "…" / right-click / long press
-// = the card menu.
-class Card final : public juce::Component, private juce::Timer {
+// One project row (UX-LIB-02, -03): thumbnail, name with the BUILT-IN tag, meta and date lines,
+// PLAY (perform), EDIT and "…" (the row menu); a tap elsewhere = edit, a right-click or long
+// press = the menu.
+class Row final : public juce::Component, private juce::Timer {
 public:
     struct Hooks {
         std::function<void()> open;
         std::function<void()> play;
         std::function<void(juce::Component&)> menu;
     };
-    Card(const design::ResolvedTheme& theme, Hooks hooks)
-        : theme_(theme), hooks_(std::move(hooks)) {
-        play_.setButtonText(juce::String::fromUTF8("\xE2\x96\xBA  Play"));
-        setLook(play_, "tinted", "radius.lg");
-        setLook(more_, "secondary", "radius.lg");
-        more_.setButtonText(juce::String::fromUTF8("\xE2\x80\xA6"));
+    Row(const design::ResolvedTheme& theme, Hooks hooks) : theme_(theme), hooks_(std::move(hooks)) {
+        play_.setButtonText(juce::String::fromUTF8("\xE2\x96\xB6  PLAY"));
+        setLook(play_, "primary");
+        setLook(edit_, "secondary");
+        setLook(more_, "secondary");
+        edit_.setButtonText("EDIT");
+        more_.setButtonText(juce::String::fromUTF8("\xC2\xB7\xC2\xB7\xC2\xB7"));
         play_.onClick = [this] { hooks_.play(); };
+        edit_.onClick = [this] { hooks_.open(); };
         more_.onClick = [this] { hooks_.menu(more_); };
         addAndMakeVisible(play_);
+        addAndMakeVisible(edit_);
         addAndMakeVisible(more_);
     }
     void set(const presentation::LibraryModel::Item& item, bool highlighted) {
-        name_ = text(item.name);
-        modified_ = text(item.modified);
+        item_ = item;
         highlighted_ = highlighted;
         repaint();
     }
 
     void paint(juce::Graphics& g) override {
-        const auto r = getLocalBounds().toFloat().reduced(0.5F);
-        const float radius = theme_.number("component.chrome.panelRadius");
-        g.setColour(col(theme_, "color.surface.raised"));
-        g.fillRoundedRectangle(r, radius);
-        {
-            const juce::Graphics::ScopedSaveState s(g);
-            juce::Path clip;
-            clip.addRoundedRectangle(r.getX(), r.getY(), r.getWidth(),
-                                     theme_.number("component.chrome.cardThumbHeight"), radius,
-                                     radius, true, true, false, false);
-            g.reduceClipRegion(clip);
-            thumbnail(g, theme_, r.withHeight(theme_.number("component.chrome.cardThumbHeight")));
+        const auto& t = theme_;
+        if (highlighted_) {
+            g.setColour(col(t, "color.surface.raised"));
+            g.fillRect(getLocalBounds().withTrimmedBottom(px(t, "stroke.hairline")));
         }
-        g.setColour(col(theme_, highlighted_ ? "color.accent.default" : "color.border.subtle"));
-        g.drawRoundedRectangle(r, radius,
-                               theme_.number(highlighted_ ? "stroke.emphasis" : "stroke.hairline"));
-        auto body = textArea();
-        g.setColour(col(theme_, "color.text.primary"));
-        g.setFont(juce::FontOptions(theme_.number("type.size.lg"), juce::Font::bold));
-        g.drawText(name_, body.removeFromTop(px(theme_, "space.6")),
+        g.setColour(col(t, "color.border.default"));
+        g.fillRect(getLocalBounds().removeFromBottom(px(t, "stroke.hairline")));
+        thumbnail(g, t, thumbRect().toFloat(), item_);
+
+        auto text = textArea();
+        const auto nameFont =
+            toFont({t.number("type.size.xl"), presentation::FontWeight::semibold});
+        const auto name = juce::String::fromUTF8(item_.name.c_str());
+        auto nameRow = text.removeFromTop(px(t, "space.8"));
+        const int nameW = std::min(nameRow.getWidth(), textWidth(nameFont, name));
+        g.setColour(col(t, "color.text.primary"));
+        g.setFont(nameFont);
+        g.drawText(name, nameRow.removeFromLeft(nameW), juce::Justification::centredLeft, true);
+        if (item_.builtIn) {
+            nameRow.removeFromLeft(px(t, "space.3"));
+            const auto tagFont = legendFont(t, "type.size.2xs");
+            const auto tag = juce::String("BUILT-IN");
+            const int tw = textWidth(tagFont, tag) + (2 * px(t, "space.1"));
+            if (tw <= nameRow.getWidth()) {
+                const auto box =
+                    nameRow.removeFromLeft(tw).withSizeKeepingCentre(tw, px(t, "space.4") + 2);
+                g.setColour(col(t, "color.border.control"));
+                g.drawRect(box, px(t, "stroke.hairline"));
+                g.setColour(col(t, "color.text.secondary"));
+                g.setFont(tagFont);
+                g.drawText(tag, box, juce::Justification::centred, false);
+            }
+        }
+        text.removeFromTop(px(t, "space.1"));
+        g.setFont(valueFont(t, "type.size.xs"));
+        g.setColour(col(t, "color.text.secondary"));
+        g.drawText(juce::String::fromUTF8(item_.meta.c_str()), text.removeFromTop(px(t, "space.6")),
                    juce::Justification::centredLeft, true);
-        g.setColour(col(theme_, "color.text.secondary"));
-        g.setFont(juce::FontOptions(theme_.number("type.size.sm")));
-        g.drawText(modified_, body.removeFromTop(px(theme_, "space.6")),
-                   juce::Justification::centredLeft, true);
+        g.setColour(col(t, "color.text.tertiary"));
+        g.drawText(juce::String::fromUTF8(item_.modified.c_str()).toUpperCase(),
+                   text.removeFromTop(px(t, "space.6")), juce::Justification::centredLeft, true);
     }
 
     void resized() override {
-        auto row =
-            getLocalBounds()
-                .reduced(px(theme_, "space.4"), 0)
-                .removeFromBottom(px(theme_, "component.chrome.rowHeight") + px(theme_, "space.4"))
-                .withTrimmedBottom(px(theme_, "space.4"));
-        more_.setBounds(row.removeFromRight(row.getHeight()));
-        row.removeFromRight(px(theme_, "space.2"));
-        play_.setBounds(row);
+        const auto& t = theme_;
+        auto row = getLocalBounds().withSizeKeepingCentre(getWidth(),
+                                                          px(t, "component.library.buttonHeight"));
+        more_.setBounds(row.removeFromRight(px(t, "space.12")));
+        row.removeFromRight(px(t, "space.6"));
+        edit_.setBounds(row.removeFromRight(px(t, "component.library.thumbWidth") * 3 / 7));
+        row.removeFromRight(px(t, "space.6"));
+        play_.setBounds(row.removeFromRight(wide() ? px(t, "component.library.playWidth")
+                                                   : px(t, "component.chrome.tabMinWidth")));
+        buttonsX_ = play_.getX();
     }
 
     void mouseDown(const juce::MouseEvent& e) override {
@@ -139,10 +178,21 @@ public:
     }
 
 private:
+    // The full row look from the mockup's 1052 pt content width; narrower: smaller thumbnail
+    // and PLAY.
+    bool wide() const { return getWidth() >= 4 * px(theme_, "component.library.thumbWidth"); }
+    juce::Rectangle<int> thumbRect() const {
+        const auto& t = theme_;
+        const int w = px(t, "component.library.thumbWidth") * (wide() ? 3 : 2) / 3;
+        const int h = px(t, "component.library.thumbHeight") * (wide() ? 3 : 2) / 3;
+        return getLocalBounds().withWidth(w).withSizeKeepingCentre(w, h).withX(0).translated(
+            0, -px(t, "stroke.hairline") / 2);
+    }
     juce::Rectangle<int> textArea() const {
-        return getLocalBounds()
-            .reduced(px(theme_, "space.4"), 0)
-            .withTrimmedTop(px(theme_, "component.chrome.cardThumbHeight") + px(theme_, "space.3"));
+        const auto thumb = thumbRect();
+        const int x = thumb.getRight() + px(theme_, "space.6");
+        const int h = px(theme_, "space.8") + px(theme_, "space.1") + (2 * px(theme_, "space.6"));
+        return {x, (getHeight() - h) / 2, std::max(0, buttonsX_ - px(theme_, "space.6") - x), h};
     }
     void timerCallback() override {
         stopTimer();
@@ -152,114 +202,101 @@ private:
 
     const design::ResolvedTheme& theme_;
     Hooks hooks_;
-    juce::TextButton play_, more_;
-    juce::String name_, modified_;
+    juce::TextButton play_, edit_, more_;
+    presentation::LibraryModel::Item item_;
+    int buttonsX_ = 0;
     bool highlighted_ = false;
     bool longPressed_ = false;
 };
 
-// The dashed "New project" tile at the end of the grid.
-class NewTile final : public juce::Component {
+// The scrolled content: the rows, then a count line.
+class List final : public juce::Component {
 public:
-    NewTile(const design::ResolvedTheme& theme, std::function<void()> onTap)
-        : theme_(theme), onTap_(std::move(onTap)) {}
-    void paint(juce::Graphics& g) override {
-        const auto r = getLocalBounds().toFloat().reduced(1.F);
-        juce::Path outline;
-        outline.addRoundedRectangle(r, theme_.number("component.chrome.panelRadius"));
-        juce::Path dashed;
-        const std::array<float, 2> dashes{theme_.number("space.2"), theme_.number("space.1")};
-        juce::PathStrokeType(theme_.number("stroke.emphasis"))
-            .createDashedStroke(dashed, outline, dashes.data(), 2);
-        g.setColour(col(theme_, "color.border.default"));
-        g.fillPath(dashed);
-        const auto c = getLocalBounds().getCentre();
-        const auto row = px(theme_, "space.8");
-        g.setColour(col(theme_, "color.accent.default"));
-        g.setFont(juce::FontOptions(theme_.number("type.size.3xl")));
-        g.drawText("+", getLocalBounds().withHeight(row).withCentre({c.x, c.y - (row / 2)}),
-                   juce::Justification::centred);
-        g.setColour(col(theme_, "color.text.secondary"));
-        g.setFont(juce::FontOptions(theme_.number("type.size.md")));
-        g.drawText("New project",
-                   getLocalBounds().withHeight(row).withCentre({c.x, c.y + (row / 2)}),
-                   juce::Justification::centred);
-    }
-    void mouseUp(const juce::MouseEvent& e) override {
-        if (getLocalBounds().contains(e.getPosition())) {
-            onTap_();
-        }
-    }
-
-private:
-    const design::ResolvedTheme& theme_;
-    std::function<void()> onTap_;
-};
-
-// The scrolled content: cards, the New project tile and the hint line under them.
-class Grid final : public juce::Component {
-public:
-    explicit Grid(const design::ResolvedTheme& theme) : theme_(theme) {}
+    explicit List(const design::ResolvedTheme& theme) : theme_(theme) {}
     // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
-    std::vector<std::unique_ptr<Card>> cards;
-    // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
-    std::unique_ptr<NewTile> tile;
+    std::vector<std::unique_ptr<Row>> rows;
 
     void layoutFor(int width) {
-        const auto grid = presentation::cardGrid(static_cast<float>(width), theme_);
-        const auto h = cardHeight(theme_);
-        const auto w = static_cast<int>(grid.cardWidth);
-        const auto gap = static_cast<int>(grid.gap);
-        std::size_t i = 0;
-        const auto place = [&](juce::Component& c) {
-            const auto column = static_cast<int>(i % grid.columns);
-            const auto row = static_cast<int>(i / grid.columns);
-            c.setBounds(column * (w + gap), row * (h + gap), w, h);
-            ++i;
-        };
-        for (auto& c : cards) {
-            place(*c);
+        const int h = px(theme_, "component.library.rowHeight");
+        int y = 0;
+        for (auto& r : rows) {
+            r->setBounds(0, y, width, h);
+            y += h;
         }
-        place(*tile);
-        const auto rows = static_cast<int>((i + grid.columns - 1) / grid.columns);
-        hintY_ = (rows * (h + gap));
-        setSize(width, hintY_ + px(theme_, "space.8"));
+        footY_ = y;
+        setSize(width, y + px(theme_, "space.12"));
     }
 
     void paint(juce::Graphics& g) override {
         g.setColour(col(theme_, "color.text.tertiary"));
-        g.setFont(juce::FontOptions(theme_.number("type.size.sm")));
-        g.drawText("Tap a card to edit it. Play opens it straight in performance mode.",
-                   getLocalBounds().withTop(hintY_), juce::Justification::centredLeft, true);
+        g.setFont(valueFont(theme_, "type.size.xs"));
+        const auto n = static_cast<int>(rows.size());
+        g.drawText(juce::String(n) + (n == 1 ? " PROJECT" : " PROJECTS") +
+                       juce::String::fromUTF8(" \xC2\xB7 BUILT-INS ARE SEEDED ONCE; A DELETED "
+                                              "ONE STAYS DELETED"),
+                   getLocalBounds().withTop(footY_).withHeight(px(theme_, "space.12")),
+                   juce::Justification::centredLeft, true);
     }
 
 private:
     const design::ResolvedTheme& theme_;
-    int hintY_ = 0;
+    int footY_ = 0;
+};
+
+// The connection status in the header (§12.9): dot, port text, ▲▼; a tap opens Connections.
+class StatusButton final : public juce::Button {
+public:
+    explicit StatusButton(const design::ResolvedTheme& theme)
+        : juce::Button("Connections"), theme_(theme) {}
+    void set(const char* dot, juce::String text, bool out, bool in) {
+        if (dot != dot_ || text != text_ || out != out_ || in != in_) {
+            dot_ = dot;
+            text_ = std::move(text);
+            out_ = out;
+            in_ = in;
+            repaint();
+        }
+    }
+    [[nodiscard]] int bestWidth() const { return linkStatusWidth(theme_, text_); }
+    void paintButton(juce::Graphics& g, bool highlighted, bool down) override {
+        if (highlighted || down) {
+            g.setColour(col(theme_, "color.surface.pressed"));
+            g.fillRoundedRectangle(getLocalBounds().toFloat(), theme_.number("radius.sm"));
+        }
+        paintLinkStatus(g, theme_, getLocalBounds().reduced(px(theme_, "space.1"), 0), dot_, text_,
+                        "color.text.secondary", out_, in_);
+    }
+
+private:
+    const design::ResolvedTheme& theme_;
+    const char* dot_ = "color.text.tertiary";
+    juce::String text_;
+    bool out_ = false, in_ = false;
 };
 
 }  // namespace
 
 struct LibraryView::Impl {
-    Impl(LibraryView& o, UiDeps d) : owner(o), deps(d), model(d.facade), grid(d.theme) {
+    Impl(LibraryView& o, UiDeps d)
+        : owner(o), deps(d), model(d.facade), list(d.theme), connectionsButton(d.theme),
+          vblank(&o, [this] { updatePill(); }) {
         setLook(newButton, "primary");
         setLook(importButton, "secondary");
         setLook(moreButton, "secondary");
-        setLook(connectionsButton, "secondary");
         setLook(emptyNewButton, "primary");
         setLook(emptyImportButton, "secondary");
-        add(newButton, "+  New project", [this] { newProject(); });
-        add(importButton, "Import\xE2\x80\xA6", [this] { importFile(); });
-        add(moreButton, "\xE2\x80\xA6", [this] { moreMenu(); });
-        add(connectionsButton, "Connections",
-            [this] { showConnections(deps.facade, deps.theme, connectionsButton); });
-        add(emptyNewButton, "New project", [this] { newProject(); });
-        add(emptyImportButton, "Import\xE2\x80\xA6", [this] { importFile(); });
+        add(newButton, "+  NEW PROJECT", [this] { newProject(); });
+        add(importButton, "IMPORT", [this] { importFile(); });
+        add(moreButton, "\xC2\xB7\xC2\xB7\xC2\xB7", [this] { moreMenu(); });
+        connectionsButton.onClick = [this] {
+            showConnections(deps.facade, deps.theme, connectionsButton);
+        };
+        owner.addAndMakeVisible(connectionsButton);
+        add(emptyNewButton, "NEW PROJECT", [this] { newProject(); });
+        add(emptyImportButton, "IMPORT", [this] { importFile(); });
         error.setColour(juce::Label::textColourId, col(d.theme, "color.state.warning"));
         owner.addAndMakeVisible(error);
-        grid.tile = std::make_unique<NewTile>(d.theme, [this] { newProject(); });
-        grid.addAndMakeVisible(*grid.tile);
-        viewport.setViewedComponent(&grid, false);
+        viewport.setViewedComponent(&list, false);
         viewport.setScrollBarsShown(true, false);
         viewport.setScrollBarThickness(px(d.theme, "space.1"));
         owner.addAndMakeVisible(viewport);
@@ -274,17 +311,17 @@ struct LibraryView::Impl {
         owner.addAndMakeVisible(b);
     }
 
+    // Once per frame: the status dot, port text and activity marks.
     void updatePill() {
         const auto& f = deps.facade;
         const auto state = presentation::linkState(f.inputStatus(), f.outputStatus());
-        setDot(connectionsButton, presentation::linkColourToken(state));
-        auto label = juce::String("Connections");
-        if (state == presentation::LinkState::connected) {
-            label << juce::String::fromUTF8(" \xC2\xB7 ")
-                  << text(presentation::shortPortText(f.selectedInput(), f.selectedOutput()));
-        }
-        if (label != connectionsButton.getButtonText()) {
-            connectionsButton.setButtonText(label);
+        lamps.update(f.outputActivity(), f.inputActivity(),
+                     juce::Time::getMillisecondCounterHiRes(),
+                     static_cast<double>(deps.theme.number("motion.duration.activity")));
+        const auto label = text(presentation::shortPortText(f.selectedInput(), f.selectedOutput()));
+        const bool resize = connectionsButton.bestWidth() != linkStatusWidth(deps.theme, label);
+        connectionsButton.set(presentation::linkColourToken(state), label, lamps.out(), lamps.in());
+        if (resize) {
             owner.resized();
         }
     }
@@ -294,19 +331,19 @@ struct LibraryView::Impl {
     void refresh() {
         model.refresh();
         const auto& items = model.items();
-        while (grid.cards.size() > items.size()) {
-            grid.cards.pop_back();
+        while (list.rows.size() > items.size()) {
+            list.rows.pop_back();
         }
-        while (grid.cards.size() < items.size()) {
-            const auto i = grid.cards.size();
-            Card::Hooks h{[this, i] { open(i, application::Mode::edit); },
-                          [this, i] { open(i, application::Mode::performance); },
-                          [this, i](juce::Component& anchor) { cardMenu(i, anchor); }};
-            grid.addAndMakeVisible(
-                *grid.cards.emplace_back(std::make_unique<Card>(deps.theme, std::move(h))));
+        while (list.rows.size() < items.size()) {
+            const auto i = list.rows.size();
+            Row::Hooks h{[this, i] { open(i, application::Mode::edit); },
+                         [this, i] { open(i, application::Mode::performance); },
+                         [this, i](juce::Component& anchor) { cardMenu(i, anchor); }};
+            list.addAndMakeVisible(
+                *list.rows.emplace_back(std::make_unique<Row>(deps.theme, std::move(h))));
         }
         for (std::size_t i = 0; i < items.size(); ++i) {
-            grid.cards[i]->set(items[i], highlighted && items[i].id == *highlighted);
+            list.rows[i]->set(items[i], highlighted && items[i].id == *highlighted);
         }
         const auto empty = isEmpty();
         viewport.setVisible(!empty);
@@ -317,9 +354,15 @@ struct LibraryView::Impl {
         owner.repaint();
     }
 
+    // The error line above the list takes room only while it shows a message.
+    void setError(const juce::String& message) {
+        error.setText(message, juce::dontSendNotification);
+        owner.resized();
+    }
+
     void fail(const foundation::Error& e) {
         refresh();
-        error.setText(text(e.message), juce::dontSendNotification);
+        setError(text(e.message));
     }
 
     void report(const foundation::Result<void>& r) {
@@ -333,8 +376,8 @@ struct LibraryView::Impl {
     void highlight(const model::ProjectId& id) {
         highlighted = id;
         refresh();
-        if (const auto i = model.indexOf(id); i && *i < grid.cards.size()) {
-            const auto r = grid.cards[*i]->getBounds();
+        if (const auto i = model.indexOf(id); i && *i < list.rows.size()) {
+            const auto r = list.rows[*i]->getBounds();
             if (r.getBottom() > viewport.getViewPositionY() + viewport.getHeight() ||
                 r.getY() < viewport.getViewPositionY()) {
                 viewport.setViewPosition(0, r.getY());
@@ -487,7 +530,7 @@ struct LibraryView::Impl {
                 auto in = url.createInputStream(
                     juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress));
                 if (!in) {
-                    error.setText("The file can't be read", juce::dontSendNotification);
+                    setError("The file can't be read");
                     return;
                 }
                 const auto bytes = in->readEntireStreamAsString().toStdString();
@@ -540,9 +583,8 @@ struct LibraryView::Impl {
     }
 
     void exportAt(std::size_t index) {  // UX-LIB-14
-        exportProjectFile(model, index, chooser, [this](const juce::String& message) {
-            error.setText(message, juce::dontSendNotification);
-        });
+        exportProjectFile(model, index, chooser,
+                          [this](const juce::String& message) { setError(message); });
     }
 
     bool key(const juce::KeyPress& k) {
@@ -568,10 +610,12 @@ struct LibraryView::Impl {
     LibraryView& owner;
     UiDeps deps;
     presentation::LibraryModel model;
-    Grid grid;
+    List list;
     juce::Viewport viewport;
-    juce::TextButton newButton, importButton, moreButton, connectionsButton, emptyNewButton,
-        emptyImportButton;
+    juce::TextButton newButton, importButton, moreButton, emptyNewButton, emptyImportButton;
+    StatusButton connectionsButton;
+    ActivityLamps lamps;
+    juce::VBlankAttachment vblank;
     juce::Label error;
     std::optional<model::ProjectId> highlighted;
     juce::ScopedMessageBox confirmBox, notice;
@@ -597,19 +641,23 @@ void LibraryView::paint(juce::Graphics& g) {
     const auto& theme = impl_->deps.theme;
     g.fillAll(col(theme, "color.surface.base"));
     const auto frame = screenFrameOf(*this, theme);
+    const auto bar = toJuce(frame.topBar);
     g.setColour(col(theme, "color.text.primary"));
-    g.setFont(juce::FontOptions(theme.number("type.size.2xl"), juce::Font::bold));
-    g.drawText("Projects", toJuce(frame.topBar), juce::Justification::centredLeft, true);
+    g.setFont(toFont({theme.number("type.size.2xl"), presentation::FontWeight::semibold}));
+    g.drawText("Projects", bar, juce::Justification::centredLeft, true);
+    g.setColour(col(theme, "color.border.default"));  // the printed rule under the header
+    g.fillRect(bar.getX(), bar.getBottom() + px(theme, "space.2"), bar.getWidth(),
+               px(theme, "stroke.hairline"));
     if (impl_->isEmpty()) {  // UX-LIB-16
         const auto c = toJuce(frame.body).getCentre();
         const auto row = px(theme, "component.chrome.rowHeight");
         const auto w = px(theme, "component.chrome.emptyStateWidth");
         g.setColour(col(theme, "color.text.primary"));
-        g.setFont(juce::FontOptions(theme.number("type.size.lg")));
+        g.setFont(toFont({theme.number("type.size.xl"), presentation::FontWeight::semibold}));
         g.drawText("No projects yet", c.x - (w / 2), c.y - (2 * row), w, row,
                    juce::Justification::centred);
         g.setColour(col(theme, "color.text.secondary"));
-        g.setFont(juce::FontOptions(theme.number("type.size.md")));
+        g.setFont(toFont({theme.number("type.size.md"), presentation::FontWeight::medium}));
         g.drawText("Create a surface or import a .midisurface file.", c.x - (w / 2), c.y - row, w,
                    row, juce::Justification::centred);
     }
@@ -621,31 +669,32 @@ void LibraryView::resized() {
     }
     const auto& t = impl_->deps.theme;
     const auto frame = screenFrameOf(*this, t);
-    const auto h = px(t, "component.chrome.rowHeight");
+    const auto h = px(t, "component.chrome.stripControlHeight");
     const auto gap = px(t, "space.3");
     auto bar = toJuce(frame.topBar);
     bar = bar.withSizeKeepingCentre(bar.getWidth(), h);
     const auto fit = [&t, h](juce::TextButton& b) {
-        return b.getBestWidthForHeight(h) + px(t, "space.2");
+        return b.getBestWidthForHeight(h) + px(t, "space.4");
     };
-    const auto place = [&](juce::TextButton& b, int w) {
+    const auto place = [&](juce::Component& b, int w) {
         b.setBounds(bar.removeFromRight(w));
         bar.removeFromRight(gap);
     };
     place(impl_->newButton, fit(impl_->newButton));
     place(impl_->importButton, fit(impl_->importButton));
     place(impl_->moreButton, h);
-    place(impl_->connectionsButton, fit(impl_->connectionsButton) +
-                                        px(t, "component.chrome.statusDotDiameter") +
-                                        px(t, "space.2"));
+    bar.removeFromRight(gap);
+    place(impl_->connectionsButton,
+          std::min(impl_->connectionsButton.bestWidth() + px(t, "space.2"),
+                   std::max(0, bar.getWidth() - px(t, "component.chrome.tabMinWidth"))));
 
     auto body = toJuce(frame.body)
                     .withLeft(toJuce(frame.topBar).getX())
                     .withRight(toJuce(frame.topBar).getRight());
-    impl_->error.setBounds(body.removeFromTop(px(t, "space.6")));
-    body.removeFromTop(px(t, "space.2"));
+    body.setTop(toJuce(frame.topBar).getBottom() + px(t, "space.2") + px(t, "stroke.hairline"));
+    impl_->error.setBounds(body.removeFromTop(impl_->error.getText().isEmpty() ? 0 : h));
     impl_->viewport.setBounds(body);
-    impl_->grid.layoutFor(body.getWidth());
+    impl_->list.layoutFor(body.getWidth());
 
     const auto c = toJuce(frame.body).getCentre();
     const auto bw = px(t, "component.chrome.tabMinWidth") + px(t, "space.12");

@@ -1,5 +1,6 @@
 #include "MixerTemplate.h"
 
+#include "ms/application/AppFacade.h"
 #include "ms/model/Operations.h"
 
 #include <array>
@@ -50,6 +51,7 @@ constexpr std::array<int, 8> kStripCc{16, 20, 24, 28, 46, 50, 54, 58};
 
 model::Project createMixerTemplate(std::string name) {
     model::Project project = model::newProject(std::move(name));
+    project.meta.author = kBuiltinAuthor;
     const auto variant = project.layoutVariants.front().id;
 
     std::vector<std::pair<model::Control, model::Placement>> items;

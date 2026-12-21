@@ -1,12 +1,16 @@
 #include "ms/presentation/library/LibraryModel.h"
 
+#include "ms/layout/Layout.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <map>
 #include <set>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace ms::presentation {
 
@@ -84,6 +88,108 @@ std::size_t characters(std::string_view utf8) {
     }));
 }
 
+// Controls a performer plays: everything but labels and groups.
+bool playable(const model::Control& c) { return c.type != "label" && c.type != "group"; }
+
+std::size_t countPlayable(const std::vector<model::Control>& controls) {
+    std::size_t n = 0;
+    for (const auto& c : controls) {
+        n += (playable(c) ? 1 : 0) + countPlayable(c.children);
+    }
+    return n;
+}
+
+void collectChannels(const std::vector<model::Control>& controls, int fallback,
+                     std::set<int>& out) {
+    for (const auto& c : controls) {
+        for (const auto& b : c.bindings) {
+            out.insert(std::visit([&](const auto& m) { return int{m.channel.value_or(fallback)}; },
+                                  b.message));
+        }
+        collectChannels(c.children, fallback, out);
+    }
+}
+
+// UX-LIB-02: "3 PAGES · 87 CONTROLS · CH 2", "CH 1–3" when the bindings use several.
+std::string metaLine(const model::Project& p) {
+    std::size_t controls = 0;
+    std::set<int> channels;
+    for (const auto& page : p.pages) {
+        controls += countPlayable(page.controls);
+        collectChannels(page.controls, p.defaults.channel, channels);
+    }
+    if (channels.empty()) {
+        channels.insert(p.defaults.channel);
+    }
+    const auto plural = [](std::size_t n, const char* one, const char* many) {
+        return std::to_string(n) + " " + (n == 1 ? one : many);
+    };
+    std::string ch = "CH " + std::to_string(*channels.begin());
+    if (channels.size() > 1) {
+        ch += "\xE2\x80\x93" + std::to_string(*channels.rbegin());
+    }
+    const char* dot = " \xC2\xB7 ";
+    return plural(p.pages.size(), "PAGE", "PAGES") + dot + plural(controls, "CONTROL", "CONTROLS") +
+           dot + ch;
+}
+
+// The first page's controls as flat marks in their style colour: knobs as dots, faders as bars,
+// pads and buttons as unlit blocks, a pad grid as its 16 pads, the keyboard as ivory keys.
+std::vector<LibraryModel::Mark> thumbnailOf(const model::Project& p, float& aspect) {
+    using Mark = LibraryModel::Mark;
+    std::vector<Mark> out;
+    aspect = 0;
+    if (p.pages.empty() || p.layoutVariants.empty()) {
+        return out;
+    }
+    const auto& variant = p.layoutVariants.front();
+    const auto w = static_cast<float>(variant.canvasWidth);
+    const auto h = static_cast<float>(variant.canvasHeight);
+    if (w <= 0 || h <= 0) {
+        return out;
+    }
+    aspect = w / h;
+    const auto layout = layout::resolvePage(p, 0, variant.id, {w, h});
+    std::map<std::string, const model::Control*, std::less<>> byId;
+    const auto collect = [&byId](const auto& self, const std::vector<model::Control>& cs) -> void {
+        for (const auto& c : cs) {
+            byId[c.id.value()] = &c;
+            self(self, c.children);
+        }
+    };
+    collect(collect, p.pages.front().controls);
+    for (const auto& rc : layout.controls) {
+        const auto it = byId.find(rc.id.value());
+        if (it == byId.end() || !playable(*it->second)) {
+            continue;
+        }
+        const auto& c = *it->second;
+        const std::string slot = c.style.color.value_or("palette.amber");
+        const foundation::Rect r{(rc.frame.x - layout.canvasRect.x) / w,
+                                 (rc.frame.y - layout.canvasRect.y) / h, rc.frame.width / w,
+                                 rc.frame.height / h};
+        if (c.type == "knob") {
+            out.push_back({r, Mark::Shape::dot, slot + ".base"});
+        } else if (c.type == "fader") {
+            out.push_back({r, Mark::Shape::bar, slot + ".base"});
+        } else if (c.type == "keyboard") {
+            out.push_back({r, Mark::Shape::block, "color.control.keyWhite"});
+        } else if (c.type == "padGrid") {
+            for (int i = 0; i < 16; ++i) {
+                const float cw = r.width / 4;
+                const float chh = r.height / 4;
+                out.push_back({{r.x + (static_cast<float>(i % 4) * cw),
+                                r.y + (static_cast<float>(3 - (i / 4)) * chh), cw, chh},
+                               Mark::Shape::block,
+                               slot + ".dim"});
+            }
+        } else {
+            out.push_back({r, Mark::Shape::block, slot + ".dim"});
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 struct LibraryModel::Impl {
@@ -109,7 +215,15 @@ struct LibraryModel::Impl {
         });
         items.clear();
         for (const auto& p : sorted) {
-            items.push_back({p.id, p.name, displayTime(p.modifiedAt)});
+            Item item{p.id, p.name, displayTime(p.modifiedAt), false, {}, 0, {}};
+            // ponytail: every row reads its project file on refresh; cache by modifiedAt if a
+            // large library makes the Library slow to open.
+            if (const auto project = facade.peekProject(p.id); project.ok()) {
+                item.builtIn = project.value().meta.author == application::kBuiltinAuthor;
+                item.meta = metaLine(project.value());
+                item.thumbnail = thumbnailOf(project.value(), item.aspect);
+            }
+            items.push_back(std::move(item));
         }
     }
 

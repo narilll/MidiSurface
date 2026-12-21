@@ -33,6 +33,9 @@
 
 namespace ms::application {
 
+// meta.author of the built-in projects (UX-LIB-18): the library tags them "BUILT-IN".
+inline constexpr const char* kBuiltinAuthor = "MidiSurface";
+
 // Fast track: an enum instead of a variant of state objects.
 enum class Mode : std::uint8_t { library, edit, performance };
 
@@ -103,7 +106,7 @@ public:
     [[nodiscard]] Mode mode() const;
 
     // Library. listProjects seeds each built-in project (MIDI Mixer, Live Set) once ever
-    // (UX-LIB-18).
+    // (UX-LIB-18); a seeded project carries meta.author kBuiltinAuthor.
     [[nodiscard]] foundation::Result<std::vector<storage::ProjectSummary>> listProjects();
     [[nodiscard]] foundation::Result<model::ProjectId> createProject(std::string name);
     // target: Mode::edit or Mode::performance. Validates, compiles, publishes to the engine.
@@ -174,6 +177,8 @@ public:
                                                                  ImportMode mode);
     // The canonical project file bytes.
     [[nodiscard]] foundation::Result<std::string> exportProject(const model::ProjectId& id);
+    // The project as stored (the open one as edited), read without opening it: library rows.
+    [[nodiscard]] foundation::Result<model::Project> peekProject(const model::ProjectId& id);
 
     // MIDI learn (R2-05, FacadeFeatures.cpp); Mode::edit only. Capture is one SetBindingsCommand
     // through execute; leaving Edit Mode, a page switch and close cancel.

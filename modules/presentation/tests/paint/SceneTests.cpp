@@ -209,7 +209,7 @@ TEST_CASE("paint: scaleDrawing paints at canvas size and scales the whole contro
     CHECK(scaled.controls[0].frame == ms::foundation::Rect{50, 50, 44, 53});  // hit testing
     CHECK(scaled.bleed == 2.F);  // the held ring, (2 + 2) pt at half size
     const auto text = toText(scaled.controls[0].drawList);
-    CHECK(text.starts_with("rect 0 0 88 106 fill"));  // the canvas-size drawing
+    CHECK(text.starts_with("rect 0 0 88 106 fill"));                  // the canvas-size drawing
     CHECK(text.find("\"CUTOFF\" 12 semibold") != std::string::npos);  // not cut to fit 44 pt
 }
 

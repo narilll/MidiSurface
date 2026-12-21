@@ -1,5 +1,6 @@
 #include "LiveSetTemplate.h"
 
+#include "ms/application/AppFacade.h"
 #include "ms/model/Operations.h"
 
 #include <cstdint>
@@ -211,6 +212,7 @@ void play(Builder& b) {
 
 model::Project createLiveSetTemplate(std::string name) {
     model::Project project = model::newProject(std::move(name));
+    project.meta.author = kBuiltinAuthor;
     const auto variant = project.layoutVariants.front().id;
     project.pages.clear();
     const std::pair<const char*, void (*)(Builder&)> pages[]{

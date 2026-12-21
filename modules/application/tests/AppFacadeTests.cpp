@@ -442,6 +442,7 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     REQUIRE(opened.ok());
     const auto project = rig.app->project();
     CHECK(project.meta.name == "Live Set");
+    CHECK(project.meta.author == application::kBuiltinAuthor);  // the library's BUILT-IN tag
     REQUIRE(project.pages.size() == 3);
     CHECK(project.pages[0].name == "Perform");
     CHECK(project.pages[1].name == "Tracks");

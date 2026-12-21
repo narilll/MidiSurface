@@ -244,3 +244,48 @@ TEST_CASE("library: the edit time is shown as text whatever the file says",
     CHECK(older.starts_with("Edited "));
     CHECK(older.ends_with(", 10:30"));
 }
+
+TEST_CASE("library: a row carries its meta line, built-in tag and layout thumbnail",
+          "[unit][presentation]") {
+    Lib f;
+    auto c = testing::makeProject("c", "Club", 2);
+    c.meta.author = application::kBuiltinAuthor;
+    model::Binding b;
+    b.source = "value";
+    b.message = model::CcSpec{3, 7};
+    c.pages[0].controls[0].bindings.push_back(b);  // channel 3; the fader has none
+    c.pages[0].controls[0].style.color = "palette.violet";
+    auto label = testing::makeControl("l0", "label");
+    c.pages[1].controls.push_back(label);  // labels and groups are not counted
+    c.pages[0].controls[1].bindings.push_back(b);
+    std::get<model::CcSpec>(c.pages[0].controls[1].bindings[0].message).channel.reset();
+    f.repository.projects["c"] = c;
+    LibraryModel const model{f.facade};
+    const auto i = model.indexOf(model::ProjectId{"c"});
+    REQUIRE(i.has_value());
+    const auto& item = model.items()[*i];
+    CHECK(item.builtIn);
+    CHECK(item.meta == "2 PAGES \xC2\xB7 4 CONTROLS \xC2\xB7 CH 1\xE2\x80\x93"
+                       "3");
+    CHECK(item.aspect == 400.F / 300.F);
+    using Shape = LibraryModel::Mark::Shape;
+    const std::vector<LibraryModel::Mark> expected{
+        {{20.F / 400, 20.F / 300, 100.F / 400, 100.F / 300}, Shape::dot, "palette.violet.base"},
+        {{200.F / 400, 20.F / 300, 60.F / 400, 200.F / 300}, Shape::bar, "palette.amber.base"}};
+    CHECK(item.thumbnail == expected);
+
+    const auto& alpha = model.items()[0];
+    CHECK_FALSE(alpha.builtIn);
+    CHECK(alpha.meta == "1 PAGE \xC2\xB7 2 CONTROLS \xC2\xB7 CH 1");
+}
+
+TEST_CASE("library: a duplicate of a built-in is not tagged built-in", "[unit][presentation]") {
+    Lib f;
+    auto c = testing::makeProject("c", "Club");
+    c.meta.author = application::kBuiltinAuthor;
+    f.repository.projects["c"] = c;
+    LibraryModel model{f.facade};
+    const auto copy = model.duplicate(*model.indexOf(model::ProjectId{"c"}));
+    REQUIRE(copy.ok());
+    CHECK_FALSE(model.items()[*model.indexOf(copy.value())].builtIn);
+}

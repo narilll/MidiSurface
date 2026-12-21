@@ -52,6 +52,10 @@ foundation::Result<model::Project> currentOrLoaded(I& d, const model::ProjectId&
 
 }  // namespace
 
+foundation::Result<model::Project> AppFacade::peekProject(const model::ProjectId& id) {
+    return currentOrLoaded(*impl_, id);
+}
+
 foundation::Result<void> AppFacade::renameProject(const model::ProjectId& id, std::string name) {
     auto& d = *impl_;
     if (isOpen(d, id)) {
@@ -97,6 +101,9 @@ foundation::Result<model::ProjectId> AppFacade::duplicateProject(const model::Pr
     }
     auto copy = std::move(project);
     copy.meta.name = std::move(name);
+    if (copy.meta.author == kBuiltinAuthor) {
+        copy.meta.author.clear();  // a copy is the user's own, not a built-in
+    }
     copy.id = model::newProjectId();
     if (auto saved = d.deps.projects.save(copy); !saved.ok()) {
         return saved.error();
