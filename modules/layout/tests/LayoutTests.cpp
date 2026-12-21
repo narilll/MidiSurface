@@ -93,3 +93,35 @@ TEST_CASE("layout: snapToGrid rounds to the nearest multiple", "[unit][layout]")
     CHECK(layout::snapToGrid(-5, 8) == -8);
     CHECK(layout::snapToGrid(13, 0) == 13);
 }
+
+TEST_CASE("layout: a page without a layout for the variant has no controls, others are skipped",
+          "[unit][layout]") {
+    auto p = makeProject(model::FitMode::contain);
+    p.layoutVariants.push_back(
+        {model::LayoutVariantId{"w"}, "W", 100, 100, model::FitMode::contain, model::GridSpec{}});
+    const auto w = layout::resolvePage(p, 0, model::LayoutVariantId{"w"}, {100, 100});
+    CHECK(w.controls.empty());
+    CHECK(w.canvasRect == foundation::Rect{0, 0, 100, 100});
+    // the variant is found behind another one, and so is the page layout
+    p.pages[0].layouts.insert(p.pages[0].layouts.begin(),
+                              {model::LayoutVariantId{"w"}, model::PageLayout{}});
+    CHECK(layout::resolvePage(p, 0, kV, {1000, 500}).controls.size() == 3);
+}
+
+TEST_CASE("layout: a variant without a canvas gives an empty layout", "[unit][layout]") {
+    auto p = makeProject(model::FitMode::contain);
+    p.layoutVariants[0].canvasWidth = 0;
+    CHECK(layout::resolvePage(p, 0, kV, {100, 100}) == layout::ResolvedLayout{});
+    p.layoutVariants[0].canvasWidth = 100;
+    p.layoutVariants[0].canvasHeight = 0;
+    CHECK(layout::resolvePage(p, 0, kV, {100, 100}) == layout::ResolvedLayout{});
+}
+
+TEST_CASE("layout: toCanvas on a collapsed viewport gives the origin", "[unit][layout]") {
+    const auto l = layout::resolvePage(makeProject(model::FitMode::contain), 0, kV, {0, 0});
+    CHECK(layout::toCanvas(l, {5, 5}) == foundation::Point{});
+    auto s = layout::resolvePage(makeProject(model::FitMode::stretch), 0, kV, {0, 500});
+    CHECK(layout::toCanvas(s, {5, 5}) == foundation::Point{});
+    s = layout::resolvePage(makeProject(model::FitMode::stretch), 0, kV, {1000, 0});
+    CHECK(layout::toCanvas(s, {5, 5}) == foundation::Point{});
+}

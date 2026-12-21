@@ -187,3 +187,52 @@ TEST_CASE("library: rename, duplicate, export and import through the facade",
     CHECK(model.items().size() == 4);
     CHECK_FALSE(model.importBytes(json.value(), application::ImportMode::refuseExisting).ok());
 }
+
+TEST_CASE("library: a failed create is shown and refresh clears it", "[unit][presentation]") {
+    Lib f;
+    LibraryModel model{f.facade};
+    f.repository.failSave = true;
+    CHECK_FALSE(model.create("New").ok());
+    CHECK(model.lastError().has_value());
+    f.repository.failSave = false;
+    model.refresh();
+    CHECK_FALSE(model.lastError().has_value());
+    CHECK(model.items().size() == 2);
+}
+
+TEST_CASE("library: every item operation refuses an index that is not there",
+          "[unit][presentation]") {
+    Lib f;
+    LibraryModel model{f.facade};
+    CHECK_FALSE(model.rename(99, "x").ok());
+    CHECK_FALSE(model.duplicate(99).ok());
+    CHECK_FALSE(model.exportBytes(99).ok());
+    CHECK(model.exportBytes(99).error().code == "presentation.library.no_such_item");
+}
+
+TEST_CASE("library: the edit time is shown as text whatever the file says",
+          "[unit][presentation]") {
+    Lib f;
+    const auto shown = [&](const std::string& iso) {
+        f.repository.projects["a"].meta.modifiedAt = iso;
+        LibraryModel model{f.facade};
+        return model.items()[0].modified;
+    };
+    CHECK(shown("garbage") == "garbage");
+    CHECK(shown("2020-13-45T10:00:00Z") == "2020-13-45T10:00:00Z");
+    const auto now = std::chrono::system_clock::now();
+    const auto day = std::chrono::year_month_day{std::chrono::floor<std::chrono::days>(now)};
+    const auto stamp = [](std::chrono::year_month_day d) {
+        char text[32];
+        std::snprintf(text, sizeof text, "%04d-%02u-%02uT10:30:00Z", static_cast<int>(d.year()),
+                      static_cast<unsigned>(d.month()), static_cast<unsigned>(d.day()));
+        return std::string{text};
+    };
+    CHECK(shown(stamp(day)) == "Edited today, 10:30");
+    CHECK(shown(stamp(std::chrono::year_month_day{
+              std::chrono::sys_days{day} - std::chrono::days{1}})) == "Edited yesterday, 10:30");
+    const auto older = shown(
+        stamp(std::chrono::year_month_day{std::chrono::sys_days{day} - std::chrono::days{3}}));
+    CHECK(older.starts_with("Edited "));
+    CHECK(older.ends_with(", 10:30"));
+}

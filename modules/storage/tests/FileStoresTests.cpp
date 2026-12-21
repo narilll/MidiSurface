@@ -84,6 +84,15 @@ TEST_CASE("storage: invalid settings are renamed aside and defaults returned", "
              head + "\"preferences\":{\"other\":true}}",
              head + "\"defaultEndpoints\":{\"input\":{\"identifier\":\"1\"}}}",
              head + "\"projects\":{\"a\":{\"ports\":{}},\"a\":{\"ports\":{}}}}",
+             "[]",
+             head + "\"defaultEndpoints\":{\"extra\":1}}",
+             head + "\"defaultEndpoints\":{\"input\":5}}",
+             head + "\"defaultEndpoints\":{\"output\":{\"identifier\":1,\"name\":\"n\"}}}",
+             head + "\"projects\":5}",
+             head + "\"projects\":{\"a\":{\"other\":{}}}}",
+             head + "\"projects\":{\"a\":{\"ports\":{\"main\":{\"extra\":1}}}}}",
+             head + "\"projects\":{\"a\":{\"ports\":{\"main\":{\"input\":{\"name\":\"n\"}}}}}}",
+             head + "\"projects\":{\"a\":{\"ports\":{\"main\":{\"output\":{\"name\":\"n\"}}}}}}",
          }) {
         TempDir d;
         writeText(d.path / "settings.json", text);
@@ -130,6 +139,11 @@ TEST_CASE("storage: runtime state with any problem is ignored", "[unit][storage]
              "{\"format\":\"nope\",\"schemaVersion\":1,\"projectId\":\"p\",\"savedAt\":\"t\","
              "\"values\":{},\"currentPage\":\"x\"}",
              "{" + ok + ",\"projectId\":\"p\",\"currentPage\":\"x\",\"extra\":1}",
+             "{" + ok + ",\"projectId\":\"p\",\"currentPage\":5}",
+             "{\"format\":\"midisurface.state\",\"schemaVersion\":1,\"projectId\":\"p\","
+             "\"savedAt\":\"t\",\"values\":{\"c\":5}}",
+             "{\"format\":\"midisurface.state\",\"schemaVersion\":1,\"projectId\":\"p\","
+             "\"savedAt\":\"t\",\"values\":{\"c\":{\"value\":\"high\"}}}",
              "{\"format\":\"midisurface.state\",\"schemaVersion\":2,\"projectId\":\"p\","
              "\"savedAt\":\"t\",\"values\":{},\"currentPage\":\"x\"}",
          }) {
