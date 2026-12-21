@@ -1,5 +1,7 @@
 #include "ms/storage/ProjectCodec.h"
 
+#include "JsonIo.h"
+
 #include "ms/model/Operations.h"
 #include "ms/storage/CodecStages.h"
 
@@ -687,6 +689,8 @@ foundation::Result<model::Project> decodeStructural(std::string_view json) {
     const J doc = J::parse(json.begin(), json.end(), nullptr, false);
     if (doc.is_discarded())
         return single("E_JSON_SYNTAX", "", "the file is not well-formed JSON");
+    if (const auto dup = io::findDuplicateKey(json))
+        return single("E_DUPLICATE_KEY", *dup, "a key appears twice in one object");
     if (!doc.is_object())
         return single("E_NOT_A_PROJECT", "", "the top level must be an object");
     const auto fmt = doc.find("format");
