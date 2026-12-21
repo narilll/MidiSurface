@@ -18,7 +18,7 @@ namespace ms::ui_juce {
                                                       const design::ResolvedTheme& theme);
 [[nodiscard]] juce::Rectangle<int> toJuce(const foundation::Rect& r);
 
-// Button looks of the chrome, read by ChromeLookAndFeel from component properties:
+// Button looks of the chrome, read by MsLookAndFeel from component properties:
 //   "ms.variant": "primary" (accent fill), "secondary" (chrome fill, border), "tinted" (accent
 //                 dim fill, accent text), "ghost" (no fill; toggled: pressed fill, accent text);
 //                 absent: a raised rounded button in the button's own colours;
@@ -29,9 +29,9 @@ void setDot(juce::Button& b, const char* colourToken);  // nullptr removes the d
 
 // The app's look: token colours for buttons, menus, alerts and scroll bars. Installed as the
 // default look and feel by the composition root.
-class ChromeLookAndFeel final : public juce::LookAndFeel_V4 {
+class MsLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
-    explicit ChromeLookAndFeel(const design::ResolvedTheme& theme);
+    explicit MsLookAndFeel(const design::ResolvedTheme& theme);
 
     void drawButtonBackground(juce::Graphics& g, juce::Button& b, const juce::Colour& background,
                               bool highlighted, bool down) override;

@@ -45,7 +45,7 @@ public:
     void exitDown();
     void exitUp();
     [[nodiscard]] float exitProgress() const;  // 0-1 while held
-    [[nodiscard]] bool showExitHint() const;   // "Hold to exit"
+    [[nodiscard]] bool showExitHint() const;   // "Hold to edit" in the warning colour
 
     [[nodiscard]] std::string connectionSummary() const;
     [[nodiscard]] bool connectionProblem() const;  // a selected endpoint is missing

@@ -61,7 +61,7 @@ void setDot(juce::Button& b, const char* colourToken) {
     }
 }
 
-ChromeLookAndFeel::ChromeLookAndFeel(const design::ResolvedTheme& theme) : theme_(theme) {
+MsLookAndFeel::MsLookAndFeel(const design::ResolvedTheme& theme) : theme_(theme) {
     const auto c = [&](const char* token) { return toColour(theme_.colour(token)); };
     setColour(juce::ResizableWindow::backgroundColourId, c("color.surface.base"));
     setColour(juce::PopupMenu::backgroundColourId, c("color.surface.overlay"));
@@ -93,9 +93,9 @@ ChromeLookAndFeel::ChromeLookAndFeel(const design::ResolvedTheme& theme) : theme
     setColour(juce::ListBox::backgroundColourId, c("color.surface.base"));
 }
 
-void ChromeLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& b,
-                                             const juce::Colour& background, bool highlighted,
-                                             bool down) {
+void MsLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& b,
+                                         const juce::Colour& background, bool highlighted,
+                                         bool down) {
     const auto c = [&](const char* token) { return toColour(theme_.colour(token)); };
     const auto variant = prop(b, "ms.variant");
     const auto bounds = b.getLocalBounds().toFloat().reduced(0.5F);
@@ -135,7 +135,7 @@ void ChromeLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& b,
     }
 }
 
-juce::Font ChromeLookAndFeel::getTextButtonFont(juce::TextButton& b, int buttonHeight) {
+juce::Font MsLookAndFeel::getTextButtonFont(juce::TextButton& b, int buttonHeight) {
     const auto variant = prop(b, "ms.variant");
     if (variant.isEmpty()) {
         return LookAndFeel_V4::getTextButtonFont(b, buttonHeight);
@@ -145,8 +145,8 @@ juce::Font ChromeLookAndFeel::getTextButtonFont(juce::TextButton& b, int buttonH
                                         strong ? juce::Font::bold : juce::Font::plain}};
 }
 
-void ChromeLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool highlighted,
-                                       bool down) {
+void MsLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool highlighted,
+                                   bool down) {
     const auto variant = prop(b, "ms.variant");
     if (variant.isEmpty()) {
         LookAndFeel_V4::drawButtonText(g, b, highlighted, down);
@@ -185,7 +185,7 @@ void ChromeLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& b, b
     g.drawFittedText(b.getButtonText(), area, juce::Justification::centred, 1, 1.F);
 }
 
-void ChromeLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int height) {
+void MsLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int height) {
     const auto r =
         juce::Rectangle<float>(0, 0, static_cast<float>(width), static_cast<float>(height));
     g.fillAll(findColour(juce::PopupMenu::backgroundColourId));
@@ -193,9 +193,9 @@ void ChromeLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, in
     g.drawRect(r, theme_.number("stroke.hairline"));
 }
 
-void ChromeLookAndFeel::getIdealPopupMenuItemSize(const juce::String& text, bool isSeparator,
-                                                  int standardMenuItemHeight, int& idealWidth,
-                                                  int& idealHeight) {
+void MsLookAndFeel::getIdealPopupMenuItemSize(const juce::String& text, bool isSeparator,
+                                              int standardMenuItemHeight, int& idealWidth,
+                                              int& idealHeight) {
     LookAndFeel_V4::getIdealPopupMenuItemSize(text, isSeparator, standardMenuItemHeight, idealWidth,
                                               idealHeight);
     if (!isSeparator) {
@@ -204,7 +204,7 @@ void ChromeLookAndFeel::getIdealPopupMenuItemSize(const juce::String& text, bool
     }
 }
 
-juce::Font ChromeLookAndFeel::getPopupMenuFont() {
+juce::Font MsLookAndFeel::getPopupMenuFont() {
     return juce::Font{juce::FontOptions{theme_.number("type.size.md")}};
 }
 

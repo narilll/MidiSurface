@@ -51,8 +51,8 @@ private:
     };
 
     ui_juce::UiDeps deps_;
-    ui_juce::ChromeLookAndFeel look_;  // the default look while the window exists
-    Root* root_ = nullptr;             // owned by the window as its content
+    ui_juce::MsLookAndFeel look_;  // the default look while the window exists
+    Root* root_ = nullptr;         // owned by the window as its content
     application::Mode shownMode_ = application::Mode::library;
     foundation::Connection changed_;
 };
