@@ -125,7 +125,7 @@ std::size_t rawStringEnd(const std::string& in, std::size_t quote) {
 std::size_t quotedEnd(const std::string& in, std::size_t quote) {
     std::size_t i = quote + 1;
     while (i < in.size() && in[i] != in[quote] && in[i] != '\n') {
-        i += in[i] == '\\' ? 2 : 1;
+        i += in[i] == '\\' ? std::size_t{2} : std::size_t{1};
     }
     return std::min(i + 1, in.size());
 }
