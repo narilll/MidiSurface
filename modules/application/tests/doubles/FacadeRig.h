@@ -40,7 +40,7 @@ struct Rig {
     }
 
     // Seeds the library and opens the demo.
-    void openDemo(Mode target) {
+    void openDemo(Mode target) const {
         const auto listed = app->listProjects();
         REQUIRE(listed.ok());
         REQUIRE(listed.value().size() == 1);
@@ -49,7 +49,7 @@ struct Rig {
         REQUIRE(opened.ok());
     }
 
-    control_engine::PointerEvent event(control_engine::PointerPhase phase, float x, float y) {
+    control_engine::PointerEvent event(control_engine::PointerPhase phase, float x, float y) const {
         control_engine::PointerEvent e;
         e.pointerId = 1;
         e.phase = phase;

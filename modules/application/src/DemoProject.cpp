@@ -13,8 +13,7 @@ namespace {
 
 model::Binding binding(std::string source, model::Direction direction,
                        model::BindingTarget message) {
-    return model::Binding{
-        model::BindingId{"binding-1"}, std::move(source), direction, std::move(message), {}};
+    return model::Binding{model::BindingId{"binding-1"}, std::move(source), direction, message, {}};
 }
 
 model::Control control(std::string id, std::string type, std::string name,

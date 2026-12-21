@@ -18,6 +18,7 @@ public:
                 foundation::ErrorCategory::io, "fake.list_failed", "no library", "", {}};
         }
         std::vector<storage::ProjectSummary> out;
+        out.reserve(projects.size());
         for (const auto& p : projects) {
             out.push_back({p.id, p.meta.name, p.meta.modifiedAt});
         }

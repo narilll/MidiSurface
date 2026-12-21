@@ -533,8 +533,8 @@ void AppFacade::wheel(const model::ControlId& control, const control_engine::Whe
 }
 
 foundation::Result<void>
-AppFacade::setDefaultEndpoints(std::optional<routing::EndpointRef> input,
-                               std::optional<routing::EndpointRef> output) {
+AppFacade::setDefaultEndpoints(const std::optional<routing::EndpointRef>& input,
+                               const std::optional<routing::EndpointRef>& output) {
     auto& d = *impl_;
     d.settings.defaultInput = toStored(input);
     d.settings.defaultOutput = toStored(output);

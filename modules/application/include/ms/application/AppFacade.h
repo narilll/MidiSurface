@@ -177,8 +177,8 @@ public:
     void wheel(const model::ControlId& control, const control_engine::WheelEvent& event);
     // Default endpoints of the device settings, used for projects without a mapping.
     [[nodiscard]] foundation::Result<void>
-    setDefaultEndpoints(std::optional<routing::EndpointRef> input,
-                        std::optional<routing::EndpointRef> output);
+    setDefaultEndpoints(const std::optional<routing::EndpointRef>& input,
+                        const std::optional<routing::EndpointRef>& output);
     [[nodiscard]] std::optional<routing::EndpointRef> defaultInput() const;
     [[nodiscard]] std::optional<routing::EndpointRef> defaultOutput() const;
     [[nodiscard]] NetworkMidiSession& networkSession();

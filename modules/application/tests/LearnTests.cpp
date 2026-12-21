@@ -34,7 +34,7 @@ struct Rig {
             repo, router, types, behaviors, clock, keepAwake, settings, runtimeState, network});
     }
 
-    void open(Mode target) {
+    void open(Mode target) const {
         const auto listed = app->listProjects();
         REQUIRE(listed.ok());
         REQUIRE(app->openProject(listed.value().front().id, target).ok());
