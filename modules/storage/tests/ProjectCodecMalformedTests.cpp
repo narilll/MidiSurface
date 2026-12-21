@@ -21,7 +21,7 @@ namespace {
 std::string example(const char* name) {
     const fs::path p = fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path() /
                        "docs" / "examples" / name;
-    std::ifstream in(p, std::ios::binary);
+    std::ifstream const in(p, std::ios::binary);
     std::stringstream ss;
     ss << in.rdbuf();
     return ss.str();
@@ -99,8 +99,8 @@ TEST_CASE("storage: array members must be objects", "[unit][storage]") {
 TEST_CASE("storage: groups nest at most eight levels", "[unit][storage]") {
     std::string nested = "[]";
     for (int i = 0; i < 10; ++i) {
-        nested = "[{\"id\":\"g" + std::to_string(i) +
-                 "\",\"type\":\"group\",\"name\":\"G\",\"children\":" + nested + "}]";
+        nested = R"([{"id":"g)" + std::to_string(i) + R"(","type":"group","name":"G","children":)" +
+                 nested + "}]";
     }
     CHECK(has(replaced(kMinimal, "\"props\": {},", "\"props\": {}, \"children\": " + nested + ","),
               "E_NESTING_TOO_DEEP"));
@@ -128,8 +128,8 @@ TEST_CASE("storage: unsupported theme keys and a missing base theme", "[unit][st
 
 TEST_CASE("storage: binding range", "[unit][storage]") {
     const auto with = [](const char* range) {
-        return replaced(kMinimal, "\"direction\": \"out\",",
-                        std::string("\"direction\": \"out\", \"range\": ") + range + ",");
+        return replaced(kMinimal, R"("direction": "out",)",
+                        std::string(R"("direction": "out", "range": )") + range + ",");
     };
     CHECK(has(with("{\"min\": 0}"), "E_REQUIRED"));
     CHECK(has(with("{\"min\": 0, \"max\": 20000}"), "E_RANGE"));
@@ -170,10 +170,9 @@ TEST_CASE("storage: optional message kinds, directions, styles and fits survive 
     const auto message = [](const char* body) {
         return replaced(kMinimal, "\"type\": \"cc\",\n                \"controller\": 74", body);
     };
-    for (const char* body :
-         {"\"type\": \"programChange\", \"channel\": 3, \"program\": 5",
-          "\"type\": \"programChange\"", "\"type\": \"pitchBend\", \"channel\": 2",
-          "\"type\": \"channelPressure\"", "\"type\": \"note\", \"note\": 60"}) {
+    for (const char* body : {R"("type": "programChange", "channel": 3, "program": 5)",
+                             R"("type": "programChange")", R"("type": "pitchBend", "channel": 2)",
+                             R"("type": "channelPressure")", R"("type": "note", "note": 60)"}) {
         CAPTURE(body);
         auto p = decodeStructural(message(body));
         REQUIRE(p.ok());
@@ -185,8 +184,8 @@ TEST_CASE("storage: optional message kinds, directions, styles and fits survive 
     CHECK(has(message("\"type\": \"pitchBend\", \"program\": 1"), "E_UNKNOWN_KEY"));
 
     for (const char* direction : {"in", "inout"}) {
-        auto p = decodeStructural(replaced(kMinimal, "\"direction\": \"out\"",
-                                           std::string("\"direction\": \"") + direction + "\""));
+        auto p = decodeStructural(replaced(kMinimal, R"("direction": "out")",
+                                           std::string(R"("direction": ")") + direction + "\""));
         REQUIRE(p.ok());
         CHECK(ProjectCodec::encode(p.value(), types())
                   .find(std::string("\"direction\": \"") + direction + "\"") != std::string::npos);

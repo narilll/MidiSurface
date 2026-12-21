@@ -40,16 +40,19 @@ foundation::Error badId(const std::string& id) {
 
 // Ids that differ only in ASCII case are the same id in the library (DATA_MODEL.md §1).
 std::string foldCase(std::string id) {
-    for (auto& c : id)
-        if (c >= 'A' && c <= 'Z')
+    for (auto& c : id) {
+        if (c >= 'A' && c <= 'Z') {
             c = static_cast<char>(c - 'A' + 'a');
+        }
+    }
     return id;
 }
 
 std::optional<std::string> readFile(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
-    if (!in)
+    if (!in) {
         return std::nullopt;
+    }
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
@@ -72,24 +75,30 @@ foundation::Result<std::vector<ProjectSummary>> FileProjectRepository::list() {
     std::error_code ec;
     std::vector<std::pair<fs::path, model::Project>> found;
     for (fs::directory_iterator it(directory_, ec), end; !ec && it != end; it.increment(ec)) {
-        if (!it->is_regular_file(ec) || it->path().extension() != ".midisurface")
+        if (!it->is_regular_file(ec) || it->path().extension() != ".midisurface") {
             continue;
+        }
         const auto text = readFile(it->path());
-        if (!text)
+        if (!text) {
             continue;
+        }
         // ponytail: structural decode only, a listing need not run the full validation
         auto project = decodeStructural(*text);
-        if (project.ok())
+        if (project.ok()) {
             found.emplace_back(it->path(), std::move(project).value());
+        }
     }
-    if (ec)
+    if (ec) {
         return ioError("storage.io.list_failed", "cannot list the projects directory", directory_);
+    }
 
     // Files already named <id>.midisurface claim their id first.
     std::set<std::string> claimed;
-    for (const auto& [path, p] : found)
-        if (path.stem() == p.id.value())
+    for (const auto& [path, p] : found) {
+        if (path.stem() == p.id.value()) {
             claimed.insert(foldCase(p.id.value()));
+        }
+    }
 
     std::vector<ProjectSummary> out;
     for (const auto& [path, p] : found) {
@@ -100,8 +109,9 @@ foundation::Result<std::vector<ProjectSummary>> FileProjectRepository::list() {
             const auto target = directory_ / (p.id.value() + ".midisurface");
             std::error_code probe;
             if (!safeId(p.id.value()) || !claimed.insert(foldCase(p.id.value())).second ||
-                (fs::exists(target, probe) && !fs::equivalent(path, target, probe)))
+                (fs::exists(target, probe) && !fs::equivalent(path, target, probe))) {
                 continue;
+            }
             std::error_code ignore;  // ponytail: a failed rename only makes that item fail to open
             fs::rename(path, target, ignore);
         }
@@ -114,22 +124,26 @@ foundation::Result<std::vector<ProjectSummary>> FileProjectRepository::list() {
 }
 
 foundation::Result<LoadedProject> FileProjectRepository::load(model::ProjectId id) {
-    if (!safeId(id.value()))
+    if (!safeId(id.value())) {
         return badId(id.value());
+    }
     const auto path = directory_ / (id.value() + ".midisurface");
     const auto text = readFile(path);
-    if (!text)
+    if (!text) {
         return ioError("storage.io.read_failed", "cannot read the project file", path);
+    }
     return ProjectCodec::decode(*text, types_);
 }
 
 foundation::Result<void> FileProjectRepository::save(const model::Project& project) {
-    if (!safeId(project.id.value()))
+    if (!safeId(project.id.value())) {
         return badId(project.id.value());
+    }
     model::Project stamped = project;  // REQ-DATA: modifiedAt is set on every save
     stamped.meta.modifiedAt = nowIso();
-    if (!stamped.meta.createdAt)
+    if (!stamped.meta.createdAt) {
         stamped.meta.createdAt = *stamped.meta.modifiedAt;
+    }
 
     const auto target = directory_ / (project.id.value() + ".midisurface");
     const auto temp = directory_ / (project.id.value() + ".midisurface.tmp");
@@ -155,8 +169,9 @@ foundation::Result<void> FileProjectRepository::save(const model::Project& proje
 }
 
 foundation::Result<void> FileProjectRepository::remove(model::ProjectId id) {
-    if (!safeId(id.value()))
+    if (!safeId(id.value())) {
         return badId(id.value());
+    }
     const auto path = directory_ / (id.value() + ".midisurface");
     std::error_code ec;
     if (!fs::remove(path, ec) || ec) {

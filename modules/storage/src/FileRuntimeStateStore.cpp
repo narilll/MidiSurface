@@ -26,30 +26,37 @@ bool safeId(const std::string& id) {
 std::optional<RuntimeState> parse(std::string_view text, const std::string& projectId) {
     text = io::stripBom(text);
     const J doc = J::parse(text.begin(), text.end(), nullptr, false);
-    if (doc.is_discarded() || !doc.is_object() || io::findDuplicateKey(text))
+    if (doc.is_discarded() || !doc.is_object() || io::findDuplicateKey(text)) {
         return std::nullopt;
-    for (const auto& [k, v] : doc.items())
+    }
+    for (const auto& [k, v] : doc.items()) {
         if (k != "format" && k != "schemaVersion" && k != "projectId" && k != "savedAt" &&
-            k != "currentPage" && k != "values")
+            k != "currentPage" && k != "values") {
             return std::nullopt;
+        }
+    }
     if (!doc.contains("format") || doc["format"] != kFormat || !doc.contains("schemaVersion") ||
         !doc["schemaVersion"].is_number_integer() || doc["schemaVersion"].get<int>() != 1 ||
         !doc.contains("projectId") || doc["projectId"] != projectId || !doc.contains("savedAt") ||
-        !doc["savedAt"].is_string() || !doc.contains("values") || !doc["values"].is_object())
+        !doc["savedAt"].is_string() || !doc.contains("values") || !doc["values"].is_object()) {
         return std::nullopt;
+    }
     RuntimeState s;
     if (const auto cp = doc.find("currentPage"); cp != doc.end()) {
-        if (!cp->is_string())
+        if (!cp->is_string()) {
             return std::nullopt;
+        }
         s.currentPage = cp->get<std::string>();
     }
     for (const auto& [control, channels] : doc["values"].items()) {
-        if (!channels.is_object())
+        if (!channels.is_object()) {
             return std::nullopt;
+        }
         auto& out = s.values[control];
         for (const auto& [channel, v] : channels.items()) {
-            if (!v.is_number())
+            if (!v.is_number()) {
                 return std::nullopt;
+            }
             out[channel] = std::clamp(v.get<double>(), 0.0, 1.0);
         }
     }
@@ -62,34 +69,39 @@ FileRuntimeStateStore::FileRuntimeStateStore(std::filesystem::path directory)
     : directory_(std::move(directory)) {}
 
 RuntimeState FileRuntimeStateStore::load(const model::ProjectId& id) {
-    if (!safeId(id.value()))
+    if (!safeId(id.value())) {
         return {};
+    }
     const auto text = io::readFile(directory_ / (id.value() + ".state.json"));
-    if (!text)
+    if (!text) {
         return {};
+    }
     return parse(*text, id.value()).value_or(RuntimeState{});
 }
 
 foundation::Result<void> FileRuntimeStateStore::save(const model::ProjectId& id,
                                                      const RuntimeState& state) {
-    if (!safeId(id.value()))
+    if (!safeId(id.value())) {
         return foundation::Error{foundation::ErrorCategory::validation,
                                  "storage.invalid_id",
                                  "project id '" + id.value() + "' cannot be a file name",
                                  "/id",
                                  {}};
+    }
     J doc = J::object();
     doc["format"] = kFormat;
     doc["schemaVersion"] = 1;
     doc["projectId"] = id.value();
     doc["savedAt"] = io::utcNow("%Y-%m-%dT%H:%M:%SZ");
-    if (state.currentPage)
+    if (state.currentPage) {
         doc["currentPage"] = *state.currentPage;
+    }
     J values = J::object();
     for (const auto& [control, channels] : state.values) {
         J c = J::object();
-        for (const auto& [channel, v] : channels)
+        for (const auto& [channel, v] : channels) {
             c[channel] = v;
+        }
         values[control] = std::move(c);
     }
     doc["values"] = std::move(values);
@@ -97,8 +109,9 @@ foundation::Result<void> FileRuntimeStateStore::save(const model::ProjectId& id,
 }
 
 void FileRuntimeStateStore::remove(const model::ProjectId& id) {
-    if (!safeId(id.value()))
+    if (!safeId(id.value())) {
         return;
+    }
     std::error_code ignore;
     fs::remove(directory_ / (id.value() + ".state.json"), ignore);
 }

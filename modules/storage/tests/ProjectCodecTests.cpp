@@ -16,7 +16,7 @@ namespace fs = std::filesystem;
 namespace {
 
 std::string readAll(const fs::path& p) {
-    std::ifstream in(p, std::ios::binary);
+    std::ifstream const in(p, std::ios::binary);
     std::stringstream ss;
     ss << in.rdbuf();
     return ss.str();
@@ -137,10 +137,10 @@ TEST_CASE("storage: stage 0 codes", "[unit][storage]") {
 TEST_CASE("storage: stage 1 codes carry JSON pointers", "[unit][storage]") {
     const auto base = example("minimal.midisurface");
 
-    auto i = firstIssue(replaced(base, "\"name\": \"Minimal\"", "\"nom\": \"Minimal\""));
+    auto i = firstIssue(replaced(base, R"("name": "Minimal")", R"("nom": "Minimal")"));
     CHECK((i.code == "E_UNKNOWN_KEY" || i.code == "E_REQUIRED"));
     {
-        auto r = decodeStructural(replaced(base, "\"name\": \"Minimal\"", "\"nom\": \"Minimal\""));
+        auto r = decodeStructural(replaced(base, R"("name": "Minimal")", R"("nom": "Minimal")"));
         REQUIRE_FALSE(r.ok());
         bool unknown = false;
         bool required = false;
@@ -152,7 +152,7 @@ TEST_CASE("storage: stage 1 codes carry JSON pointers", "[unit][storage]") {
         CHECK(required);
     }
 
-    i = firstIssue(replaced(base, "\"channel\": 1", "\"channel\": \"1\""));
+    i = firstIssue(replaced(base, "\"channel\": 1", R"("channel": "1")"));
     CHECK(i.code == "E_TYPE");
     CHECK(i.path == "/defaults/channel");
 
@@ -167,17 +167,17 @@ TEST_CASE("storage: stage 1 codes carry JSON pointers", "[unit][storage]") {
     CHECK(i.code == "E_RANGE");
     CHECK(i.path == "/pages/0/controls/0/bindings/0/message/controller");
 
-    i = firstIssue(replaced(base, "\"style\": {}", "\"style\": { \"glow\": true }"));
+    i = firstIssue(replaced(base, "\"style\": {}", R"("style": { "glow": true })"));
     CHECK(i.code == "E_UNKNOWN_KEY");
     CHECK(i.path == "/pages/0/controls/0/style/glow");
 
-    i = firstIssue(replaced(base, "\"direction\": \"out\"", "\"direction\": \"up\""));
+    i = firstIssue(replaced(base, R"("direction": "out")", R"("direction": "up")"));
     CHECK(i.code == "E_ENUM");
 
-    i = firstIssue(replaced(base, "\"id\": \"minimal\"", "\"id\": \"has space\""));
+    i = firstIssue(replaced(base, R"("id": "minimal")", R"("id": "has space")"));
     CHECK(i.code == "E_PATTERN");
 
-    i = firstIssue(replaced(base, "\"type\": \"knob\"", "\"type\": \"Knob\""));
+    i = firstIssue(replaced(base, R"("type": "knob")", R"("type": "Knob")"));
     CHECK(i.code == "E_PATTERN");
 
     i = firstIssue(replaced(base, "\"size\": 8", "\"size\": 7"));
@@ -186,14 +186,14 @@ TEST_CASE("storage: stage 1 codes carry JSON pointers", "[unit][storage]") {
 
 TEST_CASE("storage: V1 messages and fields are refused", "[unit][storage]") {
     const auto base = example("minimal.midisurface");
-    auto i = firstIssue(replaced(base, "\"type\": \"cc\",", "\"type\": \"cc14\","));
+    auto i = firstIssue(replaced(base, R"("type": "cc",)", R"("type": "cc14",)"));
     CHECK(i.code == "E_MESSAGE_NOT_SUPPORTED");
     CHECK(i.path == "/pages/0/controls/0/bindings/0/message/type");
 
-    i = firstIssue(replaced(base, "\"type\": \"cc\",", "\"type\": \"wobble\","));
+    i = firstIssue(replaced(base, R"("type": "cc",)", R"("type": "wobble",)"));
     CHECK(i.code == "E_UNKNOWN_MESSAGE_TYPE");
 
-    i = firstIssue(replaced(base, "\"direction\": \"out\",",
+    i = firstIssue(replaced(base, R"("direction": "out",)",
                             "\"direction\": \"out\",\n              \"maxRate\": 50,"));
     CHECK(i.code == "E_FEATURE_NOT_SUPPORTED");
     CHECK(i.path == "/pages/0/controls/0/bindings/0/maxRate");
@@ -202,8 +202,7 @@ TEST_CASE("storage: V1 messages and fields are refused", "[unit][storage]") {
 TEST_CASE("storage: issues are capped at 100", "[unit][storage]") {
     std::string controls;
     for (int n = 0; n < 150; ++n) {
-        controls +=
-            std::string(n == 0 ? "" : ",") + "{\"type\":\"knob\",\"name\":\"k\"}";  // id missing
+        controls += std::string(n == 0 ? "" : ",") + R"({"type":"knob","name":"k"})";  // id missing
     }
     const std::string json = replaced(example("minimal.midisurface"), "\"controls\": [",
                                       "\"controls\": [" + controls + ",");
@@ -214,11 +213,10 @@ TEST_CASE("storage: issues are capped at 100", "[unit][storage]") {
 
 TEST_CASE("storage: group nesting beyond 8 is refused without recursing forever",
           "[unit][storage]") {
-    std::string nested = "{\"id\":\"g\",\"type\":\"group\",\"name\":\"g\",\"children\":[";
+    std::string nested = R"({"id":"g","type":"group","name":"g","children":[)";
     std::string tail;
     for (int d = 0; d < 20; ++d) {
-        nested += "{\"id\":\"g" + std::to_string(d) +
-                  "\",\"type\":\"group\",\"name\":\"g\",\"children\":[";
+        nested += R"({"id":"g)" + std::to_string(d) + R"(","type":"group","name":"g","children":[)";
         tail += "]}";
     }
     nested += tail + "]}";
@@ -229,7 +227,7 @@ TEST_CASE("storage: group nesting beyond 8 is refused without recursing forever"
 }
 
 TEST_CASE("storage: repository saves atomically and lists", "[unit][storage]") {
-    TempDir dir;
+    TempDir const dir;
     const auto types = testRegistry();
     FileProjectRepository repo(dir.path, types);
     auto p = decodeStructural(example("minimal.midisurface"));
@@ -258,7 +256,7 @@ TEST_CASE("storage: repository saves atomically and lists", "[unit][storage]") {
 
 TEST_CASE("storage: a file copied in under another name is listed, opened and adopted",
           "[unit][storage]") {
-    TempDir dir;
+    TempDir const dir;
     const auto types = testRegistry();
     FileProjectRepository repo(dir.path, types);
     std::ofstream(dir.path / "copied.midisurface") << example("minimal.midisurface");
@@ -280,7 +278,7 @@ TEST_CASE("storage: a file copied in under another name is listed, opened and ad
 
 TEST_CASE("storage: two stray copies of one id: the first is adopted, the second is kept",
           "[unit][storage]") {
-    TempDir dir;
+    TempDir const dir;
     const auto types = testRegistry();
     FileProjectRepository repo(dir.path, types);
     std::ofstream(dir.path / "a.midisurface") << example("minimal.midisurface");
@@ -296,7 +294,7 @@ TEST_CASE("storage: two stray copies of one id: the first is adopted, the second
 
 TEST_CASE("storage: a file named in another case than its id is listed and opens",
           "[unit][storage]") {
-    TempDir dir;
+    TempDir const dir;
     const auto types = testRegistry();
     FileProjectRepository repo(dir.path, types);
     std::ofstream(dir.path / "MINIMAL.midisurface") << example("minimal.midisurface");
@@ -308,7 +306,7 @@ TEST_CASE("storage: a file named in another case than its id is listed and opens
 }
 
 TEST_CASE("storage: repository refuses ids that are not file names", "[unit][storage]") {
-    TempDir dir;
+    TempDir const dir;
     const auto types = testRegistry();
     FileProjectRepository repo(dir.path, types);
     auto p = decodeStructural(example("minimal.midisurface"));
@@ -323,7 +321,7 @@ TEST_CASE("storage: repository refuses ids that are not file names", "[unit][sto
 }
 
 TEST_CASE("storage: load reports a missing file", "[unit][storage]") {
-    TempDir dir;
+    TempDir const dir;
     const auto types = testRegistry();
     FileProjectRepository repo(dir.path, types);
     auto r = repo.load(model::ProjectId("nope"));
@@ -345,22 +343,21 @@ TEST_CASE("storage: decode runs the full pipeline on the minimal example", "[uni
 TEST_CASE("storage: decode returns cross-reference issues from the model", "[unit][storage]") {
     const auto types = testRegistry();
     auto r = ProjectCodec::decode(
-        replaced(example("minimal.midisurface"), "\"port\": \"main\"", "\"port\": \"gone\""),
-        types);
+        replaced(example("minimal.midisurface"), R"("port": "main")", R"("port": "gone")"), types);
     REQUIRE_FALSE(r.ok());
     CHECK(r.error().issues.front().code == "E_REF_PORT");
     CHECK(r.error().issues.front().path == "/defaults/port");
 }
 
 TEST_CASE("storage: decode rejects a control type that is not registered", "[unit][storage]") {
-    registry::ControlTypeRegistry empty;
+    registry::ControlTypeRegistry const empty;
     auto r = ProjectCodec::decode(example("minimal.midisurface"), empty);
     REQUIRE_FALSE(r.ok());
     CHECK(r.error().issues.front().code == "E_TYPE_NOT_SUPPORTED");
 }
 
 TEST_CASE("storage: repository save then load round trips", "[unit][storage]") {
-    TempDir dir;
+    TempDir const dir;
     const auto types = testRegistry();
     FileProjectRepository repo(dir.path, types);
     auto p = decodeStructural(example("minimal.midisurface"));
@@ -372,11 +369,11 @@ TEST_CASE("storage: repository save then load round trips", "[unit][storage]") {
 }
 
 TEST_CASE("storage: duplicate keys are E_DUPLICATE_KEY with a pointer", "[unit][storage]") {
-    const std::string head = "{\"format\":\"midisurface.project\",\"schemaVersion\":1,";
-    auto a = firstIssue(head + "\"id\":\"a\",\"id\":\"b\"}");
+    const std::string head = R"({"format":"midisurface.project","schemaVersion":1,)";
+    auto a = firstIssue(head + R"("id":"a","id":"b"})");
     CHECK(a.code == "E_DUPLICATE_KEY");
     CHECK(a.path == "/id");
-    auto b = firstIssue(head + "\"pages\":[{\"x\":1},{\"y\":{\"k\":1,\"k\":2}}]}");
+    auto b = firstIssue(head + R"("pages":[{"x":1},{"y":{"k":1,"k":2}}]})");
     CHECK(b.code == "E_DUPLICATE_KEY");
     CHECK(b.path == "/pages/1/y/k");
 }

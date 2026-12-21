@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
@@ -23,7 +24,7 @@ using foundation::IssueSeverity;
 using foundation::ValidationIssue;
 
 constexpr std::size_t kMaxIssues = 100;
-constexpr std::size_t kMaxFileBytes = 16U * 1024U * 1024U;
+constexpr std::size_t kMaxFileBytes = static_cast<const std::size_t>(16U * 1024U * 1024U);
 constexpr int kMaxDepth = 8;
 
 // ---------------------------------------------------------------- reading (stages 0 and 1)
@@ -69,16 +70,21 @@ bool isId(const std::string& s) {
 }
 
 const char* typeName(const J& v) {
-    if (v.is_object())
+    if (v.is_object()) {
         return "an object";
-    if (v.is_array())
+    }
+    if (v.is_array()) {
         return "an array";
-    if (v.is_string())
+    }
+    if (v.is_string()) {
         return "a string";
-    if (v.is_boolean())
+    }
+    if (v.is_boolean()) {
         return "a boolean";
-    if (v.is_null())
+    }
+    if (v.is_null()) {
         return "null";
+    }
     return "a number";
 }
 
@@ -109,8 +115,9 @@ void closed(Ctx& c, const J& obj, const std::string& path,
 // Object-typed member; nullptr (with an issue) when missing/required or of the wrong type.
 const J* objectAt(Ctx& c, const J& obj, const char* key, const std::string& path, bool required) {
     const J* v = find(c, obj, key, path, required);
-    if (v == nullptr)
+    if (v == nullptr) {
         return nullptr;
+    }
     if (!v->is_object()) {
         c.err("E_TYPE", sub(path, key), std::string("expected an object, got ") + typeName(*v));
         return nullptr;
@@ -121,8 +128,9 @@ const J* objectAt(Ctx& c, const J& obj, const char* key, const std::string& path
 const J* arrayAt(Ctx& c, const J& obj, const char* key, const std::string& path, bool required,
                  std::size_t lo, std::size_t hi) {
     const J* v = find(c, obj, key, path, required);
-    if (v == nullptr)
+    if (v == nullptr) {
         return nullptr;
+    }
     if (!v->is_array()) {
         c.err("E_TYPE", sub(path, key), std::string("expected an array, got ") + typeName(*v));
         return nullptr;
@@ -138,8 +146,9 @@ const J* arrayAt(Ctx& c, const J& obj, const char* key, const std::string& path,
 std::optional<std::string> stringAt(Ctx& c, const J& obj, const char* key, const std::string& path,
                                     bool required, std::size_t lo = 0, std::size_t hi = 100) {
     const J* v = find(c, obj, key, path, required);
-    if (v == nullptr)
+    if (v == nullptr) {
         return std::nullopt;
+    }
     if (!v->is_string()) {
         c.err("E_TYPE", sub(path, key), std::string("expected a string, got ") + typeName(*v));
         return std::nullopt;
@@ -175,8 +184,9 @@ std::optional<std::string> enumAt(Ctx& c, const J& obj, const char* key, const s
 std::optional<bool> boolAt(Ctx& c, const J& obj, const char* key, const std::string& path,
                            bool required) {
     const J* v = find(c, obj, key, path, required);
-    if (v == nullptr)
+    if (v == nullptr) {
         return std::nullopt;
+    }
     if (!v->is_boolean()) {
         c.err("E_TYPE", sub(path, key), std::string("expected a boolean, got ") + typeName(*v));
         return std::nullopt;
@@ -216,8 +226,9 @@ std::optional<std::int64_t> intAt(Ctx& c, const J& obj, const char* key, const s
 
 std::optional<model::BindingTarget> readMessage(Ctx& c, const J& m, const std::string& path) {
     const auto type = stringAt(c, m, "type", path, true, 0, 1000);
-    if (!type)
+    if (!type) {
         return std::nullopt;
+    }
     const auto channel = [&]() -> std::optional<std::uint8_t> {
         const auto n = intAt(c, m, "channel", path, false, 1, 16);
         return n ? std::optional<std::uint8_t>(static_cast<std::uint8_t>(*n)) : std::nullopt;
@@ -276,18 +287,21 @@ model::Binding readBinding(Ctx& c, const J& b, const std::string& path) {
                   std::string("'") + key + "' is not supported in this build");
         }
     }
-    if (const auto id = idAt(c, b, "id", path, true))
+    if (const auto id = idAt(c, b, "id", path, true)) {
         out.id = model::BindingId(*id);
-    if (const auto s = stringAt(c, b, "source", path, true, 1, 64))
+    }
+    if (const auto s = stringAt(c, b, "source", path, true, 1, 64)) {
         out.source = *s;
+    }
     if (const auto d = enumAt(c, b, "direction", path, true, {"out", "in", "inout"})) {
         out.direction = *d == "in"      ? model::Direction::in
                         : *d == "inout" ? model::Direction::inout
                                         : model::Direction::out;
     }
     if (const J* m = objectAt(c, b, "message", path, true)) {
-        if (auto t = readMessage(c, *m, sub(path, "message")))
+        if (auto t = readMessage(c, *m, sub(path, "message"))) {
             out.message = *t;
+        }
     }
     if (const J* r = objectAt(c, b, "range", path, false)) {
         const auto rp = sub(path, "range");
@@ -352,8 +366,9 @@ model::Style readStyle(Ctx& c, const J& s, const std::string& path) {
 }
 
 bool isTypeId(const std::string& s) {
-    if (s.empty() || s.size() > 32 || !(s[0] >= 'a' && s[0] <= 'z'))
+    if (s.empty() || s.size() > 32 || s[0] < 'a' || s[0] > 'z') {
         return false;
+    }
     return std::all_of(s.begin(), s.end(), [](char ch) {
         return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
     });
@@ -362,20 +377,24 @@ bool isTypeId(const std::string& s) {
 model::Control readControl(Ctx& c, const J& j, const std::string& path, int depth) {
     model::Control out;
     closed(c, j, path, {"id", "type", "name", "props", "style", "bindings", "children"});
-    if (const auto id = idAt(c, j, "id", path, true))
+    if (const auto id = idAt(c, j, "id", path, true)) {
         out.id = model::ControlId(*id);
+    }
     if (const auto t = stringAt(c, j, "type", path, true, 0, 1000)) {
         if (!isTypeId(*t)) {
             c.err("E_PATTERN", sub(path, "type"), "type must match ^[a-z][A-Za-z0-9]{0,31}$");
         }
         out.type = *t;
     }
-    if (const auto n = stringAt(c, j, "name", path, true, 1, 100))
+    if (const auto n = stringAt(c, j, "name", path, true, 1, 100)) {
         out.name = *n;
-    if (const J* p = objectAt(c, j, "props", path, false))
+    }
+    if (const J* p = objectAt(c, j, "props", path, false)) {
         out.props = readProps(c, *p, sub(path, "props"));
-    if (const J* s = objectAt(c, j, "style", path, false))
+    }
+    if (const J* s = objectAt(c, j, "style", path, false)) {
         out.style = readStyle(c, *s, sub(path, "style"));
+    }
     if (const J* bs = arrayAt(c, j, "bindings", path, false, 0, 64)) {
         const auto bp = sub(path, "bindings");
         for (std::size_t i = 0; i < bs->size(); ++i) {
@@ -411,8 +430,9 @@ model::PageLayout readPageLayout(Ctx& c, const J& l, const std::string& path) {
     model::PageLayout out;
     closed(c, l, path, {"placements"});
     const J* ps = objectAt(c, l, "placements", path, true);
-    if (ps == nullptr)
+    if (ps == nullptr) {
         return out;
+    }
     const auto pp = sub(path, "placements");
     for (auto it = ps->begin(); it != ps->end(); ++it) {
         const auto ip = sub(pp, it.key());
@@ -436,10 +456,12 @@ model::PageLayout readPageLayout(Ctx& c, const J& l, const std::string& path) {
 model::Page readPage(Ctx& c, const J& j, const std::string& path) {
     model::Page out;
     closed(c, j, path, {"id", "name", "controls", "layouts"});
-    if (const auto id = idAt(c, j, "id", path, true))
+    if (const auto id = idAt(c, j, "id", path, true)) {
         out.id = model::PageId(*id);
-    if (const auto n = stringAt(c, j, "name", path, true, 1, 64))
+    }
+    if (const auto n = stringAt(c, j, "name", path, true, 1, 64)) {
         out.name = *n;
+    }
     if (const J* cs = arrayAt(c, j, "controls", path, true, 0, 1000)) {
         const auto cp = sub(path, "controls");
         for (std::size_t i = 0; i < cs->size(); ++i) {
@@ -473,10 +495,12 @@ model::LayoutVariant readVariant(Ctx& c, const J& j, const std::string& path) {
         c.err("E_FEATURE_NOT_SUPPORTED", sub(path, "match"),
               "'match' is not supported in this build");
     }
-    if (const auto id = idAt(c, j, "id", path, true))
+    if (const auto id = idAt(c, j, "id", path, true)) {
         out.id = model::LayoutVariantId(*id);
-    if (const auto n = stringAt(c, j, "name", path, true, 1, 100))
+    }
+    if (const auto n = stringAt(c, j, "name", path, true, 1, 100)) {
         out.name = *n;
+    }
     if (const J* cv = objectAt(c, j, "canvas", path, true)) {
         const auto cp = sub(path, "canvas");
         closed(c, *cv, cp, {"width", "height"});
@@ -501,8 +525,9 @@ model::LayoutVariant readVariant(Ctx& c, const J& j, const std::string& path) {
                 }
             }
         }
-        if (const auto sn = boolAt(c, *g, "snap", gp, true))
+        if (const auto sn = boolAt(c, *g, "snap", gp, true)) {
             out.grid.snap = *sn;
+        }
     }
     return out;
 }
@@ -518,10 +543,12 @@ std::vector<model::Preset> readPresets(Ctx& c, const J& arr, const std::string& 
         }
         closed(c, j, ip, {"id", "name", "values"});
         model::Preset p;
-        if (const auto id = idAt(c, j, "id", ip, true))
+        if (const auto id = idAt(c, j, "id", ip, true)) {
             p.id = *id;
-        if (const auto n = stringAt(c, j, "name", ip, true, 1, 100))
+        }
+        if (const auto n = stringAt(c, j, "name", ip, true, 1, 100)) {
             p.name = *n;
+        }
         if (const J* vs = objectAt(c, j, "values", ip, true)) {
             const auto vp = sub(ip, "values");
             for (auto it = vs->begin(); it != vs->end(); ++it) {
@@ -557,8 +584,9 @@ foundation::Error toError(std::vector<ValidationIssue> issues) {
     const std::string code = issues.empty() ? "E_JSON_SYNTAX" : issues.front().code;
     const std::string path = issues.empty() ? "" : issues.front().path;
     const std::string message = issues.empty() ? "invalid project" : issues.front().message;
-    if (issues.size() > kMaxIssues)
+    if (issues.size() > kMaxIssues) {
         issues.resize(kMaxIssues);
+    }
     return foundation::Error{foundation::ErrorCategory::validation, code, message, path,
                              std::move(issues)};
 }
@@ -573,40 +601,52 @@ foundation::Error single(std::string code, std::string path, std::string message
 
 J writeStyle(const model::Style& s) {
     J o = J::object();
-    if (s.color)
+    if (s.color) {
         o["color"] = *s.color;
-    if (s.showValue)
+    }
+    if (s.showValue) {
         o["showValue"] = *s.showValue;
+    }
     if (s.font) {
         J f = J::object();
-        if (s.font->size)
+        if (s.font->size) {
             f["size"] = *s.font->size;
-        if (s.font->weight)
+        }
+        if (s.font->weight) {
             f["weight"] = *s.font->weight;
-        if (s.font->family)
+        }
+        if (s.font->family) {
             f["family"] = *s.font->family;
+        }
         o["font"] = std::move(f);
     }
-    if (s.icon)
+    if (s.icon) {
         o["icon"] = *s.icon;
-    if (s.variant)
+    }
+    if (s.variant) {
         o["variant"] = *s.variant;
-    if (s.fillOrigin)
+    }
+    if (s.fillOrigin) {
         o["fillOrigin"] = *s.fillOrigin;
-    if (s.align)
+    }
+    if (s.align) {
         o["align"] = *s.align;
-    if (s.colorMode)
+    }
+    if (s.colorMode) {
         o["colorMode"] = *s.colorMode;
-    if (s.dimmable)
+    }
+    if (s.dimmable) {
         o["dimmable"] = *s.dimmable;
+    }
     return o;
 }
 
 J writeMessage(const model::BindingTarget& t) {
     J m = J::object();
     const auto channel = [&](const std::optional<std::uint8_t>& ch) {
-        if (ch)
+        if (ch) {
             m["channel"] = static_cast<int>(*ch);
+        }
     };
     if (const auto* s = std::get_if<model::NoteSpec>(&t)) {
         m["type"] = "note";
@@ -619,8 +659,9 @@ J writeMessage(const model::BindingTarget& t) {
     } else if (const auto* s3 = std::get_if<model::ProgramChangeSpec>(&t)) {
         m["type"] = "programChange";
         channel(s3->channel);
-        if (s3->program)
+        if (s3->program) {
             m["program"] = static_cast<int>(*s3->program);
+        }
     } else if (const auto* s4 = std::get_if<model::PitchBendSpec>(&t)) {
         m["type"] = "pitchBend";
         channel(s4->channel);
@@ -663,14 +704,16 @@ J writeControl(const model::Control& c, const registry::ControlTypeRegistry& typ
     // ponytail: an unregistered type writes bindings/children only when present
     if (def != nullptr ? !def->channels.empty() : !c.bindings.empty()) {
         J bs = J::array();
-        for (const auto& b : c.bindings)
+        for (const auto& b : c.bindings) {
             bs.push_back(writeBinding(b));
+        }
         o["bindings"] = std::move(bs);
     }
     if (def != nullptr ? def->container : !c.children.empty()) {
         J cs = J::array();
-        for (const auto& ch : c.children)
+        for (const auto& ch : c.children) {
             cs.push_back(writeControl(ch, types));
+        }
         o["children"] = std::move(cs);
     }
     return o;
@@ -684,15 +727,19 @@ foundation::Result<model::Project> decodeStructural(std::string_view json) {
     if (json.size() > kMaxFileBytes) {
         return single("E_FILE_TOO_LARGE", "", "the file is larger than 16 MiB");
     }
-    if (json.size() >= 3 && json.substr(0, 3) == "\xEF\xBB\xBF")
+    if (json.size() >= 3 && json.starts_with("\xEF\xBB\xBF")) {
         json.remove_prefix(3);
+    }
     const J doc = J::parse(json.begin(), json.end(), nullptr, false);
-    if (doc.is_discarded())
+    if (doc.is_discarded()) {
         return single("E_JSON_SYNTAX", "", "the file is not well-formed JSON");
-    if (const auto dup = io::findDuplicateKey(json))
+    }
+    if (const auto dup = io::findDuplicateKey(json)) {
         return single("E_DUPLICATE_KEY", *dup, "a key appears twice in one object");
-    if (!doc.is_object())
+    }
+    if (!doc.is_object()) {
         return single("E_NOT_A_PROJECT", "", "the top level must be an object");
+    }
     const auto fmt = doc.find("format");
     if (fmt == doc.end() || !fmt->is_string() || fmt->get<std::string>() != "midisurface.project") {
         return single("E_NOT_A_PROJECT", "/format", "format must be \"midisurface.project\"");
@@ -713,8 +760,9 @@ foundation::Result<model::Project> decodeStructural(std::string_view json) {
     closed(c, doc, "",
            {"format", "schemaVersion", "id", "meta", "ports", "defaults", "theme", "layoutVariants",
             "pages", "presets"});
-    if (const auto id = idAt(c, doc, "id", "", true))
+    if (const auto id = idAt(c, doc, "id", "", true)) {
         p.id = model::ProjectId(*id);
+    }
     if (const J* m = objectAt(c, doc, "meta", "", true)) {
         closed(c, *m, "/meta", {"name", "description", "author", "createdAt", "modifiedAt"});
         p.meta.name = stringAt(c, *m, "name", "/meta", true, 1, 100).value_or("");
@@ -733,16 +781,18 @@ foundation::Result<model::Project> decodeStructural(std::string_view json) {
             }
             closed(c, j, ip, {"id", "name"});
             model::LogicalPortDecl d;
-            if (const auto id = idAt(c, j, "id", ip, true))
+            if (const auto id = idAt(c, j, "id", ip, true)) {
                 d.id = model::LogicalPortId(*id);
+            }
             d.name = stringAt(c, j, "name", ip, true, 1, 100).value_or("");
             p.ports.push_back(std::move(d));
         }
     }
     if (const J* d = objectAt(c, doc, "defaults", "", true)) {
         closed(c, *d, "/defaults", {"port", "channel"});
-        if (const auto id = idAt(c, *d, "port", "/defaults", true))
+        if (const auto id = idAt(c, *d, "port", "/defaults", true)) {
             p.defaults.port = model::LogicalPortId(*id);
+        }
         if (const auto ch = intAt(c, *d, "channel", "/defaults", true, 1, 16)) {
             p.defaults.channel = static_cast<std::uint8_t>(*ch);
         }
@@ -756,8 +806,9 @@ foundation::Result<model::Project> decodeStructural(std::string_view json) {
                       std::string("'") + key + "' is not supported in this build");
             }
         }
-        if (const auto b = enumAt(c, *t, "baseTheme", "/theme", true, {"builtin.dark"}))
+        if (const auto b = enumAt(c, *t, "baseTheme", "/theme", true, {"builtin.dark"})) {
             p.baseTheme = *b;
+        }
     }
     if (const J* vs = arrayAt(c, doc, "layoutVariants", "", true, 1, 8)) {
         for (std::size_t i = 0; i < vs->size(); ++i) {
@@ -784,24 +835,27 @@ foundation::Result<model::Project> decodeStructural(std::string_view json) {
     if (const J* pr = arrayAt(c, doc, "presets", "", false, 0, 256)) {
         p.presets = readPresets(c, *pr, "/presets");
     }
-    if (!c.issues.empty())
+    if (!c.issues.empty()) {
         return toError(std::move(c.issues));
+    }
     return p;
 }
 
 foundation::Result<LoadedProject> ProjectCodec::decode(std::string_view json,
                                                        const registry::ControlTypeRegistry& types) {
     auto structural = decodeStructural(json);
-    if (!structural.ok())
+    if (!structural.ok()) {
         return std::move(structural).error();
-    model::Project draft = std::move(structural).value();
+    }
+    model::Project const draft = std::move(structural).value();
 
     std::vector<ValidationIssue> issues = registry::validate(draft, types);
     auto validated = model::validateProject(draft);
     if (!validated.ok()) {
         auto e = std::move(validated).error();
-        if (e.issues.empty() && !foundation::hasErrors(issues))
+        if (e.issues.empty() && !foundation::hasErrors(issues)) {
             return e;  // not a validation failure
+        }
         issues.insert(issues.begin(), e.issues.begin(), e.issues.end());
     }
     if (foundation::hasErrors(issues)) {
@@ -812,8 +866,9 @@ foundation::Result<LoadedProject> ProjectCodec::decode(std::string_view json,
     out.project = std::move(validated).value();
     out.warnings = model::projectWarnings(out.project);
     for (auto& i : issues) {
-        if (i.severity == IssueSeverity::warning)
+        if (i.severity == IssueSeverity::warning) {
             out.warnings.push_back(std::move(i));
+        }
     }
     return out;
 }
@@ -826,14 +881,18 @@ std::string ProjectCodec::encode(const model::Project& p,
     o["id"] = p.id.value();
     J meta = J::object();
     meta["name"] = p.meta.name;
-    if (!p.meta.description.empty())
+    if (!p.meta.description.empty()) {
         meta["description"] = p.meta.description;
-    if (!p.meta.author.empty())
+    }
+    if (!p.meta.author.empty()) {
         meta["author"] = p.meta.author;
-    if (p.meta.createdAt)
+    }
+    if (p.meta.createdAt) {
         meta["createdAt"] = *p.meta.createdAt;
-    if (p.meta.modifiedAt)
+    }
+    if (p.meta.modifiedAt) {
         meta["modifiedAt"] = *p.meta.modifiedAt;
+    }
     o["meta"] = std::move(meta);
     J ports = J::array();
     for (const auto& d : p.ports) {
@@ -873,8 +932,9 @@ std::string ProjectCodec::encode(const model::Project& p,
         pj["id"] = pg.id.value();
         pj["name"] = pg.name;
         J controls = J::array();
-        for (const auto& c : pg.controls)
+        for (const auto& c : pg.controls) {
             controls.push_back(writeControl(c, types));
+        }
         pj["controls"] = std::move(controls);
         J layouts = J::object();
         for (const auto& [vid, layout] : pg.layouts) {
@@ -903,8 +963,9 @@ std::string ProjectCodec::encode(const model::Project& p,
         J values = J::object();
         for (const auto& e : pr.values) {
             J ej = J::object();
-            for (const auto& [src, v] : e.values)
+            for (const auto& [src, v] : e.values) {
                 ej[src] = v;
+            }
             values[e.control.value()] = std::move(ej);
         }
         rj["values"] = std::move(values);

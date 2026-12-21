@@ -36,8 +36,10 @@ void writeText(const fs::path& p, const std::string& text) {
 
 std::size_t countInvalid(const fs::path& dir) {
     std::size_t n = 0;
-    for (const auto& e : fs::directory_iterator(dir))
-        n += e.path().filename().string().rfind("settings.invalid-", 0) == 0;
+    for (const auto& e : fs::directory_iterator(dir)) {
+        n +=
+            static_cast<std::size_t>(e.path().filename().string().starts_with("settings.invalid-"));
+    }
     return n;
 }
 
@@ -53,7 +55,7 @@ DeviceSettings sample() {
 }  // namespace
 
 TEST_CASE("storage: settings round trip", "[unit][storage]") {
-    TempDir d;
+    TempDir const d;
     FileSettingsStore store(d.path / "settings.json");
     CHECK(store.load().settings == DeviceSettings{});  // missing file: defaults
     CHECK_FALSE(store.load().reset);
@@ -65,7 +67,7 @@ TEST_CASE("storage: settings round trip", "[unit][storage]") {
 }
 
 TEST_CASE("storage: settings accept a BOM and absent optional keys", "[unit][storage]") {
-    TempDir d;
+    TempDir const d;
     writeText(d.path / "settings.json",
               "\xEF\xBB\xBF{\"format\":\"midisurface.settings\",\"schemaVersion\":1}");
     const auto l = FileSettingsStore(d.path / "settings.json").load();
@@ -74,27 +76,27 @@ TEST_CASE("storage: settings accept a BOM and absent optional keys", "[unit][sto
 }
 
 TEST_CASE("storage: invalid settings are renamed aside and defaults returned", "[unit][storage]") {
-    const std::string head = "{\"format\":\"midisurface.settings\",\"schemaVersion\":1,";
+    const std::string head = R"({"format":"midisurface.settings","schemaVersion":1,)";
     for (const std::string& text : std::vector<std::string>{
              "{ not json",
-             "{\"format\":\"other\",\"schemaVersion\":1}",
-             "{\"format\":\"midisurface.settings\",\"schemaVersion\":2}",
+             R"({"format":"other","schemaVersion":1})",
+             R"({"format":"midisurface.settings","schemaVersion":2})",
              head + "\"extra\":1}",
-             head + "\"preferences\":{\"networkSessionEnabled\":\"yes\"}}",
-             head + "\"preferences\":{\"other\":true}}",
-             head + "\"defaultEndpoints\":{\"input\":{\"identifier\":\"1\"}}}",
-             head + "\"projects\":{\"a\":{\"ports\":{}},\"a\":{\"ports\":{}}}}",
+             head + R"("preferences":{"networkSessionEnabled":"yes"}})",
+             head + R"("preferences":{"other":true}})",
+             head + R"("defaultEndpoints":{"input":{"identifier":"1"}}})",
+             head + R"("projects":{"a":{"ports":{}},"a":{"ports":{}}}})",
              "[]",
-             head + "\"defaultEndpoints\":{\"extra\":1}}",
-             head + "\"defaultEndpoints\":{\"input\":5}}",
-             head + "\"defaultEndpoints\":{\"output\":{\"identifier\":1,\"name\":\"n\"}}}",
+             head + R"("defaultEndpoints":{"extra":1}})",
+             head + R"("defaultEndpoints":{"input":5}})",
+             head + R"("defaultEndpoints":{"output":{"identifier":1,"name":"n"}}})",
              head + "\"projects\":5}",
-             head + "\"projects\":{\"a\":{\"other\":{}}}}",
-             head + "\"projects\":{\"a\":{\"ports\":{\"main\":{\"extra\":1}}}}}",
-             head + "\"projects\":{\"a\":{\"ports\":{\"main\":{\"input\":{\"name\":\"n\"}}}}}}",
-             head + "\"projects\":{\"a\":{\"ports\":{\"main\":{\"output\":{\"name\":\"n\"}}}}}}",
+             head + R"("projects":{"a":{"other":{}}}})",
+             head + R"("projects":{"a":{"ports":{"main":{"extra":1}}}}})",
+             head + R"("projects":{"a":{"ports":{"main":{"input":{"name":"n"}}}}}})",
+             head + R"("projects":{"a":{"ports":{"main":{"output":{"name":"n"}}}}}})",
          }) {
-        TempDir d;
+        TempDir const d;
         writeText(d.path / "settings.json", text);
         const auto l = FileSettingsStore(d.path / "settings.json").load();
         CHECK(l.reset);
@@ -107,7 +109,7 @@ TEST_CASE("storage: invalid settings are renamed aside and defaults returned", "
 
 TEST_CASE("storage: runtime state round trip, remove, and isolation per project",
           "[unit][storage]") {
-    TempDir d;
+    TempDir const d;
     FileRuntimeStateStore store(d.path);
     const model::ProjectId id("proj-1");
     CHECK(store.load(id) == RuntimeState{});
@@ -128,18 +130,18 @@ TEST_CASE("storage: runtime state round trip, remove, and isolation per project"
 TEST_CASE("storage: runtime state with any problem is ignored", "[unit][storage]") {
     const std::string ok = "\"format\":\"midisurface.state\",\"schemaVersion\":1,"
                            "\"savedAt\":\"2026-12-21T10:00:00Z\",\"values\":{}";
-    TempDir d;
+    TempDir const d;
     FileRuntimeStateStore store(d.path);
     const model::ProjectId id("p");
     RuntimeState want;
     want.currentPage = "x";
     for (const std::string& text : std::vector<std::string>{
              "garbage",
-             "{" + ok + ",\"projectId\":\"other\",\"currentPage\":\"x\"}",  // wrong project
+             "{" + ok + R"(,"projectId":"other","currentPage":"x"})",  // wrong project
              "{\"format\":\"nope\",\"schemaVersion\":1,\"projectId\":\"p\",\"savedAt\":\"t\","
              "\"values\":{},\"currentPage\":\"x\"}",
-             "{" + ok + ",\"projectId\":\"p\",\"currentPage\":\"x\",\"extra\":1}",
-             "{" + ok + ",\"projectId\":\"p\",\"currentPage\":5}",
+             "{" + ok + R"(,"projectId":"p","currentPage":"x","extra":1})",
+             "{" + ok + R"(,"projectId":"p","currentPage":5})",
              "{\"format\":\"midisurface.state\",\"schemaVersion\":1,\"projectId\":\"p\","
              "\"savedAt\":\"t\",\"values\":{\"c\":5}}",
              "{\"format\":\"midisurface.state\",\"schemaVersion\":1,\"projectId\":\"p\","
@@ -150,12 +152,12 @@ TEST_CASE("storage: runtime state with any problem is ignored", "[unit][storage]
         writeText(d.path / "p.state.json", text);
         CHECK(store.load(id) == RuntimeState{});
     }
-    writeText(d.path / "p.state.json", "{" + ok + ",\"projectId\":\"p\",\"currentPage\":\"x\"}");
+    writeText(d.path / "p.state.json", "{" + ok + R"(,"projectId":"p","currentPage":"x"})");
     CHECK(store.load(id) == want);  // the fixture itself is valid
 }
 
 TEST_CASE("storage: runtime state clamps values to 0..1", "[unit][storage]") {
-    TempDir d;
+    TempDir const d;
     writeText(d.path / "p.state.json",
               "{\"format\":\"midisurface.state\",\"schemaVersion\":1,\"projectId\":\"p\","
               "\"savedAt\":\"t\",\"values\":{\"a\":{\"value\":1.5},\"b\":{\"value\":-2}}}");
@@ -165,7 +167,7 @@ TEST_CASE("storage: runtime state clamps values to 0..1", "[unit][storage]") {
 }
 
 TEST_CASE("storage: runtime state refuses an id that is not a file name", "[unit][storage]") {
-    TempDir d;
+    TempDir const d;
     FileRuntimeStateStore store(d.path);
     CHECK_FALSE(store.save(model::ProjectId("../evil"), {}).ok());
     CHECK(store.load(model::ProjectId("../evil")) == RuntimeState{});

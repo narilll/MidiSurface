@@ -22,20 +22,22 @@
 namespace ms::storage::io {
 
 inline std::string_view stripBom(std::string_view s) {
-    if (s.size() >= 3 && s.substr(0, 3) == "\xEF\xBB\xBF")
+    if (s.size() >= 3 && s.starts_with("\xEF\xBB\xBF")) {
         s.remove_prefix(3);
+    }
     return s;
 }
 
 inline std::string escapePointer(std::string_view key) {
     std::string out;
     for (const char c : key) {
-        if (c == '~')
+        if (c == '~') {
             out += "~0";
-        else if (c == '/')
+        } else if (c == '/') {
             out += "~1";
-        else
+        } else {
             out += c;
+        }
     }
     return out;
 }
@@ -67,8 +69,9 @@ inline std::optional<std::string> findDuplicateKey(std::string_view json) {
         } else if (ev == Ev::key) {
             auto& top = stack.back();
             top.key = v.get<std::string>();
-            if (!top.keys.insert(top.key).second && !dup)
+            if (!top.keys.insert(top.key).second && !dup) {
                 dup = top.ptr + "/" + escapePointer(top.key);
+            }
         } else if (!stack.empty() && stack.back().array) {
             ++stack.back().next;
         }
@@ -80,8 +83,9 @@ inline std::optional<std::string> findDuplicateKey(std::string_view json) {
 
 inline std::optional<std::string> readFile(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
-    if (!in)
+    if (!in) {
         return std::nullopt;
+    }
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
@@ -110,13 +114,15 @@ inline foundation::Result<void> writeAtomic(const std::filesystem::path& target,
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         out.write(text.data(), static_cast<std::streamsize>(text.size()));
         out.flush();
-        if (!out)
+        if (!out) {
             return fail("storage.io.write_failed", "cannot write the file", temp);
+        }
     }
     std::error_code ec;
     fs::rename(temp, target, ec);
-    if (ec)
+    if (ec) {
         return fail("storage.io.rename_failed", "cannot replace the file", target);
+    }
     return {};
 }
 
