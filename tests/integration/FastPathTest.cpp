@@ -124,7 +124,7 @@ struct FacadeRig : Types {
         static_cast<void>(router.openVirtualPorts("MidiSurface"));
         app = std::make_unique<application::AppFacade>(application::AppFacade::Deps{
             repo, router, types, behaviors, clock, keepAwake, settings, runtimeState, network});
-        const auto listed = app->listProjects();  // seeds "Demo"
+        const auto listed = app->listProjects();  // seeds "MIDI Mixer"
         REQUIRE(listed.ok());
         REQUIRE(listed.value().size() == 1);
         REQUIRE(app->openProject(listed.value().front().id, application::Mode::performance).ok());
@@ -141,7 +141,7 @@ struct FacadeRig : Types {
         app->frame();
     }
 
-    const model::ControlId knob{"knob-1"};
+    const model::ControlId knob{"knob-1-a"};
     routing::FakeEndpointDirectory directory;
     routing::RecordingMidiSender sender;
     routing::ScriptedMidiReceiver receiver;
@@ -158,25 +158,25 @@ struct FacadeRig : Types {
 
 }  // namespace
 
-TEST_CASE("fast path: a knob drag through AppFacade and Router sends B0 4A xx", "[integration]") {
+TEST_CASE("fast path: a knob drag through AppFacade and Router sends B0 10 xx", "[integration]") {
     FacadeRig rig;
     rig.gesture(100, 20);
     REQUIRE_FALSE(rig.sender.sent.empty());
     for (const auto& s : rig.sender.sent) {
         REQUIRE(s.bytes.size() == 3);
         CHECK(s.bytes[0] == 0xB0);
-        CHECK(s.bytes[1] == 0x4A);
+        CHECK(s.bytes[1] == 0x10);
     }
     CHECK(rig.sender.sent.back().bytes[2] > 0);
     CHECK(rig.app->live(rig.knob).positions[0] > 0.0);
 }
 
-TEST_CASE("fast path: inbound B0 4A 00 sets the knob and sends nothing", "[integration]") {
+TEST_CASE("fast path: inbound B0 10 00 sets the knob and sends nothing", "[integration]") {
     FacadeRig rig;
     rig.gesture(100, 20);
     REQUIRE(rig.app->live(rig.knob).positions[0] > 0.0);
     rig.sender.sent.clear();
-    const std::vector<std::uint8_t> bytes{0xB0, 0x4A, 0x00};
+    const std::vector<std::uint8_t> bytes{0xB0, 0x10, 0x00};
     rig.host.deliver(bytes);
     rig.app->frame();
     CHECK(rig.app->live(rig.knob).positions[0] == 0.0);
@@ -198,18 +198,18 @@ TEST_CASE("fast path: learn takes CC 20 from the input, then the knob sends CC 2
     CHECK(rig.sender.sent.back().bytes[1] == 0x14);
 }
 
-TEST_CASE("fast path: the monitor records the knob out and CC 74 in", "[integration]") {
+TEST_CASE("fast path: the monitor records the knob out and CC 16 in", "[integration]") {
     FacadeRig rig;
     rig.gesture(100, 20);
     REQUIRE_FALSE(rig.app->monitor().empty());
     CHECK(rig.app->monitor().back().outgoing);
-    CHECK(rig.app->monitor().back().control == "Cutoff");
-    rig.host.deliver(std::vector<std::uint8_t>{0xB0, 0x4A, 0x00});
+    CHECK(rig.app->monitor().back().control == "1A");
+    rig.host.deliver(std::vector<std::uint8_t>{0xB0, 0x10, 0x00});
     rig.app->frame();
     const auto& in = rig.app->monitor().back();
     CHECK_FALSE(in.outgoing);
-    CHECK(in.event.index == 74);
-    CHECK(in.control == "Cutoff");
+    CHECK(in.event.index == 16);
+    CHECK(in.control == "1A");
 }
 
 TEST_CASE("fast path: an exported project imports as a copy and exports the same pages",
@@ -232,6 +232,6 @@ TEST_CASE("fast path: an exported project imports as a copy and exports the same
     const auto b = storage::ProjectCodec::decode(again.value(), rig.types);
     REQUIRE(a.ok());
     REQUIRE(b.ok());
-    CHECK(b.value().project.meta.name == "Demo (imported)");
+    CHECK(b.value().project.meta.name == "MIDI Mixer (imported)");
     CHECK(b.value().project.pages == a.value().project.pages);
 }

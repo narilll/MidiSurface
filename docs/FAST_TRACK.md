@@ -94,8 +94,8 @@ WP-07 (storage)
   (`storage.invalid_id`); `decodeStructural` added as a test seam.
 
 WP-08 (application)
-- `open` publishes an empty surface first; demo project: toggle CC 64 inout, trigger program change
-  out (raw byte 1), pitch-bend fader default 0.5; demo falls back to its own variant and page.
+- `open` publishes an empty surface first; the seeded project is "MIDI Mixer", the MIDImix layout
+  (UX-LIB-18).
 - `pointer()` reaches the engine only in performance mode; library mode drains and drops inbound.
 - A failed autosave resets the 2 s timer with one notice per attempt; a validated edit that fails to
   compile is undone; deleting the open project closes it without saving.

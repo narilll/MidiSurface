@@ -38,7 +38,7 @@ private:
     std::filesystem::path root_;
 };
 
-// Drags the Demo project's first knob up.
+// Drags the MIDI Mixer project's first knob up.
 void raiseKnob(application::AppFacade& facade, const model::ControlId& knob) {
     const foundation::SteadyClock clock;
     control_engine::PointerEvent e;
@@ -65,7 +65,7 @@ TEST_CASE("endpoint mapping and values survive a second CompositionRoot", "[inte
     const auto dir = std::filesystem::temp_directory_path() /
                      ("ms-persistence-test-" + std::to_string(std::random_device{}()));
     std::filesystem::remove_all(dir);
-    const model::ControlId knob{"knob-1"};
+    const model::ControlId knob{"knob-1-a"};
     // Not present on this machine: the selection is kept as a missing endpoint.
     const routing::EndpointRef in{"ms-test-input", "Test Input"};
     const routing::EndpointRef out{"ms-test-output", "Test Output"};
@@ -74,7 +74,7 @@ TEST_CASE("endpoint mapping and values survive a second CompositionRoot", "[inte
     {
         app::CompositionRoot root(std::make_unique<DirPaths>(dir));
         auto& facade = root.facade();
-        const auto listed = facade.listProjects();  // seeds "Demo"
+        const auto listed = facade.listProjects();  // seeds "MIDI Mixer"
         REQUIRE(listed.ok());
         REQUIRE_FALSE(listed.value().empty());
         id = listed.value().front().id;

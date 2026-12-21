@@ -1,4 +1,7 @@
-#include "DemoProject.h"
+#pragma once
+
+// The "Demo" fixture the application tests open (the app itself seeds the "MIDI Mixer" project):
+// one page with a knob, faders, buttons, an XY pad and drum pads, so tests have every control type.
 
 #include "ms/model/Operations.h"
 
@@ -9,15 +12,15 @@
 
 namespace ms::application {
 
-namespace {
+namespace fixture {
 
-model::Binding binding(std::string source, model::Direction direction,
-                       model::BindingTarget message) {
+inline model::Binding binding(std::string source, model::Direction direction,
+                              model::BindingTarget message) {
     return model::Binding{model::BindingId{"binding-1"}, std::move(source), direction, message, {}};
 }
 
-model::Control control(std::string id, std::string type, std::string name,
-                       std::vector<model::Binding> bindings, model::PropertyBag props = {}) {
+inline model::Control control(std::string id, std::string type, std::string name,
+                              std::vector<model::Binding> bindings, model::PropertyBag props = {}) {
     if (type != "label") {
         props = props.with("label", name);
     }
@@ -30,11 +33,14 @@ model::Control control(std::string id, std::string type, std::string name,
                           {}};
 }
 
-model::CcSpec cc(std::uint8_t controller) { return model::CcSpec{{}, controller}; }
+inline model::CcSpec cc(std::uint8_t controller) { return model::CcSpec{{}, controller}; }
 
-}  // namespace
+}  // namespace fixture
 
-model::Project createDemoProject() {
+[[nodiscard]] inline model::Project createFixtureProject() {
+    using fixture::binding;
+    using fixture::cc;
+    using fixture::control;
     using model::Direction;
     model::Project project = model::newProject("Demo");
     // newProject gives one page and the "default" 1024x768 variant (model/Operations.h); the demo
@@ -59,7 +65,7 @@ model::Project createDemoProject() {
 
     const std::vector<std::pair<model::Control, model::Placement>> items{
         {control("label-1", "label", "Title", {},
-                 model::PropertyBag{}.with("text", std::string{"MidiSurface Demo"})),
+                 model::PropertyBag{}.with("text", std::string{"Demo"})),
          {32, 24, 400, 40}},
         {control("knob-1", "knob", "Cutoff", {binding("value", Direction::inout, cc(74))}),
          {32, 96, 120, 140}},

@@ -27,17 +27,18 @@ TEST_CASE("application: starts in the library and idles safely", "[unit][applica
     CHECK_FALSE(rig.app->execute(editing::RenameControlCommand{kKnob, "x"}).ok());
 }
 
-TEST_CASE("application: the demo is seeded once, into an empty library only",
+TEST_CASE("application: the MIDI Mixer is seeded once, into an empty library only",
           "[unit][application]") {
     Rig rig;
+    rig.repo.projects.clear();
     const auto first = rig.app->listProjects();
     REQUIRE(first.ok());
     REQUIRE(first.value().size() == 1);
-    CHECK(first.value().front().name == "Demo");
+    CHECK(first.value().front().name == "MIDI Mixer");
     REQUIRE(rig.repo.projects.size() == 1);
     const auto& page = rig.repo.projects.front().pages.front();
-    CHECK(page.controls.size() == 9);
-    CHECK(page.layouts.front().second.placements.size() == 9);
+    CHECK(page.controls.size() == 52);
+    CHECK(page.layouts.front().second.placements.size() == 52);
 
     rig.repo.projects.clear();
     const auto second = rig.app->listProjects();
@@ -47,6 +48,7 @@ TEST_CASE("application: the demo is seeded once, into an empty library only",
 
 TEST_CASE("application: a library that is not empty gets no demo", "[unit][application]") {
     Rig rig;
+    rig.repo.projects.clear();
     model::Project mine;
     mine.id = model::ProjectId{"mine"};
     mine.meta.name = "Mine";
@@ -342,19 +344,21 @@ int number(const model::Project& p, const std::string& id) {
 
 }  // namespace
 
-TEST_CASE("application: a new project is the MIDImix-style mixer template", "[unit][application]") {
+TEST_CASE("application: the seeded MIDI Mixer has the MIDImix layout and map",
+          "[unit][application]") {
     Rig rig;
-    const auto created = rig.app->createProject("Untitled");
-    REQUIRE(created.ok());
+    rig.repo.projects.clear();
+    const auto listed = rig.app->listProjects();
+    REQUIRE(listed.ok());
     // openProject runs model and registry validation, the same the library uses on save.
-    const auto opened = rig.app->openProject(created.value(), Mode::edit);
+    const auto opened = rig.app->openProject(listed.value().front().id, Mode::edit);
     INFO((opened.ok() ? std::string{} : opened.error().code));
     REQUIRE(opened.ok());
     const auto& project = rig.app->project();
 
     REQUIRE(project.pages.size() == 1);
     CHECK(project.pages.front().name == "Mixer");
-    CHECK(project.meta.name == "Untitled");
+    CHECK(project.meta.name == "MIDI Mixer");
     CHECK(project.pages.front().controls.size() == 52);
 
     CHECK(number(project, "knob-1-a") == 16);
@@ -380,4 +384,15 @@ TEST_CASE("application: a new project is the MIDImix-style mixer template", "[un
             CHECK(apart);
         }
     }
+}
+
+TEST_CASE("application: a new project is blank", "[unit][application]") {
+    Rig rig;
+    const auto created = rig.app->createProject("Untitled");
+    REQUIRE(created.ok());
+    REQUIRE(rig.app->openProject(created.value(), Mode::edit).ok());
+    const auto& project = rig.app->project();
+    CHECK(project.meta.name == "Untitled");
+    REQUIRE(project.pages.size() == 1);
+    CHECK(project.pages.front().controls.empty());
 }

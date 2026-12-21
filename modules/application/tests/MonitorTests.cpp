@@ -2,6 +2,7 @@
 #include "FakeKeepAwake.h"
 #include "FakeNetworkMidiSession.h"
 #include "FakeVirtualEndpointHost.h"
+#include "FixtureProject.h"
 #include "InMemoryProjectRepository.h"
 #include "InMemoryRuntimeStateStore.h"
 #include "InMemorySettingsStore.h"
@@ -28,6 +29,7 @@ namespace {
 struct Rig {
     Rig() {
         controls::registerBuiltinControls(types, behaviors);
+        repo.projects.push_back(createFixtureProject());
         static_cast<void>(router.openVirtualPorts("MidiSurface"));
         app = std::make_unique<AppFacade>(AppFacade::Deps{
             repo, router, types, behaviors, clock, keepAwake, settings, runtimeState, network});

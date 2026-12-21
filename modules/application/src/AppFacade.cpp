@@ -1,6 +1,5 @@
 #include "ms/application/AppFacade.h"
 
-#include "DemoProject.h"
 #include "FacadeImpl.h"
 #include "MixerTemplate.h"
 
@@ -260,7 +259,8 @@ foundation::Result<std::vector<storage::ProjectSummary>> AppFacade::listProjects
     if (!listed.value().empty()) {
         return listed;
     }
-    if (const auto saved = impl_->deps.projects.save(createDemoProject()); !saved.ok()) {
+    if (const auto saved = impl_->deps.projects.save(createMixerTemplate("MIDI Mixer"));
+        !saved.ok()) {
         impl_->notice(Notice::Severity::warning,
                       "Could not create the demo project: " + saved.error().message);
         return listed;
@@ -269,7 +269,7 @@ foundation::Result<std::vector<storage::ProjectSummary>> AppFacade::listProjects
 }
 
 foundation::Result<model::ProjectId> AppFacade::createProject(std::string name) {
-    auto project = createMixerTemplate(std::move(name));
+    auto project = model::newProject(std::move(name));
     if (const auto saved = impl_->deps.projects.save(project); !saved.ok()) {
         return saved.error();
     }

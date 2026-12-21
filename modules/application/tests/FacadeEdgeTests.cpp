@@ -112,6 +112,7 @@ TEST_CASE("application: library failures reach the caller or a notice", "[unit][
     }
     {
         Rig rig;
+        rig.repo.projects.clear();
         rig.repo.failSave = true;
         const auto listed = rig.app->listProjects();
         CHECK(listed.ok());
