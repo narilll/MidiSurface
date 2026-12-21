@@ -202,7 +202,7 @@ function(ms_add_module)
     # contract suites include <Port>Contract.h and run threads
     find_package(Threads REQUIRED)
     target_include_directories(ms_${name}_tests PRIVATE "${MS_CONTRACT_DIR}")
-    target_link_libraries(ms_${name}_tests PRIVATE ms_${name} ms_${name}_doubles Catch2::Catch2WithMain
+    target_link_libraries(ms_${name}_tests PRIVATE ms_${name}_doubles Catch2::Catch2WithMain
                           Threads::Threads)
     foreach(dep IN LISTS deps)
         if(TARGET ms_${dep}_doubles)
