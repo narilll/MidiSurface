@@ -10,7 +10,7 @@
 #include "ms/design/Theme.h"
 #include "ms/foundation/SteadyClock.h"
 #include "ms/midi_juce/JuceMidiBackend.h"
-#if defined(__APPLE__)
+#ifdef __APPLE__
 #include "ms/platform_apple/AppleNetworkMidiSession.h"
 #endif
 #include "ms/presentation/paint/Painters.h"
@@ -58,7 +58,7 @@ struct CompositionRoot::Impl {
     ui_juce::JuceKeepAwake keepAwake;
     storage::FileSettingsStore settings;
     storage::FileRuntimeStateStore runtimeState;
-#if defined(__APPLE__)
+#ifdef __APPLE__
     platform_apple::AppleNetworkMidiSession network;
 #else
     application::UnavailableNetworkMidiSession network;
