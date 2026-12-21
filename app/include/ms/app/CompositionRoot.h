@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ms/application/AppFacade.h"
 #include "ms/application/AppPaths.h"
 
 #include <memory>
@@ -19,6 +20,8 @@ public:
     CompositionRoot& operator=(CompositionRoot&&) = delete;
 
     [[nodiscard]] bool mainWindowVisible() const;
+    // The facade the window drives (integration tests act through it).
+    [[nodiscard]] application::AppFacade& facade();
 
     void suspend();
     void resume();

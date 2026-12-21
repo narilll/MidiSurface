@@ -2,15 +2,18 @@
 
 #include "ms/foundation/Signal.h"
 #include "ms/ui_juce/UiDeps.h"
+#include "ms/ui_juce/notices/NoticeOverlay.h"
 
 #include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <memory>
+
 namespace ms::app {
 
-// The one window; switches its content to the view of AppFacade::mode() (library, editor,
-// performance). The swap is deferred to the message loop so a view is never destroyed inside its
-// own callback. A timer shows the facade's notices (not during performance, UX-PERF-05) and
+// The one window. Its content is a root holding the view of AppFacade::mode() (library, editor,
+// performance) with the NoticeOverlay (toasts and banners, UI_UX_SPEC §11) on top. The view swap
+// is deferred to the message loop so a view is never destroyed inside its own callback. A timer
 // drains inbound MIDI while the library is shown. Thread: main.
 class MainWindow final : public juce::DocumentWindow,
                          private juce::AsyncUpdater,
@@ -26,8 +29,20 @@ private:
     void timerCallback() override;
     void showMode();
 
+    // The mode view below, the notice overlay above, both filling the window.
+    class Root final : public juce::Component {
+    public:
+        explicit Root(ui_juce::UiDeps deps);
+        void setView(std::unique_ptr<juce::Component> view);
+        void resized() override;
+
+    private:
+        std::unique_ptr<juce::Component> view_;
+        ui_juce::NoticeOverlay overlay_;
+    };
+
     ui_juce::UiDeps deps_;
-    bool shown_ = false;
+    Root* root_ = nullptr;  // owned by the window as its content
     application::Mode shownMode_ = application::Mode::library;
     foundation::Connection changed_;
 };
