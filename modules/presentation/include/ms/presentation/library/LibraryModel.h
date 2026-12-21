@@ -40,6 +40,15 @@ public:
     // Round 2 (R2-07). Indexes are into items().
     [[nodiscard]] foundation::Result<model::ProjectId>
     createUntitled();  // "Untitled", "Untitled 2"
+    // The new-project menu rows (UX-LIB-05, UX-LIB-18) and what each creates; the name is
+    // the template's, then "<name> 2", ... — the smallest free number.
+    struct TemplateChoice {
+        std::string label;
+        std::string baseName;
+        application::ProjectTemplate content;
+    };
+    [[nodiscard]] static const std::vector<TemplateChoice>& templateChoices();
+    [[nodiscard]] foundation::Result<model::ProjectId> createFromTemplate(std::size_t choice);
     [[nodiscard]] foundation::Result<void> rename(std::size_t index, std::string_view name);
     [[nodiscard]] foundation::Result<model::ProjectId> duplicate(std::size_t index);
     [[nodiscard]] foundation::Result<application::ImportResult>

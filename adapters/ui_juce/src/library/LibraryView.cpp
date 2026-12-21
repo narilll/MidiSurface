@@ -248,16 +248,16 @@ struct LibraryView::Impl {
         setLook(connectionsButton, "secondary");
         setLook(emptyNewButton, "primary");
         setLook(emptyImportButton, "secondary");
-        add(newButton, "+  New project", [this] { newProject(); });
+        add(newButton, "+  New project", [this] { newMenu(newButton); });
         add(importButton, "Import\xE2\x80\xA6", [this] { importFile(); });
         add(moreButton, "\xE2\x80\xA6", [this] { moreMenu(); });
         add(connectionsButton, "Connections",
             [this] { showConnections(deps.facade, deps.theme, connectionsButton); });
-        add(emptyNewButton, "New project", [this] { newProject(); });
+        add(emptyNewButton, "New project", [this] { newMenu(emptyNewButton); });
         add(emptyImportButton, "Import\xE2\x80\xA6", [this] { importFile(); });
         error.setColour(juce::Label::textColourId, col(d.theme, "color.state.warning"));
         owner.addAndMakeVisible(error);
-        grid.tile = std::make_unique<NewTile>(d.theme, [this] { newProject(); });
+        grid.tile = std::make_unique<NewTile>(d.theme, [this] { newMenu(*grid.tile); });
         grid.addAndMakeVisible(*grid.tile);
         viewport.setViewedComponent(&grid, false);
         viewport.setScrollBarsShown(true, false);
@@ -397,8 +397,18 @@ struct LibraryView::Impl {
         showIssues(title, std::move(lines));
     }
 
-    void newProject() {
-        const auto r = model.createUntitled();
+    // UX-LIB-05 new-project menu: one row per template.
+    void newMenu(juce::Component& anchor) {
+        juce::PopupMenu m;
+        const auto& choices = presentation::LibraryModel::templateChoices();
+        for (std::size_t i = 0; i < choices.size(); ++i) {
+            m.addItem(choices[i].label, [this, i] { newProject(i); });
+        }
+        m.showMenuAsync(juce::PopupMenu::Options{}.withTargetComponent(&anchor));
+    }
+
+    void newProject(std::size_t choice = 0) {
+        const auto r = model.createFromTemplate(choice);
         if (r.ok()) {
             highlight(r.value());
         } else {
