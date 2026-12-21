@@ -22,7 +22,7 @@ Each principle is tied to a line of brief §10 and has a consequence a reviewer 
 | P3 | **Dark, quiet, legible.** Neutral dark surfaces carry colour only where it means something. | "Moderní dark mode." / "Vysoká čitelnost." | Surfaces are neutral greys with no hue. Text contrast guarantees in §5.4 are tested. Minimum on-surface text is 11 pt. |
 | P4 | **The finger wins.** What is under a finger follows it on the next frame; nothing is eased, delayed or smoothed. | "Dobrá ergonomie při živém ovládání." / "Plynulé animace." | Values are never tweened (§9). MIDI output never waits for a frame or an animation. Minimum touch target 44 × 44 pt for interactive controls (§7.5). |
 | P5 | **One system, tokens only.** Every colour, size, duration and font size comes from a named token. | "Konzistentní design system." / "Uživatelsky konfigurovatelné barvy." / "Vlastní vizuální témata." | No literal colour or dimension in `ms_ui_juce` drawing code; a lint rule (`AGENTS.md`) greps for hex literals and fails. Per-control colour is a palette slot reference. Themes change colours, never geometry. |
-| P6 | **Space belongs to the performer.** | "Maximální využití dostupného prostoru." / "Čisté a minimalistické rozhraní." | Performance Mode chrome is one strip of 44 pt, the minimum touch target (§7.5). Control bodies have at most 8 pt inner padding; labels sit in a single 18 pt row. No ornamental frames around the canvas. |
+| P6 | **Space belongs to the performer.** | "Maximální využití dostupného prostoru." / "Čisté a minimalistické rozhraní." | Performance Mode chrome is one floating capsule in the top bar row (§12.10). Control bodies have at most 8 pt inner padding; labels sit in a single 18 pt row. No ornamental frames around the canvas. |
 | P7 | **Smooth by budget, not by effects.** Smoothness comes from holding 60 fps (120 fps on ProMotion), not from animation. | "Plynulé animace." | The rendering rules in §2 apply to every control and are checked in review and by the G2 benchmark. |
 
 ---
@@ -210,7 +210,7 @@ Hue primitives `primitive.hue.<slot>` carry the base values of the palette in §
 |---|---|---|---|
 | `color.surface.sunken` | `#0A0B0D` | neutral.0 | Area outside the canvas in Edit Mode; text input wells |
 | `color.surface.base` | `#0E0F12` | neutral.1 | Canvas background (both modes), app background |
-| `color.surface.chrome` | `#14161A` | neutral.2 | Toolbar, palette, inspector, Performance strip, `group` fill |
+| `color.surface.chrome` | `#14161A` | neutral.2 | Toolbar group, palette, inspector, Performance capsule, page capsule, `group` fill |
 | `color.surface.raised` | `#1A1C21` | neutral.3 | Control bodies, XY field, value display, list cards |
 | `color.surface.overlay` | `#24272E` | neutral.4 | Popovers, dialogs, menus, toasts |
 | `color.surface.pressed` | `#2C3038` | neutral.5 | Pressed or toggled chrome button background |
@@ -770,18 +770,39 @@ Static only. A line centred across the frame's short side; horizontal when width
 
 Chrome uses the app theme (`builtin.dark`), never the project theme (§13).
 
+### 12.0 Safe screen frame and chrome layout tokens
+
+`presentation::screenFrame` places every screen from these tokens and the platform safe-area insets (UI_UX_SPEC.md §10.5); no view hard-codes them.
+
+| Token | Value | Meaning |
+|---|---|---|
+| `component.chrome.safeTopMin` | 24 pt | Minimum top inset (status bar of a windowed iPad app) |
+| `component.chrome.safeBottomMin` | 24 pt | Minimum bottom inset (home indicator, resize grip) |
+| `component.chrome.barLeading` | 96 pt | Top bar start from the left edge, clear of the iPadOS window controls |
+| `component.chrome.barTrailing` | 32 pt | Top bar end from the right edge |
+| `component.chrome.cornerZone` | 72 pt | Corner squares without interactive chrome (top-left, bottom-left, bottom-right) |
+| `component.chrome.panelInset` | 16 pt | Floating panels from the safe edges |
+| `component.chrome.panelRadius` | 16 pt | Corner radius of floating panels and sheets |
+| `component.chrome.capsuleHeight` | 48 pt | Page capsule, Performance capsule |
+| `component.chrome.statusDotDiameter` | 10 pt | Connection status dot (§12.9) |
+| `component.chrome.cardMinWidth` | 240 pt | Library card minimum width |
+| `component.chrome.cardThumbHeight` | 140 pt | Library card thumbnail height |
+| `component.chrome.sheetWidth` | 640 pt | Connections sheet width (narrower windows: the body width) |
+
+Buttons have four looks (`setLook` in `ui_juce`): **primary** (`accent.default` fill, `text.onColor`, bold; one per screen, the rightmost top bar button), **secondary** (`surface.raised`, 1 pt `border.default`, pill), **tinted** (`accent.dim` fill, `accent.default` text, bold) and **ghost** (no fill; toggled: `accent.dim` fill, `accent.default` text). Top bar buttons are 44 pt pills.
+
 | # | Element | Specification |
 |---|---|---|
-| 12.1 | Toolbar | Height 52 pt (iPad, macOS), 44 pt (iPhone, V1). `surface.chrome`, bottom 1 pt `border.subtle`. Icon buttons 44 × 44 pt (28 × 28 on macOS), icon 22 pt `text.secondary`; toggled: icon `state.active` on `surface.pressed`, `radius.sm`. Title `lg` semibold `text.primary`. Horizontal padding `space.3` |
-| 12.2 | Control palette | Side panel 280 pt wide (iPad, macOS); bottom sheet at 50 % height on iPhone (V1). Tiles 76 × 76 pt in a grid, gap `space.2`; `ctl.*` icon 28 pt `text.secondary`, caption `2xs` `text.secondary`; pressed tile `surface.pressed`. Drag preview: the control at default size with a 2 pt `state.selected` outline (editor chrome, outside the §2 budget) |
-| 12.3 | Inspector | Side panel 320 pt (iPad, macOS), sheet on iPhone (V1). Section header `sm` semibold caps `text.secondary`, 32 pt tall. Rows 44 pt: field label `sm` `text.secondary`, value `md` `text.primary`. Inputs: `surface.sunken`, 1 pt `border.default`, `radius.md`, height 36 pt; focus 2 pt `accent.default` ring. Invalid input: 1 pt `state.error` border plus `error` icon and message `2xs` `state.error` below |
+| 12.1 | Toolbar | The top bar row of the safe screen frame (§12.0), 52 pt (iPad, macOS), 44 pt (iPhone, V1); no bar background: the items float on `surface.sunken`. Items are 44 pt pills: Projects and Connections secondary, Play primary, "…" a round secondary button; the centre group is one `surface.chrome` capsule with 1 pt `border.default` holding ghost buttons, separated by 1 pt `border.default` rules. Title `lg` bold `text.primary`, autosave state `xs` under it |
+| 12.2 | Control palette | Floating panel 196 pt wide (iPad, macOS): `surface.chrome`, 1 pt `border.default`, `panelRadius`, caps header "CONTROLS" `xs` `text.secondary`, tiles filling the width in two columns, footnote `sm` `text.tertiary` "Tap to add in the middle, or drag onto the surface."; bottom sheet at 50 % height on iPhone (V1). Tiles `surface.raised`, 1 pt `border.subtle`, `radius.lg`, at least 76 pt, gap `space.2`; `ctl.*` icon 28 pt `text.secondary`, caption `2xs` `text.secondary`; pressed tile `surface.pressed`. Drag preview: the control at default size with a 2 pt `state.selected` outline (editor chrome, outside the §2 budget) |
+| 12.3 | Inspector | Floating panel 320 pt wide (iPad, macOS), as §12.2, sheet on iPhone (V1). Section header `sm` semibold caps `text.secondary`, 32 pt tall. Rows 44 pt: field label `sm` `text.secondary`, value `md` `text.primary`. Inputs: `surface.sunken`, 1 pt `border.default`, `radius.md`, height 36 pt; focus 2 pt `accent.default` ring. Invalid input: 1 pt `state.error` border plus `error` icon and message `2xs` `state.error` below |
 | 12.4 | Colour picker (in inspector) | 14 palette swatches, 32 pt circles in 44 pt cells, 7 per row. Selected: 2 pt `text.primary` ring with 2 pt gap and a `check` icon in `onColor`; slot name shown as text below the grid. V1: "Custom" cell opening a hex field and HSV picker |
-| 12.5 | Page tabs | Height 44 pt in Edit Mode and in the Performance strip (§7.5). Tab min width 88 pt, padding `space.3`. Inactive `sm` medium `text.secondary`; active `sm` semibold `text.primary` with 2 pt `accent.default` underline. `pageAdd` button at the end (Edit only) |
+| 12.5 | Page tabs | A capsule of `capsuleHeight` (48 pt), `surface.chrome`, 1 pt `border.default`, `radius.full`, centred in the bottom row (Edit) or at the start of the Performance capsule; tabs inset `space.1`. Tab min width 88 pt, padding `space.3`. Inactive `sm` `text.secondary`; active `sm` `text.primary` on an `accent.dim` pill; dragged tab `surface.pressed`. `pageAdd` "+" `xl` `accent.default` at the end (Edit only) |
 | 12.6 | Canvas overlay | Grid: minor 1 pt `editor.gridMinor` lines, major 1 pt `editor.gridMajor`; Edit Mode only. Selection, handles, hover: §11.0. Alignment guides: 1 pt `editor.guide` lines extended across the canvas; distance labels `2xs` semibold `text.onColor` on `editor.guide`, `radius.full`, height 16 pt. Marquee selection: 1 pt `state.selected` border with fill `#38C8F01F`. Guides appear and disappear instantly |
-| 12.7 | Dialogs, popovers, menus | Dialog: width 480 pt (iPad, macOS), screen width − 32 pt on iPhone; `surface.overlay`, 1 pt `border.default`, `radius.lg`, padding `space.6`; title `lg` semibold; body `md` `text.secondary`; buttons 44 pt tall, `radius.md`: primary `accent.default` + `text.onColor`, secondary `surface.pressed` + `text.primary`, destructive `state.error` + `text.onColor`; scrim behind. Popover/menu: max width 360 pt, `surface.overlay`, 1 pt `border.strong`, `radius.lg`, rows 44 pt, no arrow. Enter `chrome` 160 ms (opacity 0 → 1 and 8 pt slide), exit `chromeExit` 120 ms |
-| 12.8 | Toasts | Bottom centre, 16 pt above the safe area; min height 44, max width 480 pt; `surface.overlay`, 1 pt `border.default`, `radius.md`, padding `space.3`; icon 18 pt in the state colour (`info` `text.secondary`, `warning`, `error`, `check` `state.success`) plus `md` `text.primary`. Never cover the canvas in Performance Mode: they appear only in Edit Mode or inside the Performance strip as a status line |
-| 12.9 | Connection status indicator | 8 pt symbol + `sm` medium text (logical port summary, e.g. "main → IAC Bus 1"). Connected: filled circle `state.success`. Partial (some logical ports unmapped): half-filled circle `state.warning`. Disconnected: hollow 1.5 pt ring with a diagonal slash `state.disconnected`. None configured: hollow ring `text.tertiary`. MIDI activity: two 6 pt triangles (in ▼, out ▲) in `text.secondary`, lit `text.primary` for `activity` 100 ms. In Edit Mode a tap opens the MIDI connection screen; in Performance Mode the indicator is display-only (`UI_UX_SPEC.md`) |
-| 12.10 | Performance strip | Top strip, 44 pt (§7.5), `surface.chrome`, 1 pt `border.subtle` below, inside the safe area. Contains page tabs, connection indicator and the `lock` exit button; the exit button shows a 2 pt `accent.default` progress ring filling over `holdConfirm`. Whether it is shown, hidden or collapsible is `UI_UX_SPEC.md`'s decision |
+| 12.7 | Dialogs, sheets, popovers, menus | Sheet (Connections): up to `sheetWidth`, `surface.overlay`, 1 pt `border.strong`, `panelRadius`, padding `space.6`, title `xl` bold with a primary "Done" at its right, over `surface.scrim`; grouped rows on `surface.raised`, `radius.lg`, separated by 1 pt `border.default`, section titles `xs` caps `text.secondary`. Dialog: width 480 pt (iPad, macOS), screen width − 32 pt on iPhone; `surface.overlay`, 1 pt `border.default`, `radius.lg`, padding `space.6`; title `lg` semibold; body `md` `text.secondary`; buttons 44 pt tall, `radius.md`: primary `accent.default` + `text.onColor`, secondary `surface.pressed` + `text.primary`, destructive `state.error` + `text.onColor`; scrim behind. Popover/menu: max width 360 pt, `surface.overlay`, 1 pt `border.strong`, `radius.lg`, rows 44 pt, no arrow. Enter `chrome` 160 ms (opacity 0 → 1 and 8 pt slide), exit `chromeExit` 120 ms |
+| 12.8 | Toasts | Bottom centre, stacked above the bottom row of the safe screen frame; min height 44, max width 480 pt; `surface.overlay`, 1 pt `border.default`, `radius.md`, padding `space.3`; icon 18 pt in the state colour (`info` `text.secondary`, `warning`, `error`, `check` `state.success`) plus `md` `text.primary`. Never cover the canvas in Performance Mode: they appear only in Edit Mode or inside the Performance capsule as its status text |
+| 12.9 | Connection status indicator | `statusDotDiameter` (10 pt) symbol + `sm` text. In the toolbar and the Library header: a secondary pill "Connections" with the dot, plus " · <port>" when connected; in Performance Mode: the dot and the short port text (output name, else input name, else "No MIDI port"). Connected: `state.success`. Partial (one direction connected): `state.warning`. Missing endpoint: `state.warning`. None configured: `text.tertiary` (`presentation::linkState`, `linkColourToken`). Hollow ring and slash forms: not built yet (filled dots only). MIDI activity: two 6 pt triangles (in ▼, out ▲) in `text.secondary`, lit `text.primary` for `activity` 100 ms. In Edit Mode and the Library a tap opens Connections; in Performance Mode the indicator is display-only (`UI_UX_SPEC.md`) |
+| 12.10 | Performance capsule | Floating capsule of `capsuleHeight` (48 pt), `surface.chrome`, 1 pt `border.default`, `radius.full`, centred in the top bar row; the surface starts below that row. Contains page tabs (§12.5), a separator, the connection indicator (§12.9), a separator and the exit control: `lock` icon + "Hold to edit" `sm` `text.primary`; while held, a `surface.pressed` pill and a 2 pt `accent.default` progress ring around the lock filling over `holdConfirm`; after an early release the text turns `state.warning` for 2000 ms |
 
 ---
 
@@ -869,7 +890,7 @@ Computes per-control geometry and state from the model, the `ValueStore` and the
 
 ### 15.3 `ms_ui_juce` (adapter)
 
-- `MsLookAndFeel` converts `ResolvedTheme` into `juce::Colour`, `juce::Font` and float values once per theme change.
+- `MsLookAndFeel` (`ui_juce/chrome/Chrome.h`) is the default look of the window: it draws JUCE chrome widgets (buttons in the four looks of §12.0, menus, alert windows, scroll bars, fields) from `ResolvedTheme` tokens.
 - One generic `ControlView` serves every control type. It renders the static display list into the cache when the cache key changes and the dynamic display list each frame it is dirty, following §2. `DrawListRenderer` maps each primitive to a `juce::Graphics` call. A new control type adds no code here.
 - `EditorOverlay` draws §11.0 overlays and §12.6; `AppChrome` draws §12.
 - No literal colours or sizes: everything comes from `ResolvedTheme` (enforced by the lint rule in `AGENTS.md`).

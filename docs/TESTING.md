@@ -346,7 +346,7 @@ Computed checks on the same renders, without stored files:
 - **WYSIWYG** (REQ-EDIT-020, REQ-ARCH-015): for each example project page, the Performance Mode render and the Edit Mode render at 100 % zoom with the overlay switched off are pixel-identical inside the surface.
 - **Value visible in every state** (REQ-UX-007): images at values 0 and 1 differ for every state of every value-carrying type.
 
-Screens: Project Library, Edit Mode with inspector, binding editor, MIDI Connections, MIDI Monitor, Settings, Performance Mode; each for iPad regular width in landscape and portrait, and a Mac window at 1280 × 800; V1 adds iPhone compact width. Screens use the two example projects and fixed fake data (endpoint names, monitor entries, clock).
+Screens: Project Library, Edit Mode with inspector, binding editor, Connections, MIDI Monitor, Settings, Performance Mode; each for iPad regular width in landscape and portrait, and a Mac window at 1280 × 800; V1 adds iPhone compact width. Screens use the two example projects and fixed fake data (endpoint names, monitor entries, clock).
 
 ### 10.3 Tolerance
 
@@ -637,7 +637,7 @@ Every scenario starts from a build of the commit under test installed on the dev
 ### DT-02 — USB MIDI device connected to the iPad, both directions
 - **Release:** `MVP`. **Requirements:** REQ-CONN-001, REQ-CONN-002, REQ-CONN-011, REQ-MIDI-014, REQ-PLAT-007, REQ-PLAT-008. **Gate:** G4.
 - **Preconditions:** iPad in airplane mode; USB MIDI device and adapter; no bridge, plug-in or companion app running on any computer.
-- **Steps:** 1. Connect the device. 2. Open MIDI Connections; map the logical port to the device. 3. Open the mixer example in Performance Mode; move a fader. 4. Operate a device control. 5. Check the monitor.
+- **Steps:** 1. Connect the device. 2. Open Connections; map the logical port to the device. 3. Open the mixer example in Performance Mode; move a fader. 4. Operate a device control. 5. Check the monitor.
 - **Expected:** the device is listed in both directions; it reacts to the fader; the monitor shows outgoing and incoming messages with decoded type, channel and data; nothing needed the network.
 
 ### DT-03 — USB MIDI device connected to the Mac, both directions
@@ -655,18 +655,18 @@ Every scenario starts from a build of the commit under test installed on the dev
 ### DT-05 — Network MIDI session between iPad and Mac, both directions
 - **Release:** `MVP`. **Requirements:** REQ-CONN-003, REQ-CONN-008. **Gate:** G4, G6.
 - **Preconditions:** Mac network session enabled in Audio MIDI Setup; both on the same Wi-Fi.
-- **Steps:** 1. In MIDI Connections enable the network session (accept any local-network prompt). 2. Join the Mac from the list of discovered peers. 3. Map the logical port to the session endpoint. 4. Send and receive as in DT-04. 5. Disconnect from the peer in the app; then start a session from the Mac side and accept it.
+- **Steps:** 1. In Connections enable the network session (accept any local-network prompt). 2. Join the Mac from the list of discovered peers. 3. Map the logical port to the session endpoint. 4. Send and receive as in DT-04. 5. Disconnect from the peer in the app; then start a session from the Mac side and accept it.
 - **Expected:** the Mac appears as a discovered peer; joining from the app works without Audio MIDI Setup on the iPad; both directions work; disconnecting removes the connection; a session started by the Mac also works.
 
 ### DT-06 — Bluetooth MIDI with the app as central and the Mac advertising
 - **Release:** `MVP`. **Requirements:** REQ-CONN-004. **Gate:** G4, G6.
 - **Preconditions:** Mac advertising as a Bluetooth MIDI peripheral (Audio MIDI Setup, Bluetooth configuration).
-- **Steps:** 1. Open the BLE pairing dialogue from MIDI Connections. 2. Pair with the Mac; accept the Bluetooth permission. 3. Map the endpoint. 4. Send and receive as in DT-04 at 100 messages per second. 5. Move several controls quickly for 30 s (RISK-16).
+- **Steps:** 1. Open the BLE pairing dialogue from Connections. 2. Pair with the Mac; accept the Bluetooth permission. 3. Map the endpoint. 4. Send and receive as in DT-04 at 100 messages per second. 5. Move several controls quickly for 30 s (RISK-16).
 - **Expected:** pairing works; both directions deliver all sequence messages in order; fast movement does not build up a growing delay.
 
 ### DT-07 — Bluetooth MIDI with the app as peripheral
 - **Release:** `V1`. **Requirements:** REQ-CONN-005. **Gate:** G4.
-- **Steps:** 1. Start advertising from MIDI Connections. 2. Connect from the Mac's Bluetooth MIDI configuration. 3. Send and receive as in DT-04.
+- **Steps:** 1. Start advertising from Connections. 2. Connect from the Mac's Bluetooth MIDI configuration. 3. Send and receive as in DT-04.
 - **Expected:** the Mac connects; both directions work.
 
 ### DT-08 — Virtual ports on macOS
@@ -682,8 +682,8 @@ Every scenario starts from a build of the commit under test installed on the dev
 
 ### DT-10 — Hot-plug and automatic reconnection
 - **Release:** `MVP`. **Requirements:** REQ-CONN-015, REQ-CONN-016, REQ-CONN-017, REQ-NFR-003. **Gate:** G5.
-- **Steps:** 1. With DT-02's setup in Performance Mode, unplug the device; keep playing. 2. Replug after 5 s. 3. Repeat with the app in Edit Mode and the MIDI Connections screen open. 4. Replug into another USB port.
-- **Expected:** play continues while disconnected; the strip shows the lost port (`UI_UX_SPEC.md` lost and unmapped ports section); within 3 s of replug both directions work without user action; the endpoint list updates without restart.
+- **Steps:** 1. With DT-02's setup in Performance Mode, unplug the device; keep playing. 2. Replug after 5 s. 3. Repeat with the app in Edit Mode and the Connections screen open. 4. Replug into another USB port.
+- **Expected:** play continues while disconnected; the Performance capsule shows the lost port (`UI_UX_SPEC.md` lost and unmapped ports section); within 3 s of replug both directions work without user action; the endpoint list updates without restart.
 
 ### DT-11 — Sleep, background and resume
 - **Release:** `MVP`. **Requirements:** REQ-NFR-004, REQ-DATA-014. **Gate:** G5.

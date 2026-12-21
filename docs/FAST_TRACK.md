@@ -123,7 +123,8 @@ WP-10 (presentation editor)
   overlay geometry from `layout::resolvePage`.
 
 WP-11/12 (ui_juce)
-- Strip metrics are constants, not tokens; no pointer cancel on mouse exit; semibold drawn as bold.
+- ~~Strip metrics are constants~~ (the Performance capsule of the UX redesign uses tokens); no pointer
+  cancel on mouse exit; semibold drawn as bold.
 - macOS data directory is `~/Library/Application Support/MidiSurface` (integration fix).
 - `FileProjectRepository::list` renames a hand-copied file to `<id>.midisurface`.
 
@@ -136,9 +137,9 @@ Round 2 (packages `R2-NN`, plan `fast2-plan.md` §6)
   calls `juce::BluetoothMidiDevicePairingDialogue` directly.
 - Selection at page scope only; no multi-selection resize, arrange, zoom/pan, guides, Tab cycling,
   hover; several selected controls show no inspector fields.
-- Export from the library only (no ⇧⌘E in Edit Mode).
+- ~~Export from the library only~~ Edit Mode exports too (⇧⌘E, "…" menu; UX redesign).
 - Status bar hidden in every mode; no deferred edge gestures (use Guided Access).
-- Notices wait during Performance (no strip text); banners `portMissing`, `portUnmapped`,
+- Notices wait during Performance (no capsule status text); banners `portMissing`, `portUnmapped`,
   `saveFailed` only.
 
 R2-00 (contract)
@@ -289,3 +290,17 @@ Still open after the cleanup
 - No task is `done`: Definition of done 4, 5 and 7 are open for all of them.
 - One run of the integration test "survive a second CompositionRoot" failed once and passed on
   rerun (C-02 report): possibly flaky.
+
+UX redesign (fast3, branch `fast/ux-redesign`, owner-approved mockups `fast3/ux-design/`)
+- Safe screen frame (UI_UX_SPEC §10.5) in `presentation/chrome/Chrome.h`, chrome look
+  `MsLookAndFeel` in `ui_juce`; Library cards, Edit Mode top bar with overflow, floating palette and
+  inspector, page capsule, selection bar, Performance capsule, Connections sheet.
+- Not built: Zoom menu and Arrange (no zoom or z-order exists in `EditorCanvasModel`/`editing`);
+  card thumbnails are a neutral placeholder (no cheap project preview); "· N pages" on cards;
+  hollow and slashed status symbols (filled dots only); capsule status messages.
+- `AppFacade::hasUnsavedChanges()` added for the autosave state under the title.
+- Debug builds read `MS_DEBUG_SIZE`, `MS_DEBUG_START`, `MS_DEBUG_SELECT`, `MS_DEBUG_PANEL` and
+  `MS_DEBUG_SNAPSHOT` (`app/src/MainWindow.cpp`) to take screenshots without touch input.
+- Token `component.chrome.stripHeight` and `PerformanceSurfaceModel::connectionSummary()` are no
+  longer used by a view.
+- No view tests: checked by simulator and macOS screenshots only (`fast3/ux-report.md`).
