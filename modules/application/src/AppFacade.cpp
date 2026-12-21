@@ -268,10 +268,8 @@ foundation::Result<std::vector<storage::ProjectSummary>> AppFacade::listProjects
     return impl_->deps.projects.list();
 }
 
-foundation::Result<model::ProjectId> AppFacade::createProject(std::string name,
-                                                              ProjectTemplate content) {
-    auto project = content == ProjectTemplate::midiMixer ? createMixerTemplate(std::move(name))
-                                                         : model::newProject(std::move(name));
+foundation::Result<model::ProjectId> AppFacade::createProject(std::string name) {
+    auto project = createMixerTemplate(std::move(name));
     if (const auto saved = impl_->deps.projects.save(project); !saved.ok()) {
         return saved.error();
     }

@@ -342,20 +342,9 @@ int number(const model::Project& p, const std::string& id) {
 
 }  // namespace
 
-TEST_CASE("application: a blank project has no controls", "[unit][application]") {
+TEST_CASE("application: a new project is the MIDImix-style mixer template", "[unit][application]") {
     Rig rig;
     const auto created = rig.app->createProject("Untitled");
-    REQUIRE(created.ok());
-    REQUIRE(rig.app->openProject(created.value(), Mode::edit).ok());
-    const auto& project = rig.app->project();
-    REQUIRE(project.pages.size() == 1);
-    CHECK(project.pages.front().name == "Page 1");
-    CHECK(project.pages.front().controls.empty());
-}
-
-TEST_CASE("application: the MIDI Mixer template is the MIDImix layout", "[unit][application]") {
-    Rig rig;
-    const auto created = rig.app->createProject("Untitled", ProjectTemplate::midiMixer);
     REQUIRE(created.ok());
     // openProject runs model and registry validation, the same the library uses on save.
     const auto opened = rig.app->openProject(created.value(), Mode::edit);

@@ -36,9 +36,6 @@ namespace ms::application {
 // Fast track: an enum instead of a variant of state objects.
 enum class Mode : std::uint8_t { library, edit, performance };
 
-// Content of a project made by createProject.
-enum class ProjectTemplate : std::uint8_t { blank, midiMixer };
-
 struct Notice {
     enum class Severity : std::uint8_t { info, warning, error };
     Severity severity = Severity::info;
@@ -107,8 +104,7 @@ public:
 
     // Library. listProjects seeds the "Demo" project when the library is empty.
     [[nodiscard]] foundation::Result<std::vector<storage::ProjectSummary>> listProjects();
-    [[nodiscard]] foundation::Result<model::ProjectId>
-    createProject(std::string name, ProjectTemplate content = ProjectTemplate::blank);
+    [[nodiscard]] foundation::Result<model::ProjectId> createProject(std::string name);
     // target: Mode::edit or Mode::performance. Validates, compiles, publishes to the engine.
     [[nodiscard]] foundation::Result<void> openProject(const model::ProjectId& id, Mode target);
     [[nodiscard]] foundation::Result<void> openProjectFromMemory(model::Project project,

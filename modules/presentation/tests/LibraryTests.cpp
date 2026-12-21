@@ -244,23 +244,3 @@ TEST_CASE("library: the edit time is shown as text whatever the file says",
     CHECK(older.starts_with("Edited "));
     CHECK(older.ends_with(", 10:30"));
 }
-
-TEST_CASE("library: the new-project menu offers Blank and MIDI Mixer", "[unit][presentation]") {
-    const auto& choices = LibraryModel::templateChoices();
-    REQUIRE(choices.size() == 2);
-    CHECK(choices[0].label == "Blank project");
-    CHECK(choices[1].label == "MIDI Mixer");
-
-    Fixture f;
-    LibraryModel model{f.facade};
-    REQUIRE(model.createFromTemplate(1).ok());
-    REQUIRE(model.createFromTemplate(1).ok());
-    REQUIRE(model.createFromTemplate(0).ok());
-    CHECK_FALSE(model.createFromTemplate(2).ok());
-    std::vector<std::string> names;
-    for (const auto& item : model.items()) {
-        names.push_back(item.name);
-    }
-    std::sort(names.begin(), names.end());
-    CHECK(names == std::vector<std::string>{"Demo", "MIDI Mixer", "MIDI Mixer 2", "Untitled"});
-}

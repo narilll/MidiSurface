@@ -183,31 +183,16 @@ foundation::Result<void> LibraryModel::remove(std::size_t index) {
 
 // --- R2-07 ---
 
-const std::vector<LibraryModel::TemplateChoice>& LibraryModel::templateChoices() {
-    static const std::vector<TemplateChoice> choices{
-        {"Blank project", "Untitled", application::ProjectTemplate::blank},
-        {"MIDI Mixer", "MIDI Mixer", application::ProjectTemplate::midiMixer}};
-    return choices;
-}
-
-foundation::Result<model::ProjectId> LibraryModel::createFromTemplate(std::size_t choice) {
-    if (choice >= templateChoices().size()) {
-        return impl_->trackValue<model::ProjectId>(noSuchItem(), false);
-    }
-    const auto& picked = templateChoices()[choice];
+foundation::Result<model::ProjectId> LibraryModel::createUntitled() {
     std::set<std::string> names;
     for (const auto& item : impl_->items) {
         names.insert(item.name);
     }
-    std::string name = picked.baseName;
+    std::string name = "Untitled";
     for (int n = 2; names.contains(name); ++n) {
-        name = picked.baseName + " " + std::to_string(n);
+        name = "Untitled " + std::to_string(n);
     }
-    return impl_->trackValue(impl_->facade.createProject(std::move(name), picked.content), true);
-}
-
-foundation::Result<model::ProjectId> LibraryModel::createUntitled() {
-    return createFromTemplate(0);
+    return impl_->trackValue(impl_->facade.createProject(std::move(name)), true);
 }
 
 foundation::Result<void> LibraryModel::rename(std::size_t index, std::string_view name) {
