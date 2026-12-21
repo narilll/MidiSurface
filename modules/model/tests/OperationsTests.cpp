@@ -88,7 +88,7 @@ TEST_CASE("model: queries", "[unit][model]") {
 TEST_CASE("model: withPlacement replaces; withControl replaces; originals untouched",
           "[unit][model]") {
     const Project p = sample();
-    const Project original = p;
+    const Project& original = p;
     const LayoutVariantId v{"default"};
     const Page page = withPlacement(p.pages[0], v, ControlId{"c"}, {1, 2, 3, 4});
     CHECK(placementOf(page, v, ControlId{"c"})->width == 3);
