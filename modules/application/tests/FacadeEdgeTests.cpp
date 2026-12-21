@@ -125,9 +125,12 @@ TEST_CASE("application: closing keeps the project open when its save fails",
           "[unit][application]") {
     Rig rig;
     rig.openDemo(Mode::edit);
+    CHECK_FALSE(rig.app->hasUnsavedChanges());
     REQUIRE(rig.app->execute(editing::RenameControlCommand{kKnob, "Renamed"}).ok());
+    CHECK(rig.app->hasUnsavedChanges());
     rig.repo.failSave = true;
     CHECK_FALSE(rig.app->closeProject().ok());
+    CHECK(rig.app->hasUnsavedChanges());
     CHECK(rig.app->mode() == Mode::edit);
     CHECK(rig.app->saveFailing());
     rig.repo.failSave = false;

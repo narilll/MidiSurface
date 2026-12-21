@@ -562,6 +562,8 @@ void AppFacade::setNetworkSessionEnabled(bool on) {
 
 bool AppFacade::saveFailing() const { return impl_->saveFailing; }
 
+bool AppFacade::hasUnsavedChanges() const { return impl_->dirty; }
+
 void AppFacade::setClipboard(editing::Clipboard clipboard) {
     impl_->clipboard = std::move(clipboard);
 }

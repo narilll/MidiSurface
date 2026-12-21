@@ -11,7 +11,8 @@ MainWindow::MainWindow(ui_juce::UiDeps deps)
     : juce::DocumentWindow("MidiSurface",
                            ui_juce::toColour(deps.theme.colour("color.surface.base")),
                            juce::DocumentWindow::allButtons),
-      deps_(deps) {
+      deps_(deps), look_(deps.theme) {
+    juce::LookAndFeel::setDefaultLookAndFeel(&look_);
     setUsingNativeTitleBar(true);
     auto root = std::make_unique<Root>(deps_);
     root_ = root.get();
@@ -36,11 +37,19 @@ MainWindow::~MainWindow() {
     stopTimer();
     cancelPendingUpdate();
     clearContentComponent();
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
 
 void MainWindow::closeButtonPressed() {
     if (auto* application = juce::JUCEApplicationBase::getInstance()) {
         application->systemRequestedQuit();
+    }
+}
+
+void MainWindow::parentSizeChanged() {
+    juce::DocumentWindow::parentSizeChanged();
+    if (root_ != nullptr) {
+        root_->resized();
     }
 }
 
@@ -88,10 +97,14 @@ void MainWindow::Root::setView(std::unique_ptr<juce::Component> view) {
 }
 
 void MainWindow::Root::resized() {
+    // Set explicitly as well: an inset change keeps the bounds, so setBounds alone would not
+    // lay the views out again.
     if (view_ != nullptr) {
         view_->setBounds(getLocalBounds());
+        view_->resized();
     }
     overlay_.setBounds(getLocalBounds());
+    overlay_.repaint();
 }
 
 }  // namespace ms::app

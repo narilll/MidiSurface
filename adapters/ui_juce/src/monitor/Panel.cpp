@@ -1,6 +1,9 @@
 #include "monitor/Panel.h"
 
+#include "ms/ui_juce/chrome/Chrome.h"
 #include "ms/ui_juce/render/Render.h"
+
+#include <algorithm>
 
 namespace ms::ui_juce {
 namespace {
@@ -45,18 +48,22 @@ private:
     juce::Component& panel_;
 };
 
-#if JUCE_IOS
+// A sheet over the window: a scrim, then a rounded panel with the title and a Done button, kept
+// inside the safe frame (UX-RESP-16). Tapping the scrim closes it as well.
 class PanelOverlay final : public juce::Component {
 public:
     PanelOverlay(juce::Component& owner, const juce::String& title,
-                 std::unique_ptr<juce::Component> content, const design::ResolvedTheme& theme)
-        : theme_(theme), content_(std::move(content)), watch_(owner, *this) {
+                 std::unique_ptr<juce::Component> content, juce::Rectangle<int> size,
+                 const design::ResolvedTheme& theme)
+        : theme_(theme), size_(size), content_(std::move(content)), watch_(owner, *this) {
         setName(title);
         title_.setText(title, juce::dontSendNotification);
+        title_.setFont(juce::FontOptions(theme_.number("type.size.xl"), juce::Font::bold));
         title_.setColour(juce::Label::textColourId, toColour(theme_.colour("color.text.primary")));
-        close_.onClick = [this] { watch_.closeLater(); };
+        setLook(done_, "primary");
+        done_.onClick = [this] { watch_.closeLater(); };
         addAndMakeVisible(title_);
-        addAndMakeVisible(close_);
+        addAndMakeVisible(done_);
         addAndMakeVisible(*content_);
         owner.addAndMakeVisible(this);
         setBounds(owner.getLocalBounds());
@@ -64,26 +71,64 @@ public:
     }
 
     void paint(juce::Graphics& g) override {
-        g.fillAll(toColour(theme_.colour("color.surface.chrome")));
+        g.fillAll(toColour(theme_.colour("color.surface.scrim")));
+        const auto r = sheet().toFloat();
+        const auto radius = theme_.number("component.chrome.panelRadius");
+        g.setColour(toColour(theme_.colour("color.surface.overlay")));
+        g.fillRoundedRectangle(r, radius);
+        g.setColour(toColour(theme_.colour("color.border.strong")));
+        g.drawRoundedRectangle(r.reduced(0.5F), radius, theme_.number("stroke.hairline"));
     }
     void resized() override {
-        auto r = getLocalBounds();
+        const auto pad = juce::roundToInt(theme_.number("space.6"));
+        auto r = sheet().reduced(pad, juce::roundToInt(theme_.number("space.4")));
         auto header =
-            r.removeFromTop(juce::roundToInt(theme_.number("component.chrome.toolbarHeight")))
-                .reduced(juce::roundToInt(theme_.number("space.2")), 0);
-        close_.setBounds(header.removeFromRight(header.getHeight() * 2));
+            r.removeFromTop(juce::roundToInt(theme_.number("component.chrome.rowHeight")));
+        done_.setBounds(header.removeFromRight(
+            juce::roundToInt(theme_.number("component.chrome.toolbarButtonMaxWidth"))));
         title_.setBounds(header);
+        r.removeFromTop(juce::roundToInt(theme_.number("space.2")));
         content_->setBounds(r);
+    }
+    void mouseDown(const juce::MouseEvent& e) override {
+        if (!sheet().contains(e.getPosition())) {
+            watch_.closeLater();
+        }
+    }
+    bool keyPressed(const juce::KeyPress& k) override {
+        if (k == juce::KeyPress::escapeKey) {
+            watch_.closeLater();
+            return true;
+        }
+        return false;
     }
 
 private:
+    // The preferred size (content plus header), at most the safe area between the top bar row
+    // and the bottom capsule row, centred in it.
+    juce::Rectangle<int> sheet() const {
+        const auto f = screenFrameOf(*this, theme_);
+        const auto area = toJuce(f.body)
+                              .withTop(juce::roundToInt(f.topBar.y))
+                              .withBottom(juce::roundToInt(f.body.bottom()));
+        const auto header =
+            juce::roundToInt(theme_.number("component.chrome.rowHeight") +
+                             theme_.number("space.2") + (2 * theme_.number("space.4")));
+        const auto w = std::min(area.getWidth(),
+                                size_.getWidth() + juce::roundToInt(2 * theme_.number("space.6")));
+        const auto h = std::min(area.getHeight(), size_.getHeight() + header);
+        return area.withSizeKeepingCentre(w, h);
+    }
+
     const design::ResolvedTheme& theme_;
+    juce::Rectangle<int> size_;
     juce::Label title_;
-    juce::TextButton close_{"Close"};
+    juce::TextButton done_{"Done"};
     std::unique_ptr<juce::Component> content_;
     OwnerWatch watch_;
 };
-#else
+
+#if !JUCE_IOS
 class PanelWindow final : public juce::DocumentWindow {
 public:
     PanelWindow(juce::Component& owner, const juce::String& title,
@@ -124,6 +169,17 @@ juce::Component* findPanel(juce::Component& owner, const juce::String& title) {
 
 }  // namespace
 
+void showSheet(juce::Component& anchor, const juce::String& title,
+               std::unique_ptr<juce::Component> content, juce::Rectangle<int> size,
+               const design::ResolvedTheme& theme) {
+    auto* owner = anchor.getTopLevelComponent();
+    if (auto* open = findPanel(*owner, title)) {
+        open->toFront(true);
+        return;
+    }
+    new PanelOverlay(*owner, title, std::move(content), size, theme);  // deletes itself
+}
+
 void showPanel(juce::Component& anchor, const juce::String& title,
                std::unique_ptr<juce::Component> content, juce::Rectangle<int> size,
                const design::ResolvedTheme& theme) {
@@ -133,8 +189,7 @@ void showPanel(juce::Component& anchor, const juce::String& title,
         return;
     }
 #if JUCE_IOS
-    juce::ignoreUnused(size);
-    new PanelOverlay(*owner, title, std::move(content), theme);  // deletes itself
+    new PanelOverlay(*owner, title, std::move(content), size, theme);  // deletes itself
 #else
     new PanelWindow(*owner, title, std::move(content), size, theme);  // deletes itself
 #endif

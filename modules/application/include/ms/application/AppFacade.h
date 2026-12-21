@@ -182,8 +182,9 @@ public:
     [[nodiscard]] std::optional<routing::EndpointRef> defaultInput() const;
     [[nodiscard]] std::optional<routing::EndpointRef> defaultOutput() const;
     [[nodiscard]] NetworkMidiSession& networkSession();
-    void setNetworkSessionEnabled(bool on);  // applies and stores in the device settings
-    [[nodiscard]] bool saveFailing() const;  // the last save of the open project failed
+    void setNetworkSessionEnabled(bool on);        // applies and stores in the device settings
+    [[nodiscard]] bool saveFailing() const;        // the last save of the open project failed
+    [[nodiscard]] bool hasUnsavedChanges() const;  // an edit not yet saved (UX-NOTE-09)
     // Copy/paste buffer of the session (survives closing and opening projects).
     void setClipboard(editing::Clipboard clipboard);
     [[nodiscard]] const editing::Clipboard* clipboard() const;  // null: empty

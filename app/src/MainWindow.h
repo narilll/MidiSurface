@@ -2,6 +2,7 @@
 
 #include "ms/foundation/Signal.h"
 #include "ms/ui_juce/UiDeps.h"
+#include "ms/ui_juce/chrome/Chrome.h"
 #include "ms/ui_juce/notices/NoticeOverlay.h"
 
 #include <juce_events/juce_events.h>
@@ -25,6 +26,8 @@ public:
     ~MainWindow() override;
 
     void closeButtonPressed() override;
+    // The safe-area insets changed (rotation, Stage Manager, status bar): lay the views out again.
+    void parentSizeChanged() override;
 
 private:
     void handleAsyncUpdate() override;
@@ -44,7 +47,8 @@ private:
     };
 
     ui_juce::UiDeps deps_;
-    Root* root_ = nullptr;  // owned by the window as its content
+    ui_juce::ChromeLookAndFeel look_;  // the default look while the window exists
+    Root* root_ = nullptr;             // owned by the window as its content
     application::Mode shownMode_ = application::Mode::library;
     foundation::Connection changed_;
 };

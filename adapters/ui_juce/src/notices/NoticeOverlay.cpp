@@ -1,6 +1,7 @@
 #include "ms/ui_juce/notices/NoticeOverlay.h"
 
 #include "ms/presentation/notices/NoticeModel.h"
+#include "ms/ui_juce/chrome/Chrome.h"
 #include "ms/ui_juce/render/Render.h"
 
 #include <algorithm>
@@ -24,22 +25,24 @@ struct NoticeOverlay::Impl {
 
     int pad() const { return static_cast<int>(deps.theme.number("space.3")); }
 
+    // Banners under the top bar, toasts above the bottom capsule row (UX-RESP-16).
     std::vector<Placed> layout() const {
         std::vector<Placed> out;
-        const auto area = owner.getLocalBounds();
+        const auto frame = screenFrameOf(owner, deps.theme);
+        const auto bar = toJuce(frame.topBar);
         const auto h = static_cast<int>(deps.theme.number("component.chrome.toastMinHeight"));
         const auto maxW = static_cast<int>(deps.theme.number("component.chrome.toastMaxWidth"));
         const auto gap = static_cast<int>(deps.theme.number("space.2"));
-        const auto edge = static_cast<int>(deps.theme.number("space.4"));
-        int y = 0;
+        int y = bar.getBottom() + gap;
         for (std::size_t i = 0; i < model.banners().size(); ++i) {
-            out.push_back({{0, y, area.getWidth(), h}, i, true});
-            y += h;
+            out.push_back({{bar.getX(), y, bar.getWidth(), h}, i, true});
+            y += h + gap;
         }
-        int bottom = area.getBottom() - edge;
-        const auto w = std::min(maxW, area.getWidth() - (2 * edge));
+        const auto body = toJuce(frame.body);
+        int bottom = toJuce(frame.bottomBar).getY() - gap;
+        const auto w = std::min(maxW, body.getWidth());
         for (std::size_t i = model.toasts().size(); i-- > 0;) {
-            out.push_back({{(area.getWidth() - w) / 2, bottom - h, w, h}, i, false});
+            out.push_back({{body.getCentreX() - (w / 2), bottom - h, w, h}, i, false});
             bottom -= h + gap;
         }
         return out;
@@ -84,10 +87,9 @@ void NoticeOverlay::paint(juce::Graphics& g) {
     for (const auto& p : impl_->layout()) {
         const auto r = p.bounds.toFloat();
         g.setColour(toColour(theme.colour("color.surface.overlay")));
-        g.fillRoundedRectangle(r, p.banner ? 0.F : radius);
+        g.fillRoundedRectangle(r, radius);
         g.setColour(toColour(theme.colour("color.border.default")));
-        g.drawRoundedRectangle(r.reduced(0.5F), p.banner ? 0.F : radius,
-                               theme.number("stroke.hairline"));
+        g.drawRoundedRectangle(r.reduced(0.5F), radius, theme.number("stroke.hairline"));
 
         juce::String text;
         juce::Colour colour;

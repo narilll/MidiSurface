@@ -153,7 +153,7 @@ ResolvedTheme builtinDark() {
         {"component.group.titleRowHeight", 24.0F},
         // §12 application chrome (pt)
         {"component.chrome.toolbarHeight", 52.0F},
-        {"component.chrome.paletteWidth", 280.0F},
+        {"component.chrome.paletteWidth", 196.0F},
         {"component.chrome.paletteTile", 76.0F},
         {"component.chrome.inspectorWidth", 320.0F},
         {"component.chrome.sectionHeaderHeight", 32.0F},
@@ -223,6 +223,19 @@ ResolvedTheme builtinDark() {
         {"component.chrome.fieldOutlineAlpha", 0.4F},
         {"component.chrome.dragPreviewAlpha", 0.85F},
         {"component.editor.gridDotAlpha", 0.35F},
+        // §12.0 screen layout: safe zones, floating panels, capsules, library cards (pt)
+        {"component.chrome.safeTopMin", 24.0F},
+        {"component.chrome.safeBottomMin", 24.0F},
+        {"component.chrome.barLeading", 96.0F},
+        {"component.chrome.barTrailing", 32.0F},
+        {"component.chrome.cornerZone", 72.0F},
+        {"component.chrome.panelInset", 16.0F},
+        {"component.chrome.panelRadius", 16.0F},
+        {"component.chrome.capsuleHeight", 48.0F},
+        {"component.chrome.statusDotDiameter", 10.0F},
+        {"component.chrome.cardMinWidth", 240.0F},
+        {"component.chrome.cardThumbHeight", 140.0F},
+        {"component.chrome.sheetWidth", 640.0F},
     };
     return ResolvedTheme{std::move(c), std::move(n)};
 }
