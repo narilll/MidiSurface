@@ -170,9 +170,8 @@ TEST_CASE("library: issue lines show path and message", "[unit][presentation]") 
             .size() == 1);
 }
 
-// pending: R2-05
 TEST_CASE("library: rename, duplicate, export and import through the facade",
-          "[unit][presentation][.pending]") {
+          "[unit][presentation]") {
     Lib f;
     LibraryModel model{f.facade};
     const auto index = *model.indexOf(model::ProjectId{"b"});

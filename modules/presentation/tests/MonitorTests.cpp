@@ -106,11 +106,13 @@ TEST_CASE("monitor: an idle facade gives no rows and pause is a flag", "[unit][p
     CHECK(model.rows().empty());
 }
 
-// pending: R2-05
-TEST_CASE("monitor: filter, pause and clear over the facade history",
-          "[unit][presentation][.pending]") {
+TEST_CASE("monitor: filter, pause and clear over the facade history", "[unit][presentation]") {
     testing::Fixture f;
-    f.repository.projects["demo"] = testing::makeProject("demo", "Demo");
+    auto project = testing::makeProject("demo", "Demo");
+    project.pages[0].controls[0].bindings.push_back(model::Binding{
+        model::BindingId{"b1"}, "value", model::Direction::inout, model::CcSpec{{}, 74}, {}});
+    f.repository.projects["demo"] = project;
+    REQUIRE(f.router.openVirtualPorts("MidiSurface").ok());
     REQUIRE(f.facade.openProject(model::ProjectId{"demo"}, application::Mode::performance).ok());
     MonitorModel model{f.facade, f.clock};
     // A pointer drag on the knob records OUT entries once R2-05 lands.
