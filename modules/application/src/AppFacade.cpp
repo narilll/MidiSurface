@@ -322,8 +322,8 @@ foundation::Result<void> AppFacade::closeProject() {
     d.publishEmpty();
     d.dirty = false;
     d.dirtySince.reset();
-    d.applyEndpoints();  // the defaults
-    d.setMode(Mode::library);
+    d.setMode(Mode::library);  // before the Router's changed: listeners must not read project()
+    d.applyEndpoints();        // the defaults
     changed.emit();
     return {};
 }

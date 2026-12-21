@@ -54,6 +54,23 @@ TEST_CASE("application: the endpoint choice of a project survives a new facade",
     CHECK(rig.app->inputStatus() == routing::PortStatus::connected);
 }
 
+TEST_CASE("application: closing never signals a change while a closed project looks open",
+          "[unit][application]") {
+    Rig rig;
+    plug(rig, kSynthIn, routing::Direction::input);
+    rig.openDemo(Mode::edit);
+    REQUIRE(rig.app->selectInput(kSynthIn).ok());
+    int open = 0;
+    const auto connection = rig.app->changed.connect([&] {
+        if (rig.app->mode() != Mode::library) {
+            ++open;  // reading project() here crashed when the history was already gone
+        }
+    });
+    REQUIRE(rig.app->closeProject().ok());  // the defaults (none) replace the project's input
+    CHECK_FALSE(rig.app->selectedInput().has_value());
+    CHECK(open == 0);
+}
+
 TEST_CASE("application: an unmapped project and the library use the default endpoints",
           "[unit][application]") {
     Rig rig;
