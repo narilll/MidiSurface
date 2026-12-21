@@ -505,7 +505,8 @@ foundation::Result<model::Binding> fromRow(const Row& row, model::BindingId id) 
         return invalid("E_RANGE", "Channel must be 1-16", "channel");
     }
     const std::optional<std::uint8_t> channel =
-        row.channel == 0 ? std::nullopt : std::optional<std::uint8_t>(row.channel);
+        row.channel == 0 ? std::nullopt
+                         : std::optional<std::uint8_t>(static_cast<std::uint8_t>(row.channel));
     const bool numberValid = row.number >= 0 && row.number <= 127;
     model::Binding b;
     b.id = std::move(id);
