@@ -4,6 +4,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <chrono>
+#include <ctime>
+
 using namespace ms;
 using namespace ms::presentation;
 using testing::Fixture;
@@ -13,7 +17,7 @@ namespace {
 struct Lib : Fixture {
     Lib() {
         auto a = testing::makeProject("a", "Alpha");
-        a.meta.modifiedAt = "2026-12-21T10:30:00Z";
+        a.meta.modifiedAt = "2020-03-05T09:07:00Z";
         repository.projects["a"] = a;
         repository.projects["b"] = testing::makeProject("b", "Beta");
     }
@@ -36,7 +40,7 @@ TEST_CASE("library: lists the projects of the library", "[unit][presentation]") 
     LibraryModel model{f.facade};
     REQUIRE(model.items().size() == 2);
     CHECK(model.items()[0].name == "Alpha");
-    CHECK(model.items()[0].modified == "2026-12-21 10:30");
+    CHECK(model.items()[0].modified == "Edited 5 Mar 2020, 09:07");
     CHECK(model.items()[1].name == "Beta");
     CHECK(model.items()[1].modified.empty());
     CHECK_FALSE(model.lastError().has_value());
@@ -66,4 +70,121 @@ TEST_CASE("library: create adds an item, remove deletes it", "[unit][presentatio
     CHECK(model.items().size() == 2);
     CHECK(f.repository.projects.size() == 2);
     CHECK_FALSE(model.lastError().has_value());
+}
+
+// ---- R2-07 ----
+
+TEST_CASE("library: sorted newest first, undated last by name", "[unit][presentation]") {
+    Lib f;
+    auto c = testing::makeProject("c", "Charlie");
+    c.meta.modifiedAt = "2021-01-02T08:00:00Z";
+    f.repository.projects["c"] = c;
+    f.repository.projects["a0"] = testing::makeProject("a0", "Aardvark");
+    LibraryModel model{f.facade};
+    REQUIRE(model.items().size() == 4);
+    CHECK(model.items()[0].name == "Charlie");
+    CHECK(model.items()[1].name == "Alpha");
+    CHECK(model.items()[2].name == "Aardvark");
+    CHECK(model.items()[3].name == "Beta");
+}
+
+TEST_CASE("library: edited text is today, yesterday or a date", "[unit][presentation]") {
+    Fixture f;
+    const auto now = std::chrono::system_clock::now();
+    const auto stamp = [](std::chrono::system_clock::time_point tp) {
+        const auto secs = std::chrono::system_clock::to_time_t(tp);
+        std::tm utc{};
+        gmtime_r(&secs, &utc);
+        char buffer[32];
+        std::strftime(buffer, sizeof buffer, "%Y-%m-%dT%H:%M:%SZ", &utc);
+        return std::string{buffer};
+    };
+    auto t = testing::makeProject("t", "T");
+    t.meta.modifiedAt = stamp(now);
+    auto y = testing::makeProject("y", "Y");
+    y.meta.modifiedAt = stamp(now - std::chrono::hours{24});
+    auto o = testing::makeProject("o", "O");
+    o.meta.modifiedAt = "2020-03-05T09:07:00Z";
+    f.repository.projects = {{"t", t}, {"y", y}, {"o", o}};
+    LibraryModel model{f.facade};
+    for (const auto& item : model.items()) {
+        if (item.name == "T") {
+            CHECK(item.modified.starts_with("Edited today, "));
+        } else if (item.name == "Y") {
+            CHECK(item.modified.starts_with("Edited yesterday, "));
+        } else {
+            CHECK(item.modified == "Edited 5 Mar 2020, 09:07");
+        }
+    }
+}
+
+TEST_CASE("library: Untitled gets the smallest free number", "[unit][presentation]") {
+    Fixture f;
+    f.repository.projects["z"] = testing::makeProject("z", "Zed");
+    LibraryModel model{f.facade};
+    const auto first = model.createUntitled();
+    REQUIRE(first.ok());
+    REQUIRE(model.createUntitled().ok());
+    REQUIRE(model.createUntitled().ok());
+    std::vector<std::string> names;
+    for (const auto& item : model.items()) {
+        names.push_back(item.name);
+    }
+    std::sort(names.begin(), names.end());
+    CHECK(names == std::vector<std::string>{"Untitled", "Untitled 2", "Untitled 3", "Zed"});
+    CHECK(model.indexOf(first.value()).has_value());
+    CHECK_FALSE(model.indexOf(model::ProjectId{"nope"}).has_value());
+}
+
+TEST_CASE("library: rename validates 1-100 characters and trims", "[unit][presentation]") {
+    Lib f;
+    LibraryModel model{f.facade};
+    const auto r = model.rename(0, "   ");
+    REQUIRE_FALSE(r.ok());
+    CHECK(r.error().message == "Name must have 1\xE2\x80\x93"
+                               "100 characters");
+    CHECK(model.lastError() == r.error().message);
+    CHECK_FALSE(model.rename(0, std::string(101, 'x')).ok());
+    CHECK_FALSE(model.rename(9, "x").ok());
+    CHECK(model.items()[0].name == "Alpha");
+}
+
+TEST_CASE("library: export file name replaces forbidden characters", "[unit][presentation]") {
+    Fixture f;
+    f.repository.projects["x"] = testing::makeProject("x", "a/b\\c:d*e?f\"g<h>i|j");
+    LibraryModel model{f.facade};
+    CHECK(model.exportFileName(0) == "a-b-c-d-e-f-g-h-i-j.midisurface");
+    CHECK(model.exportFileName(5).empty());
+}
+
+TEST_CASE("library: issue lines show path and message", "[unit][presentation]") {
+    foundation::Error e{foundation::ErrorCategory::validation, "E_X", "bad", "", {}};
+    e.issues.push_back({foundation::IssueSeverity::error, "E_A", "/pages/0/name", "too long"});
+    e.issues.push_back({foundation::IssueSeverity::error, "E_B", "", "not JSON"});
+    const auto lines = LibraryModel::issueLines(e);
+    REQUIRE(lines.size() == 2);
+    CHECK(lines[0] == "/pages/0/name: too long");
+    CHECK(lines[1] == "(file): not JSON");
+    CHECK(
+        LibraryModel::issueLines(foundation::Error{foundation::ErrorCategory::io, "c", "m", "", {}})
+            .size() == 1);
+}
+
+// pending: R2-05
+TEST_CASE("library: rename, duplicate, export and import through the facade",
+          "[unit][presentation][.pending]") {
+    Lib f;
+    LibraryModel model{f.facade};
+    const auto index = *model.indexOf(model::ProjectId{"b"});
+    REQUIRE(model.rename(index, "  Gamma ").ok());
+    CHECK(model.items()[*model.indexOf(model::ProjectId{"b"})].name == "Gamma");
+    const auto copy = model.duplicate(*model.indexOf(model::ProjectId{"b"}));
+    REQUIRE(copy.ok());
+    CHECK(model.items().size() == 3);
+    const auto json = model.exportBytes(*model.indexOf(model::ProjectId{"b"}));
+    REQUIRE(json.ok());
+    const auto imported = model.importBytes(json.value(), application::ImportMode::keepBoth);
+    REQUIRE(imported.ok());
+    CHECK(model.items().size() == 4);
+    CHECK_FALSE(model.importBytes(json.value(), application::ImportMode::refuseExisting).ok());
 }

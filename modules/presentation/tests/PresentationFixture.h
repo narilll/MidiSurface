@@ -25,6 +25,8 @@ namespace ms::presentation::testing {
 class MemoryRepository final : public storage::ProjectRepository {
 public:
     std::map<std::string, model::Project> projects;
+    bool failSave = false;
+    std::vector<foundation::ValidationIssue> warnings;  // returned by every load
 
     foundation::Result<std::vector<storage::ProjectSummary>> list() override {
         std::vector<storage::ProjectSummary> out;
@@ -39,9 +41,13 @@ public:
             return foundation::Error{
                 foundation::ErrorCategory::io, "test.missing", "missing", "", {}};
         }
-        return storage::LoadedProject{it->second, {}};
+        return storage::LoadedProject{it->second, warnings};
     }
     foundation::Result<void> save(const model::Project& project) override {
+        if (failSave) {
+            return foundation::Error{
+                foundation::ErrorCategory::io, "test.save_failed", "disk full", "", {}};
+        }
         projects[project.id.value()] = project;
         return {};
     }
