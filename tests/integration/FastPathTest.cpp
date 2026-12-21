@@ -35,7 +35,7 @@ namespace {
 std::string example(const char* name) {
     const auto path = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
                       "docs" / "examples" / name;
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream const in(path, std::ios::binary);
     std::stringstream ss;
     ss << in.rdbuf();
     return ss.str();
@@ -61,14 +61,14 @@ control_engine::PointerEvent drag(PointerPhase phase, float y, const foundation:
 
 TEST_CASE("fast path: a knob drag runs through model, mapping and engine as CC 74",
           "[integration]") {
-    Types t;
+    Types const t;
     auto loaded = storage::ProjectCodec::decode(example("minimal.midisurface"), t.types);
     REQUIRE(loaded.ok());
     const auto& project = loaded.value().project;
     auto compiled = mapping::compile(project, t.types, 1);
     REQUIRE(compiled.ok());
 
-    foundation::ManualClock clock;
+    foundation::ManualClock const clock;
     control_engine::RecordingMidiSink sink;
     control_engine::Engine engine{sink, t.behaviors, t.types, clock};
     engine.publish({std::make_shared<const model::Project>(project),
@@ -88,7 +88,7 @@ TEST_CASE("fast path: a knob drag runs through model, mapping and engine as CC 7
 
 TEST_CASE("fast path: the mixer example decodes with the real types and round trips on disk",
           "[integration]") {
-    Types t;
+    Types const t;
     auto decoded = storage::ProjectCodec::decode(example("mixer.midisurface"), t.types);
     INFO((decoded.ok()
               ? std::string{}
