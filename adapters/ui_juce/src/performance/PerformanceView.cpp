@@ -1,28 +1,31 @@
 #include "ms/ui_juce/performance/PerformanceView.h"
 
+#include "ms/presentation/chrome/Chrome.h"
 #include "ms/presentation/performance/PerformanceSurfaceModel.h"
+#include "ms/ui_juce/chrome/Chrome.h"
 #include "ms/ui_juce/render/Render.h"
 
-#include <algorithm>
 #include <set>
+#include <string>
+#include <vector>
 
 namespace ms::ui_juce {
 
 namespace {
 
-constexpr int kTabWidth = 96;  // ponytail: token missing, strip tab width
 // Logical points per JUCE wheel unit (one notch is about 0.1 units).
 constexpr float kWheelScale = 100.F;
 
 }  // namespace
 
+// The surface fills the safe area below the top bar row; above it, centred, one floating capsule
+// holds the page tabs, the connection status and the "Hold to edit" exit control (UX-PERF-02,
+// UX-PERF-07). Touches on the capsule never reach the surface and the reverse (UX-PERF-04).
 struct PerformanceView::Impl {
     Impl(PerformanceView& o, UiDeps d)
         : owner(o), deps(d),
           model(presentation::ModelDeps{d.facade, d.types, d.theme, d.painters, d.clock}),
-          vblank(&o, [this] { onVBlank(); }),
-          kStripHeight(static_cast<int>(d.theme.number("component.chrome.stripHeight"))),
-          kMargin(static_cast<int>(d.theme.number("space.2"))) {}
+          vblank(&o, [this] { onVBlank(); }) {}
 
     PerformanceView& owner;
     UiDeps deps;
@@ -31,35 +34,87 @@ struct PerformanceView::Impl {
     std::set<int> surfacePointers;
     int lockPointer = -1;
     bool wasHeld = false;
-    const int kStripHeight;  // UI_UX_SPEC §6.2; the lock control is a square at its right end
-    const int kMargin;
 
-    juce::Rectangle<int> strip() const {
-        return owner.getLocalBounds().removeFromBottom(kStripHeight);
+    // Capsule layout, rebuilt when the window, the tabs or the status text change.
+    juce::Rectangle<int> surface, capsule, status, exit;
+    std::vector<juce::Rectangle<int>> tabRects;
+    std::vector<int> separators;
+    std::vector<presentation::PerformanceSurfaceModel::Tab> tabs;
+    std::string statusText;
+
+    int px(const char* token) const { return juce::roundToInt(deps.theme.number(token)); }
+    juce::Colour col(const char* token) const { return toColour(deps.theme.colour(token)); }
+    juce::Font font(const char* size) const {
+        return juce::Font{juce::FontOptions{deps.theme.number(size)}};
     }
-    juce::Rectangle<int> lockRect() const {
-        return strip().removeFromRight(kStripHeight).reduced(kMargin / 2);
+    // Rounded up plus a point: drawText curtails text that is a fraction too wide.
+    static int width(const juce::Font& f, const juce::String& s) {
+        return juce::GlyphArrangement::getStringWidthInt(f, s) + 1;
     }
-    juce::Rectangle<int> tabRect(std::size_t i) const {
-        return strip()
-            .withTrimmedLeft(kMargin + (static_cast<int>(i) * kTabWidth))
-            .withWidth(kTabWidth);
+    static juce::String text(const std::string& s) { return juce::String::fromUTF8(s.c_str()); }
+
+    void layout() {
+        const auto frame = screenFrameOf(owner, deps.theme);
+        surface = toJuce(frame.surface);
+        tabs = model.tabs();
+        statusText =
+            presentation::shortPortText(deps.facade.selectedInput(), deps.facade.selectedOutput());
+        const int pad = px("space.1");
+        const int h = px("component.chrome.capsuleHeight");
+        const int sep = px("space.3");
+        const int item = px("space.4");
+        std::vector<int> widths;
+        for (const auto& t : tabs) {
+            widths.push_back(width(font("type.size.sm"), text(t.name)) + (2 * item));
+        }
+        const int statusW = px("component.chrome.statusDotDiameter") + px("space.2") +
+                            width(font("type.size.sm"), text(statusText)) + (2 * px("space.2"));
+        const int exitW = px("space.4") + px("space.2") +
+                          width(font("type.size.sm"), "Hold to edit") + (2 * px("space.3"));
+        int total = pad + statusW + sep + exitW + pad;
+        for (const int w : widths) {
+            total += w;
+        }
+        total += tabs.empty() ? 0 : sep;
+        const auto bar = toJuce(frame.topBar);
+        total = std::min(total, bar.getWidth());
+        const int x = std::clamp((owner.getWidth() / 2) - (total / 2), bar.getX(),
+                                 std::max(bar.getX(), bar.getRight() - total));
+        capsule = {x, bar.getCentreY() - (h / 2), total, h};
+
+        auto row = capsule.reduced(pad);
+        tabRects.clear();
+        separators.clear();
+        for (const int w : widths) {
+            tabRects.push_back(row.removeFromLeft(w));
+        }
+        if (!tabs.empty()) {
+            separators.push_back(row.removeFromLeft(sep).getCentreX());
+        }
+        exit = row.removeFromRight(exitW);
+        separators.push_back(row.removeFromRight(sep).getCentreX());
+        status = row;
     }
 
     void onVBlank() {
         const bool changed = model.onFrame();
         const bool held = model.exitProgress() > 0.F;
-        if (changed) {
+        if (model.tabs() != tabs ||
+            presentation::shortPortText(deps.facade.selectedInput(),
+                                        deps.facade.selectedOutput()) != statusText) {
+            layout();
+            owner.repaint();
+        } else if (changed) {
             owner.repaint();
         } else if (held || wasHeld || model.showExitHint()) {
-            owner.repaint(strip());
+            owner.repaint(capsule);
         }
         wasHeld = held;
     }
 
     presentation::PointerInput input(const juce::MouseEvent& e,
                                      control_engine::PointerPhase phase) const {
-        const auto pos = e.getEventRelativeTo(&owner).position;
+        const auto pos = e.getEventRelativeTo(&owner).position - surface.getPosition().toFloat();
         presentation::PointerInput in;
         in.id = static_cast<control_engine::PointerId>(e.source.getIndex());
         in.phase = phase;
@@ -72,6 +127,84 @@ struct PerformanceView::Impl {
                         e.mods.isCtrlDown()};
         return in;
     }
+
+    // The `lock` glyph: shackle arc over a rounded body.
+    void lockGlyph(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c) const {
+        const float stroke = deps.theme.number("stroke.regular");
+        const auto body = r.withTrimmedTop(r.getHeight() * 0.42F);
+        juce::Path shackle;
+        const float w = r.getWidth() * 0.5F;
+        shackle.addCentredArc(r.getCentreX(), body.getY(), w / 2, r.getHeight() * 0.3F, 0.F,
+                              -juce::MathConstants<float>::halfPi,
+                              juce::MathConstants<float>::halfPi, true);
+        g.setColour(c);
+        g.strokePath(shackle, juce::PathStrokeType(stroke));
+        g.drawRoundedRectangle(body.reduced(stroke / 2), deps.theme.number("radius.sm") / 2,
+                               stroke);
+    }
+
+    void paintCapsule(juce::Graphics& g) const {
+        const auto r = capsule.toFloat().reduced(0.5F);
+        g.setColour(col("color.surface.chrome"));
+        g.fillRoundedRectangle(r, r.getHeight() / 2);
+        g.setColour(col("color.border.default"));
+        g.drawRoundedRectangle(r, r.getHeight() / 2, deps.theme.number("stroke.hairline"));
+
+        g.setFont(font("type.size.sm"));
+        for (std::size_t i = 0; i < tabRects.size() && i < tabs.size(); ++i) {
+            const auto t = tabRects[i].toFloat();
+            if (tabs[i].active) {
+                g.setColour(col("color.accent.dim"));
+                g.fillRoundedRectangle(t, t.getHeight() / 2);
+            }
+            g.setColour(col(tabs[i].active ? "color.text.primary" : "color.text.secondary"));
+            g.drawText(text(tabs[i].name), tabRects[i], juce::Justification::centred, true);
+        }
+        g.setColour(col("color.border.default"));
+        const int sepH = px("space.6");
+        for (const int x : separators) {
+            g.fillRect(x, capsule.getCentreY() - (sepH / 2), px("stroke.hairline"), sepH);
+        }
+
+        // Connection status: symbol and short port text (display-only, UX-PERF-17).
+        auto s = status.reduced(px("space.2"), 0);
+        const float d = deps.theme.number("component.chrome.statusDotDiameter");
+        const auto state =
+            presentation::linkState(deps.facade.inputStatus(), deps.facade.outputStatus());
+        g.setColour(col(presentation::linkColourToken(state)));
+        g.fillEllipse(static_cast<float>(s.getX()), static_cast<float>(s.getCentreY()) - (d / 2), d,
+                      d);
+        s.removeFromLeft(juce::roundToInt(d) + px("space.2"));
+        g.setColour(
+            col(model.connectionProblem() ? "color.state.warning" : "color.text.secondary"));
+        g.drawText(text(statusText), s, juce::Justification::centredLeft, true);
+
+        // Exit control: lock, progress ring while held, "Hold to edit" (warning after an early
+        // release, UX-PERF-09).
+        const auto progress = model.exitProgress();
+        if (progress > 0.F) {
+            g.setColour(col("color.surface.pressed"));
+            g.fillRoundedRectangle(exit.toFloat(), static_cast<float>(exit.getHeight()) / 2);
+        }
+        auto e = exit.reduced(px("space.3"), 0);
+        const auto icon =
+            e.removeFromLeft(px("space.4"))
+                .toFloat()
+                .withSizeKeepingCentre(deps.theme.number("space.4"), deps.theme.number("space.4"));
+        lockGlyph(g, icon.reduced(deps.theme.number("space.half")), col("color.text.primary"));
+        if (progress > 0.F) {
+            const auto ring = icon.expanded(deps.theme.number("space.1"));
+            juce::Path arc;
+            arc.addCentredArc(ring.getCentreX(), ring.getCentreY(), ring.getWidth() / 2,
+                              ring.getHeight() / 2, 0.F, 0.F,
+                              juce::MathConstants<float>::twoPi * progress, true);
+            g.setColour(col("color.accent.default"));
+            g.strokePath(arc, juce::PathStrokeType(deps.theme.number("stroke.emphasis")));
+        }
+        e.removeFromLeft(px("space.2"));
+        g.setColour(col(model.showExitHint() ? "color.state.warning" : "color.text.primary"));
+        g.drawText("Hold to edit", e, juce::Justification::centredLeft, true);
+    }
 };
 
 PerformanceView::PerformanceView(UiDeps deps) : impl_(std::make_unique<Impl>(*this, deps)) {
@@ -82,82 +215,36 @@ PerformanceView::PerformanceView(UiDeps deps) : impl_(std::make_unique<Impl>(*th
 PerformanceView::~PerformanceView() = default;
 
 void PerformanceView::resized() {
-    const auto area = getLocalBounds().withTrimmedBottom(impl_->kStripHeight);
-    impl_->model.setViewport(
-        {static_cast<float>(area.getWidth()), static_cast<float>(area.getHeight())});
+    impl_->layout();
+    impl_->model.setViewport({static_cast<float>(impl_->surface.getWidth()),
+                              static_cast<float>(impl_->surface.getHeight())});
 }
 
 void PerformanceView::paint(juce::Graphics& g) {
-    const auto& theme = impl_->deps.theme;
+    g.fillAll(impl_->col("color.surface.base"));
     {
         const juce::Graphics::ScopedSaveState state(g);
-        g.reduceClipRegion(getLocalBounds().withTrimmedBottom(impl_->kStripHeight));
+        g.reduceClipRegion(impl_->surface);
+        g.setOrigin(impl_->surface.getPosition());
         renderScene(g, impl_->model.scene());
     }
-
-    const auto strip = impl_->strip();
-    g.setColour(toColour(theme.colour("color.surface.chrome")));
-    g.fillRect(strip);
-
-    const auto tabs = impl_->model.tabs();
-    g.setFont(juce::FontOptions(theme.number("type.size.md")));
-    for (std::size_t i = 0; i < tabs.size(); ++i) {
-        const auto r = impl_->tabRect(i).reduced(2);
-        if (tabs[i].active) {
-            g.setColour(toColour(theme.colour("color.surface.raised")));
-            g.fillRoundedRectangle(r.toFloat(), theme.number("radius.md"));
-        }
-        g.setColour(
-            toColour(theme.colour(tabs[i].active ? "color.text.primary" : "color.text.secondary")));
-        g.drawText(juce::String::fromUTF8(tabs[i].name.c_str()), r, juce::Justification::centred,
-                   true);
-    }
-
-    // Connection summary between the tabs and the lock control.
-    const int tabsEnd = impl_->kMargin + (static_cast<int>(tabs.size()) * kTabWidth);
-    auto textArea =
-        strip.withTrimmedLeft(tabsEnd).withTrimmedRight(impl_->kStripHeight + impl_->kMargin);
-    const auto problem = impl_->model.connectionProblem();
-    g.setColour(toColour(theme.slot("amber").base));
-    if (!problem) {
-        g.setColour(toColour(theme.colour("color.text.secondary")));
-    }
-    auto text = impl_->model.connectionSummary();
-    if (impl_->model.showExitHint()) {
-        text = "Hold to exit";
-    }
-    g.drawText(juce::String::fromUTF8(text.c_str()), textArea, juce::Justification::centredRight,
-               true);
-
-    // Lock control with progress ring.
-    const auto lock = impl_->lockRect().toFloat().reduced(4.F);
-    g.setColour(toColour(theme.colour("color.text.secondary")));
-    g.drawEllipse(lock, theme.number("stroke.emphasis"));
-    const auto progress = impl_->model.exitProgress();
-    if (progress > 0.F) {
-        juce::Path ring;
-        ring.addCentredArc(lock.getCentreX(), lock.getCentreY(), lock.getWidth() / 2,
-                           lock.getHeight() / 2, 0.F, 0.F,
-                           juce::MathConstants<float>::twoPi * progress, true);
-        g.setColour(toColour(theme.slot("amber").base));
-        g.strokePath(ring, juce::PathStrokeType(theme.number("stroke.emphasis") * 1.5F));
-    }
-    g.setColour(toColour(theme.colour("color.text.primary")));
-    g.fillRoundedRectangle(lock.reduced(lock.getWidth() * 0.32F), theme.number("radius.sm"));
+    impl_->paintCapsule(g);
 }
 
 void PerformanceView::mouseDown(const juce::MouseEvent& e) {
     const auto id = e.source.getIndex();
     const auto pos = e.getPosition();
-    if (impl_->strip().contains(pos)) {
-        if (impl_->lockRect().contains(pos)) {
+    if (impl_->capsule.contains(pos)) {
+        // The exit control's hit area is the capsule's full height (≥ 44 pt, UX-PERF-07).
+        if (impl_->exit.withY(impl_->capsule.getY())
+                .withHeight(impl_->capsule.getHeight())
+                .contains(pos)) {
             impl_->lockPointer = id;
             impl_->model.exitDown();
             return;
         }
-        const auto count = impl_->model.tabs().size();
-        for (std::size_t i = 0; i < count; ++i) {
-            if (impl_->tabRect(i).contains(pos)) {
+        for (std::size_t i = 0; i < impl_->tabRects.size(); ++i) {
+            if (impl_->tabRects[i].contains(pos)) {
                 impl_->model.selectTab(i);
                 break;
             }
@@ -175,10 +262,10 @@ void PerformanceView::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void PerformanceView::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) {
-    if (impl_->strip().contains(e.getPosition())) {
+    if (impl_->capsule.contains(e.getPosition())) {
         return;
     }
-    const auto pos = e.getEventRelativeTo(this).position;
+    const auto pos = e.getEventRelativeTo(this).position - impl_->surface.getPosition().toFloat();
     control_engine::WheelEvent event;
     event.deltaX = w.deltaX * kWheelScale;
     event.deltaY = -w.deltaY * kWheelScale;  // JUCE: positive = up; the engine: positive = down
