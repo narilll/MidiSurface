@@ -2,6 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <string>
 
@@ -276,4 +277,12 @@ TEST_CASE("application: after a reconnect the same value is sent again", "[unit]
     drag();
     REQUIRE_FALSE(rig.sender.sent.empty());
     CHECK(rig.lastSent() == std::vector<std::uint8_t>{0xB0, 0x4A, 0x40});
+}
+
+TEST_CASE("application: the virtual ports report open though endpoints() hides them",
+          "[unit][application]") {
+    Rig rig;  // opens them
+    CHECK(rig.app->virtualPortsOpen());
+    const auto all = rig.app->endpoints();
+    CHECK(std::none_of(all.begin(), all.end(), [](const auto& e) { return e.ownVirtual; }));
 }

@@ -179,7 +179,7 @@ private:
             toggle.setToggleState(state.enabled, juce::dontSendNotification);
             toggle.setBounds(area.removeFromTop(row));
             toggle.onClick = [this, &toggle] {
-                facade_.networkSession().setEnabled(toggle.getToggleState());
+                facade_.setNetworkSessionEnabled(toggle.getToggleState());  // saved (T-087)
             };
             if (state.enabled) {
                 label("Session name: " + text(state.sessionName), area.removeFromTop(row),
@@ -199,11 +199,9 @@ private:
             area.removeFromTop(gap);
         }
 
-        const auto& all = facade_.endpoints();
-        const bool virtualOk =
-            std::any_of(all.begin(), all.end(), [](const auto& e) { return e.ownVirtual; });
-        label("Virtual ports: " +
-                  juce::String(virtualOk ? "Available to other apps" : "Unavailable"),
+        label("Virtual ports: " + juce::String(facade_.virtualPortsOpen()
+                                                   ? "Available to other apps"
+                                                   : "Unavailable"),
               area.removeFromTop(row), "color.text.secondary");
 
         message_ = &label({}, area.removeFromTop(row), "color.state.error", "type.size.sm");

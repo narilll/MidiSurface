@@ -134,6 +134,7 @@ public:
 
     // Connections, as Router (routing/Router.h).
     [[nodiscard]] std::vector<routing::EndpointInfo> endpoints() const;
+    [[nodiscard]] bool virtualPortsOpen() const;  // Router::virtualPortsOpen
     [[nodiscard]] foundation::Result<void> selectInput(std::optional<routing::EndpointRef> e);
     [[nodiscard]] foundation::Result<void> selectOutput(std::optional<routing::EndpointRef> e);
     [[nodiscard]] std::optional<routing::EndpointRef> selectedInput() const;

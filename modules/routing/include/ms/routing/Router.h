@@ -33,6 +33,8 @@ public:
 
     // Creates the virtual source and destination named `name`.
     [[nodiscard]] foundation::Result<void> openVirtualPorts(std::string_view name);
+    // The virtual source and destination are open (other apps can reach the app).
+    [[nodiscard]] bool virtualPortsOpen() const;
     // Every endpoint except the app's own virtual ones.
     [[nodiscard]] std::vector<EndpointInfo> endpoints() const;
 

@@ -160,6 +160,8 @@ foundation::Result<void> Router::openVirtualPorts(std::string_view name) {
     return {};
 }
 
+bool Router::virtualPortsOpen() const { return impl_->virtualSource.has_value(); }
+
 std::vector<EndpointInfo> Router::endpoints() const {
     auto all = impl_->directory.list();
     std::erase_if(all, [](const EndpointInfo& e) { return e.ownVirtual; });

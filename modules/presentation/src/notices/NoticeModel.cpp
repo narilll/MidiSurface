@@ -104,7 +104,12 @@ NoticeModel::~NoticeModel() = default;
 
 bool NoticeModel::onFrame() {
     auto& s = *impl_;
-    while (auto notice = s.facade.takeNotice()) {
+    // Performance shows no toasts: notices wait in the facade, their timers not yet started.
+    while (s.facade.mode() != application::Mode::performance) {
+        auto notice = s.facade.takeNotice();
+        if (!notice) {
+            break;
+        }
         s.add(std::move(*notice));
     }
     const auto now = s.clock.now();

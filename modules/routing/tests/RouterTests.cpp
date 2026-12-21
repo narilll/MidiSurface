@@ -47,7 +47,9 @@ TEST_CASE("routing: endpoints hide the own virtual ones", "[unit][routing]") {
 TEST_CASE("routing: selecting an output opens it and send reaches it", "[unit][routing]") {
     Rig r;
     r.directory.add(kSynth);
+    CHECK_FALSE(r.router.virtualPortsOpen());
     REQUIRE(r.router.openVirtualPorts("MidiSurface").ok());
+    CHECK(r.router.virtualPortsOpen());
     CHECK(r.host.sourceName == "MidiSurface");
     CHECK(r.host.destinationName == "MidiSurface");
     REQUIRE(r.router.selectOutput(kSynth.ref).ok());
@@ -121,6 +123,7 @@ TEST_CASE("routing: failing virtual ports report the error", "[unit][routing]") 
     Rig r;
     r.host.fail = true;
     CHECK_FALSE(r.router.openVirtualPorts("x").ok());
+    CHECK_FALSE(r.router.virtualPortsOpen());
 }
 
 TEST_CASE("routing: removal makes the selection missing, reappearance reconnects",

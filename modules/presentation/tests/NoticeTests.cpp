@@ -136,3 +136,17 @@ TEST_CASE("notices: portUnmapped shows with a project open and no port, nothing 
     CHECK(f.model.banners().empty());
     CHECK(f.model.toasts().empty());
 }
+
+TEST_CASE("notices: a notice raised in Performance waits until Performance ends",
+          "[unit][presentation]") {
+    Notes f;
+    f.repository.warnings = {{foundation::IssueSeverity::warning, "W", "/x", "w"}};
+    REQUIRE(f.facade.openProject(model::ProjectId{"demo"}, application::Mode::performance).ok());
+    (void)f.model.onFrame();
+    CHECK(f.model.toasts().empty());
+    f.clock.advance(60s);
+    (void)f.model.onFrame();
+    f.facade.enterEdit();
+    (void)f.model.onFrame();
+    CHECK(f.model.toasts().size() == 1);
+}

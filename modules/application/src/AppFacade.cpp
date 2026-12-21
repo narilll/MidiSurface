@@ -463,6 +463,8 @@ std::vector<routing::EndpointInfo> AppFacade::endpoints() const {
     return impl_->deps.router.endpoints();
 }
 
+bool AppFacade::virtualPortsOpen() const { return impl_->deps.router.virtualPortsOpen(); }
+
 foundation::Result<void> AppFacade::selectInput(std::optional<routing::EndpointRef> e) {
     impl_->selecting = true;
     auto result = impl_->deps.router.selectInput(std::move(e));
