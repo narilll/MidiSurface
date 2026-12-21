@@ -234,3 +234,35 @@ TEST_CASE("mapping: an inverted channel's default value is stored as its positio
     REQUIRE(r.ok());
     CHECK(r.value().channels[0].defaultValue == 0.75);
 }
+
+TEST_CASE("mapping: the keyboard form compiles to noteStream with its velocity range",
+          "[unit][mapping]") {
+    auto types = makeTypes();
+    registry::ControlTypeDefinition kb;
+    kb.id = "keyboard";
+    kb.channels = {{"notes", registry::ChannelKind::noteEvents}};
+    REQUIRE(types.add(kb).ok());
+    auto p = minimal();
+    model::Control c;
+    c.id = model::ControlId{"kb"};
+    c.type = "keyboard";
+    model::Binding b;
+    b.id = model::BindingId{"b1"};
+    b.source = "notes";
+    b.direction = model::Direction::inout;
+    b.message = model::NoteSpec{std::uint8_t{3}, std::nullopt};
+    b.range = model::RawRange{0, 100};
+    c.bindings = {b};
+    p.pages[0].controls.push_back(c);
+    CHECK(model::valueKind(b) == model::BindingValueKind::noteStream);
+    const auto r = compile(p, types, 1);
+    REQUIRE(r.ok());
+    const auto& s = r.value();
+    REQUIRE(s.outgoing.size() == 2);
+    CHECK(s.outgoing[1].kind == TargetKind::noteStream);
+    CHECK(s.outgoing[1].midiChannel == 3);
+    CHECK(s.outgoing[1].range.noteVelocity(1) == 100);
+    REQUIRE(s.incoming.size() == 1);
+    CHECK(s.incoming[0].kind == TargetKind::noteStream);
+    CHECK(s.channels[1].kind == registry::ChannelKind::noteEvents);
+}

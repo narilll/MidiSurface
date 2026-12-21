@@ -37,7 +37,10 @@ model::Binding applyLearn(model::Binding b, const LearnCandidate& c, registry::C
     bool event = false;
     switch (c.kind) {
     case LearnKind::note:
-        b.message = model::NoteSpec{c.channel, c.number};
+        // A keyboard source learns the channel only (DATA_MODEL.md §5.2).
+        b.message = model::NoteSpec{c.channel, source == registry::ChannelKind::noteEvents
+                                                   ? std::nullopt
+                                                   : std::optional<std::uint8_t>{c.number}};
         break;
     case LearnKind::cc:
         b.message = model::CcSpec{c.channel, c.number};

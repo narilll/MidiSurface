@@ -5,6 +5,7 @@
 #include "ms/presentation/paint/DrawList.h"
 
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <string>
 
@@ -28,6 +29,8 @@ struct StaticPaintInput {
     std::string anatomy;     // value of ControlPainter::anatomyProperty ("vertical", "toggle", ...)
     bool showValue = false;  // style.showValue resolved with the type's default
     bool hasInboundBinding = false;  // any binding with direction in or inout
+    int lowNote = 0;                 // keyboard: lowNote; padGrid: baseNote (unshifted)
+    int highNote = 0;                // keyboard: highNote; padGrid: baseNote + 15
     friend bool operator==(const StaticPaintInput&, const StaticPaintInput&) = default;
 };
 
@@ -39,6 +42,8 @@ struct DynamicPaintInput {
     bool fineAdjust = false;   // fast track: always false
     float pressHighlight = 0;  // button: position[0] (fast track: no fades)
     float padLevel = 0;        // drum pad: position[0] (fast track: no decay)
+    std::bitset<128> notes;    // keyboard, padGrid: sounding notes (shifted)
+    int octave = 0;            // keyboard: octave shift
     friend bool operator==(const DynamicPaintInput&, const DynamicPaintInput&) = default;
 };
 

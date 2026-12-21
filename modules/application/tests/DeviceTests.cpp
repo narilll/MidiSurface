@@ -171,6 +171,45 @@ TEST_CASE("application: values and page are restored on open", "[unit][applicati
     CHECK(rig.runtimeState.saves == saves);  // restoring is not a value change
 }
 
+TEST_CASE("application: a keyboard's octave shift is runtime state, not a project edit",
+          "[unit][application]") {
+    Rig rig;
+    REQUIRE(rig.app->listProjects().ok());
+    auto demo = rig.repo.projects.front();
+    model::Control kb{model::ControlId{"kb"}, "keyboard", "Keys", {}, {}, {}, {}};
+    kb.bindings.push_back(model::Binding{
+        model::BindingId{"b1"}, "notes", model::Direction::inout, model::NoteSpec{}, {}});
+    demo.pages[0].controls.push_back(kb);
+    demo.pages[0].layouts[0].second.placements.emplace_back(kb.id,
+                                                            model::Placement{32, 616, 384, 144});
+    rig.repo.projects.front() = demo;
+    rig.openDemo(Mode::performance);
+    const auto press = [&](control_engine::PointerPhase phase, foundation::Point at) {
+        control_engine::PointerEvent ev;
+        ev.phase = phase;
+        ev.position = at;
+        ev.controlSize = {384, 144};
+        ev.timestamp = rig.clock.now();
+        rig.app->pointer(kb.id, ev);
+    };
+    press(control_engine::PointerPhase::down, {370, 10});  // +
+    press(control_engine::PointerPhase::up, {370, 10});
+    CHECK(rig.app->live(kb.id).octave == 1);
+    press(control_engine::PointerPhase::down, {10, 130});  // the lowest key, now C4
+    CHECK(rig.lastSent() == std::vector<std::uint8_t>{0x90, 0x48, 0x7F});
+    press(control_engine::PointerPhase::up, {10, 130});
+    rig.app->frame();
+    rig.clock.advance(2s);
+    rig.app->frame();
+    CHECK(rig.runtimeState.states[demo.id.value()].octaves.at("kb") == 1);
+    CHECK_FALSE(rig.app->hasUnsavedChanges());
+    REQUIRE(rig.app->closeProject().ok());
+    CHECK(rig.repo.projects.front() == demo);  // the project file is untouched
+
+    rig.openDemo(Mode::performance);
+    CHECK(rig.app->live(kb.id).octave == 1);
+}
+
 TEST_CASE("application: the state is written 2 s after a value change, not before",
           "[unit][application]") {
     Rig rig;

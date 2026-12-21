@@ -109,13 +109,28 @@ void checkControl(const model::Control& c, const std::string& path,
         if (!c.bindings.empty() && type->channels.empty()) {
             error(out, "E_UNKNOWN_KEY", path + "/bindings", "type has no value channels");
         }
+        if (type->constraints != nullptr) {
+            type->constraints(c, path, out);
+        }
         for (std::size_t b = 0; b < c.bindings.size(); ++b) {
-            const bool known =
-                std::any_of(type->channels.begin(), type->channels.end(),
-                            [&](const auto& ch) { return ch.name == c.bindings[b].source; });
-            if (!known && !type->channels.empty()) {
-                error(out, "E_SOURCE_UNKNOWN", path + "/bindings/" + std::to_string(b) + "/source",
-                      "source is not a value channel of the type");
+            const auto& binding = c.bindings[b];
+            const auto source =
+                std::find_if(type->channels.begin(), type->channels.end(),
+                             [&](const auto& ch) { return ch.name == binding.source; });
+            const std::string bpath = path + "/bindings/" + std::to_string(b);
+            if (source == type->channels.end()) {
+                if (!type->channels.empty()) {
+                    error(out, "E_SOURCE_UNKNOWN", bpath + "/source",
+                          "source is not a value channel of the type");
+                }
+                continue;
+            }
+            // DATA_MODEL.md §5.3: noteEvents sources take the keyboard form only, others never.
+            const bool stream = model::valueKind(binding) == model::BindingValueKind::noteStream;
+            if (stream != (source->kind == ChannelKind::noteEvents)) {
+                error(out, "E_MESSAGE_INCOMPATIBLE", bpath + "/message",
+                      stream ? "a note without a note number needs a keyboard source"
+                             : "this source takes only a note without a note number");
             }
         }
         if (!c.children.empty() && !type->container) {

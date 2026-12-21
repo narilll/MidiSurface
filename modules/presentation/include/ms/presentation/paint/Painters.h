@@ -47,7 +47,7 @@ private:
     std::vector<std::pair<std::string, ControlPainter>> painters_;
 };
 
-// knob, fader, button, xyPad, drumPad, label, group (WP-06).
+// knob, fader, button, xyPad, drumPad, label, group (WP-06), keyboard, padGrid.
 void registerBuiltinPainters(PainterRegistry& registry);
 
 // Value text of DESIGN_SYSTEM.md: position 0-1 mapped to displayMin..displayMax, `decimals` places,

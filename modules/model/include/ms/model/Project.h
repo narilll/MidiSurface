@@ -84,7 +84,7 @@ enum class Direction : std::uint8_t { out, in, inout };
 // MIDI channels are 1-16 everywhere; an absent channel means the project's default channel.
 struct NoteSpec {
     std::optional<std::uint8_t> channel;
-    std::uint8_t note = 0;
+    std::optional<std::uint8_t> note;  // absent only in the keyboard binding form (DATA_MODEL §5.2)
     friend bool operator==(const NoteSpec&, const NoteSpec&) = default;
 };
 struct CcSpec {
@@ -124,10 +124,14 @@ struct Binding {
     friend bool operator==(const Binding&, const Binding&) = default;
 };
 
-// DATA_MODEL.md §5.2, §5.3. noteStream is the keyboard form (V1); no MVP binding has it.
+// DATA_MODEL.md §5.2, §5.3. noteStream is the keyboard binding form: a note without `note`
+// (keyboard and padGrid).
 enum class BindingValueKind : std::uint8_t { value, event, noteStream };
 
 [[nodiscard]] inline BindingValueKind valueKind(const Binding& binding) {
+    if (const auto* n = std::get_if<NoteSpec>(&binding.message); n != nullptr && !n->note) {
+        return BindingValueKind::noteStream;
+    }
     if (const auto* pc = std::get_if<ProgramChangeSpec>(&binding.message);
         pc != nullptr && pc->program.has_value()) {
         return BindingValueKind::event;

@@ -18,7 +18,9 @@ namespace ms::registry {
 // at start-up by controls::registerBuiltinControls, then read-only. Thread: main while filling,
 // any once filled.
 
-enum class ChannelKind : std::uint8_t { continuous, binary, gate };
+// noteEvents: no stored value; the control sends and receives note on/off per key
+// (DATA_MODEL.md §2.1). Its bindings use the keyboard binding form (§5.2).
+enum class ChannelKind : std::uint8_t { continuous, binary, gate, noteEvents };
 
 struct ValueChannelDecl {
     std::string name;  // "value", "x", "y"
@@ -46,6 +48,10 @@ struct SizeRule {  // canvas pt
     friend bool operator==(const SizeRule&, const SizeRule&) = default;
 };
 
+// Rules relating one control's keys to each other (E_PROP_CONSTRAINT), appended to `out`.
+using ConstraintCheck = void (*)(const model::Control& control, const std::string& path,
+                                 std::vector<foundation::ValidationIssue>& out);
+
 struct ControlTypeDefinition {
     std::string id;  // "knob"
     std::string displayName;
@@ -56,6 +62,7 @@ struct ControlTypeDefinition {
     SizeRule minimumSize;
     bool touch = false;      // receives pointer input
     bool container = false;  // may have children
+    ConstraintCheck constraints = nullptr;
     friend bool operator==(const ControlTypeDefinition&, const ControlTypeDefinition&) = default;
 };
 
@@ -147,8 +154,10 @@ private:
 }
 
 // Every per-type rule (stage 2b, WP-03): type registered (E_TYPE_NOT_SUPPORTED), props against the
-// descriptors (E_UNKNOWN_KEY, E_TYPE, E_ENUM, E_RANGE), binding source exists (E_SOURCE_UNKNOWN),
-// bindings only on types with channels, children only on containers. Thread: any.
+// descriptors (E_UNKNOWN_KEY, E_TYPE, E_ENUM, E_RANGE), the type's constraints (E_PROP_CONSTRAINT),
+// binding source exists (E_SOURCE_UNKNOWN), the keyboard binding form exactly on noteEvents
+// sources (E_MESSAGE_INCOMPATIBLE), bindings only on types with channels, children only on
+// containers. Thread: any.
 [[nodiscard]] std::vector<foundation::ValidationIssue> validate(const model::Project& project,
                                                                 const ControlTypeRegistry& types);
 

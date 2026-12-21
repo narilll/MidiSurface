@@ -14,6 +14,7 @@ using J = nlohmann::ordered_json;
 namespace fs = std::filesystem;
 
 constexpr const char* kFormat = "midisurface.state";
+constexpr int kMaxOctave = 10;  // ten octaves span every note; the engine clamps further
 
 // Same character set as the project file names (DATA_MODEL.md §1); anything else is "no file".
 bool safeId(const std::string& id) {
@@ -31,7 +32,7 @@ std::optional<RuntimeState> parse(std::string_view text, const std::string& proj
     }
     for (const auto& [k, v] : doc.items()) {
         if (k != "format" && k != "schemaVersion" && k != "projectId" && k != "savedAt" &&
-            k != "currentPage" && k != "values") {
+            k != "currentPage" && k != "values" && k != "octaves") {
             return std::nullopt;
         }
     }
@@ -58,6 +59,17 @@ std::optional<RuntimeState> parse(std::string_view text, const std::string& proj
                 return std::nullopt;
             }
             out[channel] = std::clamp(v.get<double>(), 0.0, 1.0);
+        }
+    }
+    if (const auto oct = doc.find("octaves"); oct != doc.end()) {
+        if (!oct->is_object()) {
+            return std::nullopt;
+        }
+        for (const auto& [control, v] : oct->items()) {
+            if (!v.is_number_integer()) {
+                return std::nullopt;
+            }
+            s.octaves[control] = std::clamp(v.get<int>(), -kMaxOctave, kMaxOctave);
         }
     }
     return s;
@@ -105,6 +117,13 @@ foundation::Result<void> FileRuntimeStateStore::save(const model::ProjectId& id,
         values[control] = std::move(c);
     }
     doc["values"] = std::move(values);
+    if (!state.octaves.empty()) {
+        J octaves = J::object();
+        for (const auto& [control, shift] : state.octaves) {
+            octaves[control] = shift;
+        }
+        doc["octaves"] = std::move(octaves);
+    }
     return io::writeAtomic(directory_ / (id.value() + ".state.json"), doc.dump(2) + "\n");
 }
 

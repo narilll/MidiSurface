@@ -339,7 +339,7 @@ int number(const model::Project& p, const std::string& id) {
     if (const auto* cc = std::get_if<model::CcSpec>(&target)) {
         return cc->controller;
     }
-    return std::get<model::NoteSpec>(target).note;
+    return std::get<model::NoteSpec>(target).note.value_or(0);
 }
 
 }  // namespace

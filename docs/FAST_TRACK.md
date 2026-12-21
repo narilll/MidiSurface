@@ -243,6 +243,17 @@ Plug-and-play round (fast/plug-and-play, owner-approved 2026-12-21)
 - `NetworkMidiSession` gained `acceptsEveryone` / `acceptEveryone` with defaults (macOS only, via
   the network driver's `apple.midirtp.session` property because `defaultSession` was nil here).
 
+Notes round (fast/notes, owner-approved 2026-12-21: keyboard and 4×4 drum grid)
+- `keyboard` (V1) is built; `highNote` defaults to 72 (one octave); − / + octave buttons in the frame,
+  the shift is runtime state (`octaves` in the state file), not the project. New type `padGrid`.
+- `noteStream` is implemented: `NoteSpec::note` is optional (absent = keyboard form),
+  `ChannelKind::noteEvents`, `TargetKind::noteStream`; registry `E_MESSAGE_INCOMPATIBLE` and the
+  keyboard's white-key rule (`ControlTypeDefinition::constraints`).
+- New controls and "Add" give a noteEvents control `{source: notes, direction: inout, note on the
+  default channel}`; the binding editor shows channel and velocity only for that form.
+- Not built: `W_PLACEMENT_BELOW_MINIMUM` for narrow keys; key repaint per key (the whole control is
+  redrawn); the matrix of DATA_MODEL §4.1 has no padGrid column.
+
 ## Debts
 
 Round-1 review findings (all closed except those below)

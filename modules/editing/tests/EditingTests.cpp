@@ -35,6 +35,11 @@ const ControlTypeRegistry& types() {
         pad.displayName = "Drum Pad";
         pad.channels = {{"value", ChannelKind::gate}};
         (void)t.add(pad);
+        ControlTypeDefinition keyboard;
+        keyboard.id = "keyboard";
+        keyboard.displayName = "Keyboard";
+        keyboard.channels = {{"notes", ChannelKind::noteEvents}};
+        (void)t.add(keyboard);
         ControlTypeDefinition label;
         label.id = "label";
         label.displayName = "Label";
@@ -92,6 +97,13 @@ TEST_CASE("editing: newControl ids, names, labels, bindings", "[unit][editing]")
     CHECK(pad.bindings[0].direction == Direction::out);
     CHECK(std::get<NoteSpec>(pad.bindings[0].message).note == 36);
     CHECK(pad.props.find("label") == nullptr);  // type has no label property
+
+    // The keyboard form on the default channel, playable at once (DATA_MODEL.md §5.2).
+    const Control kb = newControl(*types().find("keyboard"), p);
+    REQUIRE(kb.bindings.size() == 1);
+    CHECK(kb.bindings[0].source == "notes");
+    CHECK(kb.bindings[0].direction == Direction::inout);
+    CHECK(kb.bindings[0].message == BindingTarget{NoteSpec{std::nullopt, std::nullopt}});
 
     CHECK(newControl(*types().find("group"), p).bindings.empty());
     CHECK(newControl(*types().find("label"), p).bindings.empty());

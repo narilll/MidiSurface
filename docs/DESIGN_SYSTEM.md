@@ -697,7 +697,17 @@ In the tables of §11, `mix(a, b, t)` is `a` at t = 0 and `b` at t = 1, that is 
 | Dynamic | Each sounding key (touch or incoming note; the set of sounding keys is a `V1` addition to the paint inputs, `ARCHITECTURE.md` §7.4) fills with `palette.base` plus a `component.keyboard.pressedBarHeight` (4 pt) bar of `color.text.onColor` inset `component.keyboard.pressedBarInset` (4 pt) from the key's bottom; only that key's rectangle is repainted |
 | Non-hue cue | The bottom bar (needed because light slots such as `yellow` are close in luminance to white keys) |
 | Label | Control label hidden on the surface (keys carry octave labels); available to VoiceOver |
+| Octave row (fast track) | 32 pt on top: − and + buttons (44 pt, `color.surface.raised`, `radius.sm`, inset `space.half`, glyph in the value font, `text.primary` or `text.disabled` at the limit), readout of the lowest key in the label font, `text.primary`. Key geometry and the row size are shared with hit testing (`controls/NoteGeometry.h`) |
 | Tokens | `color.control.keyWhite`, `color.control.keyBlack`, `color.text.onKey`, `palette.base`, `component.keyboard.*` |
+
+### 11.7a `padGrid` — fast track
+
+| Aspect | Specification |
+|---|---|
+| Parts | 16 pad bodies in a 4 × 4 grid, a note name on each |
+| Pad | Cell inset by `component.padGrid.gap` (4 pt) / 2; body `palette.dim`, `radius.md`; sounding (touch or incoming note) `palette.bright`. Note name ("C1") top-left inset `component.padGrid.labelInset` (6 pt), `2xs` medium, `text.primary`, `palette.onColor` while sounding |
+| Non-hue cue | Luminance (dim ↔ bright) |
+| Tokens | `palette.*`, `color.text.primary`, `radius.md`, `component.padGrid.*` |
 
 ### 11.8 `valueDisplay` — V1
 

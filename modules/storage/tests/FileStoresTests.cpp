@@ -118,6 +118,7 @@ TEST_CASE("storage: runtime state round trip, remove, and isolation per project"
     s.values["vol-1"]["value"] = 0.787;
     s.values["xy"]["x"] = 0.25;
     s.values["xy"]["y"] = 0.9;
+    s.octaves["kb"] = -2;
     REQUIRE(store.save(id, s).ok());
     CHECK(fs::exists(d.path / "proj-1.state.json"));
     CHECK(store.load(id) == s);
@@ -171,4 +172,15 @@ TEST_CASE("storage: runtime state refuses an id that is not a file name", "[unit
     FileRuntimeStateStore store(d.path);
     CHECK_FALSE(store.save(model::ProjectId("../evil"), {}).ok());
     CHECK(store.load(model::ProjectId("../evil")) == RuntimeState{});
+}
+
+TEST_CASE("storage: runtime octave shifts are integers, clamped to +-10", "[unit][storage]") {
+    TempDir const d;
+    const std::string head = "{\"format\":\"midisurface.state\",\"schemaVersion\":1,"
+                             "\"projectId\":\"p\",\"savedAt\":\"t\",\"values\":{},";
+    writeText(d.path / "p.state.json", head + "\"octaves\":{\"a\":3,\"b\":-40}}");
+    const auto s = FileRuntimeStateStore(d.path).load(model::ProjectId("p"));
+    CHECK(s.octaves == std::map<std::string, int>{{"a", 3}, {"b", -10}});
+    writeText(d.path / "p.state.json", head + "\"octaves\":{\"a\":1.5}}");
+    CHECK(FileRuntimeStateStore(d.path).load(model::ProjectId("p")) == RuntimeState{});
 }

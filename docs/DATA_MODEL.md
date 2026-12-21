@@ -83,7 +83,7 @@ Every control type declares its value channels (REQ-CTRL-017). A channel has a n
 | `continuous` | Any number in [0, 1] | knob, encoder, fader, `xyPad` (`x`, `y`), valueDisplay, led, meter |
 | `binary` | Exactly 0 or 1 | button |
 | `gate` | 0 = released; a number in (0, 1] = held with that intensity | drumPad |
-| `noteEvents` | No stored value; the control emits and receives note-on/note-off events with a note number and velocity | keyboard |
+| `noteEvents` | No stored value; the control emits and receives note-on/note-off events with a note number and velocity | keyboard, padGrid |
 
 The value held in the `ValueStore` for a channel is the **channel value** `v`. The control's on-screen **position** `p` (arc length, fill length, puck position) is derived from it. For a control with the properties `invert`, `curve` and `steps` (§4):
 
@@ -461,16 +461,26 @@ Pad that sends a note on touch and releases it on lift. Channels: `value` (`gate
 
 Style: `color`, `showValue` (default `false`; last velocity), `font`, `icon` (V1).
 
-### 4.8 `keyboard` — V1 (REQ-CTRL-009)
+### 4.8 `keyboard` — V1 (REQ-CTRL-009; built on the fast track)
 
-Playable keyboard; several keys may be held. It has no `label` property: keys carry octave labels, and the editor and monitor identify it by `name`. Channels: `notes` (`noteEvents`). Its bindings use the keyboard binding form (§5.2): `message` is `{ "type": "note" }` with an optional `channel` and no `note` field, because the note number comes from the key; `range` is the velocity range (on-velocity `range.max`). Note numbering: 60 is labelled C3 (DESIGN_SYSTEM.md §11.7 "C3 to C5").
+Playable keyboard; several keys may be held. − and + buttons in the frame shift the played notes by an octave; the shift is per control runtime state (§9.1), never written to the project file. It has no `label` property: keys carry octave labels, and the editor and monitor identify it by `name`. Channels: `notes` (`noteEvents`). Its bindings use the keyboard binding form (§5.2): `message` is `{ "type": "note" }` with an optional `channel` and no `note` field, because the note number comes from the key; `range` is the velocity range (on-velocity `range.max`). Note numbering: 60 is labelled C3 (DESIGN_SYSTEM.md §11.7 "C3 to C5").
 
 | Key | JSON type | Default | Constraints | Rel. | Brief |
 |---|---|---|---|---|---|
 | `lowNote` | integer | `60` | 0–127; a white key (`E_PROP_CONSTRAINT`) | V1 | — (REQ-CTRL-009) |
-| `highNote` | integer | `84` | 0–127; a white key; `> lowNote` | V1 | — (REQ-CTRL-009) |
+| `highNote` | integer | `72` | 0–127; a white key; `> lowNote` | V1 | — (REQ-CTRL-009) |
 
 Style: `color`. White-key width (placement width ÷ white keys) below 36 pt is `W_PLACEMENT_BELOW_MINIMUM`.
+
+### 4.8a `padGrid` — fast track (owner's request, 2026-12-21)
+
+"Drum grid 4×4": one control with 16 pads. Channels: `notes` (`noteEvents`); bindings use the keyboard binding form (§5.2), `range.max` is the velocity. Pad notes are `baseNote` … `baseNote + 15`, bottom-left pad = `baseNote`, left to right then upward (MPC layout). Every pad is independent: note on at touch-down, note off at lift; a touch stays on the pad it went down on (no glissando). Incoming notes light their pads.
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `baseNote` | integer | `36` | 0–112 | fast track | — |
+
+Style: `color`. Default size 240 × 240, minimum 192 × 192 (a pad at least 44 pt).
 
 ### 4.9 `valueDisplay` — V1 (REQ-CTRL-010)
 
@@ -567,7 +577,7 @@ A binding connects one value channel of a control to one MIDI message definition
 
 ### 5.2 Keyboard binding form
 
-Bindings of a `keyboard` control (source `notes`) are restricted by the schema to:
+Bindings of a `keyboard` or `padGrid` control (source `notes`) are restricted by the schema to:
 
 | Key | Allowed |
 |---|---|
@@ -799,6 +809,8 @@ One file per project per device: `<AppPaths::stateDirectory()>/<projectId>.state
 **Written:** at most 2 s after the last value change while values keep changing, on page switch, when the project is closed and before the app is suspended. A fader move therefore never touches the project file.
 
 **Read:** when the project is opened, after the project is loaded and validated. The state file is a cache, not a document: any problem (unreadable, invalid JSON, other `format`, newer or older `schemaVersion`, wrong `projectId`) discards the whole file with a log entry and the defaults of §4 are used; it never blocks opening the project. Entries for unknown controls or sources and values for non-persistent channels are ignored and dropped at the next write. Values outside [0, 1] are clamped; binary values are rounded to 0 or 1.
+
+`octaves` (optional, fast track): object, control id → integer octave shift of a `keyboard` (−10 to 10, clamped further so every key stays within 0–127); only non-zero shifts are written. A build without this key discards a file that has it (the file is a cache).
 
 **Precedence of initial values:** runtime state, else the control's `defaultValue` (`defaultX`/`defaultY`), else 0. Gate and note-event channels always start at 0 / no notes.
 

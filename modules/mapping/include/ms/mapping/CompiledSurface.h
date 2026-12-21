@@ -32,14 +32,16 @@ struct RangeMapping {
     friend bool operator==(const RangeMapping&, const RangeMapping&) = default;
 };
 
-// noteStream does not occur (V1). programEvent: programChange with a fixed program.
+// programEvent: programChange with a fixed program. noteStream: the keyboard binding form (a note
+// per key of a noteEvents channel; `number` unused, `range.max` is the velocity).
 enum class TargetKind : std::uint8_t {
     note,
     cc,
     programValue,
     programEvent,
     pitchBend,
-    channelPressure
+    channelPressure,
+    noteStream
 };
 
 struct ChannelInfo {

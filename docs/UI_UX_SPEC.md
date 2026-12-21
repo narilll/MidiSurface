@@ -598,6 +598,16 @@ Pointer: mouse-down and mouse-up as touch. No drag behaviour, no wheel, no reset
 | Two touches on one key | The key sounds once; it is released when the last touch on it lifts. |
 | Pointer | One key at a time with the mouse, sliding as touch. |
 | Feedback | Incoming notes in the key range light their keys (DESIGN_SYSTEM.md §11.7); a key held by a touch ignores incoming note off for that key. |
+| Octave (fast track) | A row of 32 pt on top of the frame: − (44 pt wide) at the left, the readout of the lowest key ("C3") in the middle, + at the right. A tap shifts by an octave (MIDI_SPEC.md §8.3); held notes get note off first. A touch that starts on a button or the readout plays no key. |
+
+### 7.8a `padGrid` — fast track
+
+| Input | Behaviour |
+|---|---|
+| Touch | Every touch presses the pad under it (note on, velocity `range.max`); several pads can be held. |
+| Slide | None: a touch stays on its pad until it lifts. |
+| Two touches on one pad | The pad sounds once; it is released when the last touch on it lifts. |
+| Feedback | Incoming notes light their pads. |
 
 
 ### 7.9 Display and organisation types

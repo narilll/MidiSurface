@@ -40,7 +40,10 @@ struct Resolved {
 Resolved resolve(const model::BindingTarget& m) {
     struct V {
         Resolved operator()(const model::NoteSpec& s) const {
-            return {TargetKind::note, s.channel.value_or(0), s.note, {0, 127}};
+            if (!s.note) {
+                return {TargetKind::noteStream, s.channel.value_or(0), 0, {0, 127}};
+            }
+            return {TargetKind::note, s.channel.value_or(0), *s.note, {0, 127}};
         }
         Resolved operator()(const model::CcSpec& s) const {
             return {TargetKind::cc, s.channel.value_or(0), s.controller, {0, 127}};

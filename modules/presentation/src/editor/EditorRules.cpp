@@ -468,7 +468,8 @@ Row toRow(const model::Binding& binding) {
             channel = m.channel;
             if constexpr (std::is_same_v<T, model::NoteSpec>) {
                 row.type = "note";
-                row.number = m.note;
+                row.number = m.note ? int{*m.note} : -1;
+                row.notes = !m.note;
             } else if constexpr (std::is_same_v<T, model::CcSpec>) {
                 row.type = "cc";
                 row.number = m.controller;
@@ -515,7 +516,9 @@ foundation::Result<model::Binding> fromRow(const Row& row, model::BindingId id) 
     b.id = std::move(id);
     b.source = row.source;
     b.direction = row.direction;
-    if (row.type == "note" || row.type == "cc") {
+    if (row.notes) {
+        b.message = model::NoteSpec{channel, std::nullopt};  // DATA_MODEL.md §5.2
+    } else if (row.type == "note" || row.type == "cc") {
         if (!numberValid) {
             return invalid("E_RANGE", "Must be 0-127", "number");
         }
@@ -546,7 +549,7 @@ foundation::Result<model::Binding> fromRow(const Row& row, model::BindingId id) 
     if (row.rangeMin < 0 || row.rangeMin > full || row.rangeMax < 0 || row.rangeMax > full) {
         return invalid("E_RANGE_RESOLUTION", "Range must be 0-" + std::to_string(full), "range");
     }
-    if (model::valueKind(b) == model::BindingValueKind::value &&
+    if (model::valueKind(b) != model::BindingValueKind::event &&
         (row.rangeMin != 0 || row.rangeMax != full)) {
         b.range = model::RawRange{static_cast<std::uint16_t>(row.rangeMin),
                                   static_cast<std::uint16_t>(row.rangeMax)};
@@ -566,8 +569,9 @@ model::Binding newBinding(const model::Project& project, const model::Control& c
                     cc != nullptr && cc->channel.value_or(defaultChannel) == defaultChannel) {
                     controllers.insert(cc->controller);
                 } else if (const auto* n = std::get_if<model::NoteSpec>(&b.message);
-                           n != nullptr && n->channel.value_or(defaultChannel) == defaultChannel) {
-                    notes.insert(n->note);
+                           n != nullptr && n->note &&
+                           n->channel.value_or(defaultChannel) == defaultChannel) {
+                    notes.insert(*n->note);
                 }
             }
         }
@@ -584,7 +588,9 @@ model::Binding newBinding(const model::Project& project, const model::Control& c
     b.id = model::BindingId{"b" + std::to_string(index)};
     b.source = type.channels.empty() ? std::string{"value"} : type.channels.front().name;
     b.direction = type.touch ? model::Direction::inout : model::Direction::in;
-    if (type.id == "drumPad") {
+    if (!type.channels.empty() && type.channels.front().kind == registry::ChannelKind::noteEvents) {
+        b.message = model::NoteSpec{std::nullopt, std::nullopt};  // keyboard form, default channel
+    } else if (type.id == "drumPad") {
         int note = 36;
         while (notes.contains(note) && note < 127) {
             ++note;

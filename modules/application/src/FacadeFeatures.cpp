@@ -32,7 +32,8 @@ std::optional<mapping::BindingIndex> incomingMatch(const mapping::CompiledSurfac
         switch (e.kind) {
         case MessageKind::noteOn:
         case MessageKind::noteOff:
-            hit = m.kind == TargetKind::note && m.number == e.index;
+            hit = (m.kind == TargetKind::note && m.number == e.index) ||
+                  m.kind == TargetKind::noteStream;
             break;
         case MessageKind::controlChange:
             hit = m.kind == TargetKind::cc && m.number == e.index;

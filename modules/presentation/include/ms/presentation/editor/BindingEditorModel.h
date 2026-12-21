@@ -34,6 +34,8 @@ public:
         int number = -1;   // note, controller or fixed program; -1 = none
         int rangeMin = 0;
         int rangeMax = 127;
+        // The keyboard binding form (keyboard, padGrid): no number; rangeMax is the velocity.
+        bool notes = false;
         friend bool operator==(const Row&, const Row&) = default;
     };
     [[nodiscard]] std::vector<Row> rows() const;

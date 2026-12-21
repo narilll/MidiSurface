@@ -20,6 +20,7 @@ struct BehaviorContext {
     std::size_t otherPointers = 0;      // pointers holding the control besides this one
     std::array<double, 2> defaults{};   // default positions, by channel declaration order
     bool doubleTap = false;  // on a `down`: the second tap of a double-tap (UI_UX_SPEC.md §1.1)
+    int octave = 0;          // noteEvents: the control's octave shift (runtime state)
 };
 
 // Per-pointer state, owned by the Engine from `down` to `up` or `cancel`.
@@ -31,6 +32,7 @@ struct PointerState {
     bool decided = false;  // the touch has left the fine-hold radius
     bool fine = false;     // fine adjustment for the rest of the gesture (UX-CTL-04)
     bool ignore = false;   // the rest of the gesture does nothing (after a reset)
+    int key = -1;          // noteEvents: the key (unshifted note) this pointer holds; -1 none
 };
 
 // A behaviour's answer: new positions by channel, and the trigger pulse.
@@ -38,6 +40,11 @@ struct BehaviorOutput {
     std::array<std::optional<double>, 2> positions;
     bool pulse = false;     // start the automatic 0 (MIDI_SPEC.md §8.2); an active one ends first
     bool endPulse = false;  // an active pulse applies its 0 now
+    // noteEvents (MIDI_SPEC.md §8.3): this pointer now holds key `note` (unshifted; the note it
+    // held is released first), or releases the note it holds; `octave`: the new octave shift.
+    std::optional<std::uint8_t> note;
+    bool noteRelease = false;
+    std::optional<int> octave;
 };
 
 // Gestures → value changes and events, one implementation per control type (ARCHITECTURE.md §7.4).
@@ -63,6 +70,10 @@ public:
     [[nodiscard]] virtual BehaviorOutput onCancel(const BehaviorContext& /*context*/,
                                                   PointerState& /*state*/) const {
         return {};
+    }
+    // noteEvents: `shift` limited to the shifts the control allows; 0 when it has no octave shift.
+    [[nodiscard]] virtual int clampOctave(const BehaviorContext& /*context*/, int /*shift*/) const {
+        return 0;
     }
     // Wheel or trackpad scroll (UX-CTL-07); no pointer state, no touched flag.
     [[nodiscard]] virtual BehaviorOutput onWheel(const WheelEvent& /*event*/,

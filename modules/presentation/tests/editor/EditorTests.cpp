@@ -422,6 +422,15 @@ TEST_CASE("editor: binding rows convert both ways", "[unit]") {
         editor::toRow(model::Binding{model::BindingId{"b4"}, "value", model::Direction::out,
                                      model::NoteSpec{std::nullopt, 36}, std::nullopt});
     CHECK(note == Row{"value", model::Direction::out, "note", 0, 36, 0, 127});
+
+    // The keyboard form: no note number, the range is the velocity (DATA_MODEL.md §5.2).
+    model::Binding keys{model::BindingId{"b5"}, "notes", model::Direction::inout,
+                        model::NoteSpec{std::uint8_t{2}, std::nullopt}, model::RawRange{0, 100}};
+    const auto keyRow = editor::toRow(keys);
+    CHECK(keyRow == Row{"notes", model::Direction::inout, "note", 2, -1, 0, 100, true});
+    const auto keysBack = editor::fromRow(keyRow, keys.id);
+    REQUIRE(keysBack.ok());
+    CHECK(keysBack.value() == keys);
 }
 
 TEST_CASE("editor: invalid binding rows are rejected", "[unit]") {
@@ -471,6 +480,19 @@ TEST_CASE("editor: a new binding takes the lowest unused controller or note", "[
     const auto n = editor::newBinding(p, pad, *types.find("drumPad"));
     CHECK(n.id == model::BindingId{"b1"});
     CHECK(n.message == model::BindingTarget{model::NoteSpec{std::nullopt, 36}});
+
+    // UX-BIND-03 for a noteEvents control: the keyboard form on the default channel.
+    registry::ControlTypeDefinition keyboard;
+    keyboard.id = "keyboard";
+    keyboard.touch = true;
+    keyboard.channels = {{"notes", registry::ChannelKind::noteEvents}};
+    model::Control kb;
+    kb.type = "keyboard";
+    const auto k = editor::newBinding(p, kb, keyboard);
+    CHECK(k.source == "notes");
+    CHECK(k.direction == model::Direction::inout);
+    CHECK(k.message == model::BindingTarget{model::NoteSpec{std::nullopt, std::nullopt}});
+    CHECK(editor::toRow(k).notes);
 }
 
 // ---- Through AppFacade. ----

@@ -236,3 +236,35 @@ TEST_CASE("paint: a label that does not fit is truncated, and a short frame hide
     text = paintStatic(p, staticInput(56, 40, "Cut"));
     CHECK(text.find("text") == std::string::npos);
 }
+
+TEST_CASE("paint: keyboard lights sounding keys, shows the octave and its limits",
+          "[unit][presentation]") {
+    auto s = staticInput(384, 200, "");
+    s.lowNote = 60;
+    s.highNote = 72;
+    auto d = dynamicInput(s, 0, ControlVisualState::idle, "");
+    d.notes.set(61);  // C#3 sounding
+    const auto text = paintDynamic(painter("keyboard"), d);
+    CHECK(text.find("\"C3\" 12 medium") != std::string::npos);          // readout
+    CHECK(text.find("\"C4\" 11 medium #4C515D") != std::string::npos);  // octave label on C4
+    CHECK(text.find("fill #38C8F0") != std::string::npos);              // the lit key
+    CHECK(text.find("#545964") == std::string::npos);                   // both buttons enabled
+    d.octave = 4;  // the top: + disabled, readout C7
+    d.notes.reset();
+    const auto top = paintDynamic(painter("keyboard"), d);
+    CHECK(top.find("\"C7\" 12 medium") != std::string::npos);
+    CHECK(top.find("\"+\" 15 semibold #545964") != std::string::npos);
+    CHECK(top.find("fill #38C8F0") == std::string::npos);
+}
+
+TEST_CASE("paint: padGrid names its pads and lights sounding ones", "[unit][presentation]") {
+    auto s = staticInput(240, 240, "");
+    s.lowNote = 36;
+    s.highNote = 51;
+    auto d = dynamicInput(s, 0, ControlVisualState::idle, "");
+    d.notes.set(36);
+    const auto text = paintDynamic(painter("padGrid"), d);
+    CHECK(text.find("rect 2 182 56 56 r8 fill #6AD6F4") != std::string::npos);  // C1, lit
+    CHECK(text.find("\"C1\"") != std::string::npos);
+    CHECK(text.find("\"D#2\"") != std::string::npos);  // 51, top-right
+}

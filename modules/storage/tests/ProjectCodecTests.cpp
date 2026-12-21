@@ -50,6 +50,7 @@ registry::ControlTypeRegistry testRegistry() {
     add("drumPad", {{"value", registry::ChannelKind::gate}}, false);
     add("label", {}, false);
     add("group", {}, true);
+    add("keyboard", {{"notes", registry::ChannelKind::noteEvents}}, false);
     return r;
 }
 
@@ -381,4 +382,21 @@ TEST_CASE("storage: duplicate keys are E_DUPLICATE_KEY with a pointer", "[unit][
 TEST_CASE("storage: a leading BOM is accepted on read", "[unit][storage]") {
     const auto text = std::string("\xEF\xBB\xBF") + example("minimal.midisurface");
     CHECK(ProjectCodec::decode(text, testRegistry()).ok());
+}
+
+TEST_CASE("storage: a note without `note` is the keyboard form and round trips",
+          "[unit][storage]") {
+    const auto types = testRegistry();
+    auto text =
+        replaced(example("minimal.midisurface"), "\"type\": \"knob\"", "\"type\": \"keyboard\"");
+    text = replaced(text, "\"source\": \"value\"", "\"source\": \"notes\"");
+    text = replaced(text, "\"type\": \"cc\",\n                \"controller\": 74",
+                    "\"type\": \"note\",\n                \"channel\": 2");
+    auto p = decodeStructural(text);
+    REQUIRE(p.ok());
+    const auto& b = p.value().pages.at(0).controls.at(0).bindings.at(0);
+    CHECK(b.message == model::BindingTarget{model::NoteSpec{std::uint8_t{2}, std::nullopt}});
+    CHECK(model::valueKind(b) == model::BindingValueKind::noteStream);
+    CHECK(ProjectCodec::encode(p.value(), types) == text);
+    CHECK(ProjectCodec::decode(text, types).ok());
 }

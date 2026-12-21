@@ -11,6 +11,7 @@
 #include "ms/registry/ControlTypeRegistry.h"
 
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -37,6 +38,8 @@ struct ControlLive {
     std::uint8_t channelCount = 0;
     bool touched = false;                              // any pointer holds the control
     std::optional<foundation::TimePoint> lastInbound;  // last applied inbound value (feedback tick)
+    std::bitset<128> notes;  // noteEvents: sounding notes, held by a pointer or lit by inbound
+    int octave = 0;          // noteEvents: octave shift
     friend bool operator==(const ControlLive&, const ControlLive&) = default;
 };
 
@@ -75,6 +78,9 @@ public:
     // Wheel or trackpad scroll (UX-CTL-07, R2-02); `event` is control-local. Sets no touched flag;
     // sends like a gesture. An unknown control is ignored.
     void wheel(const model::ControlId& control, const WheelEvent& event);
+    // noteEvents: sets the octave shift (clamped by the behaviour); held notes get note off first.
+    // Sends nothing else. An unknown control is ignored.
+    void setOctave(const model::ControlId& control, int shift);
     // Forgets the last sent value (lastRaw) of every binding: the next value of each is sent even
     // when equal (MIDI_SPEC §9.2, reconnect).
     void resetSentState();

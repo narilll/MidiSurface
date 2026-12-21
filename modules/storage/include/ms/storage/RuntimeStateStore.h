@@ -14,6 +14,7 @@ namespace ms::storage {
 struct RuntimeState {
     std::optional<std::string> currentPage;                       // page id
     std::map<std::string, std::map<std::string, double>> values;  // control id → channel → 0-1
+    std::map<std::string, int> octaves;  // control id → octave shift (keyboard), non-zero only
     friend bool operator==(const RuntimeState&, const RuntimeState&) = default;
 };
 

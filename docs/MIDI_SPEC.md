@@ -455,7 +455,8 @@ All vectors in this table are `V1`.
 | `xyPad` | `x`, `y` (continuous) | each axis separately; one gesture event changing both sends `x` bindings first, then `y` | per axis | `MVP` |
 | `button` | `value` (binary) | §8.2 | `v > 0 → 1` | `MVP` |
 | `drumPad` | `value` (gate) | 1 on first touch, 0 on last release | any intensity (0, 1] | `MVP` |
-| `keyboard` | `notes` (noteEvents) | note on/off per key (§8.3) | displays held notes | `V1` |
+| `keyboard` | `notes` (noteEvents) | note on/off per key (§8.3) | displays held notes | `V1` (fast track) |
+| `padGrid` | `notes` (noteEvents) | note on/off per pad (§8.3) | displays held notes | fast track |
 | `valueDisplay`, `led`, `meter` | `value` (continuous, input only) | nothing | absolute | `V1` |
 | `label`, `divider`, `group`, `pageSelector` | none | nothing | nothing | — |
 
@@ -475,7 +476,13 @@ Velocity: buttons and pads have no velocity source; `v = 1` maps to `range.max` 
 
 ### 8.3 Keyboard
 
-Each key is its MIDI note `lowNote`…`highNote`. Pointer down on a key → note on, velocity `range.max` (default 127); pointer sliding onto another key → note off for the old key, then note on for the new key; up or cancel → note off. A key held by two pointers sends one note on and its note off when the last pointer leaves. Every `out`/`inout` binding of `notes` sends on its own channel and port. Incoming `noteOn`/`noteOff` on an `in`/`inout` binding's channel and port mark keys as held/released for display only; nothing is sent. `maxRate` cannot be set on note bindings (DATA_MODEL.md §5.1). The keyboard has no octave shift; its velocity is always `range.max`.
+Each key is its MIDI note `lowNote`…`highNote`. Pointer down on a key → note on, velocity `range.max` (default 127); pointer sliding onto another key → note off for the old key, then note on for the new key; up or cancel → note off. A key held by two pointers sends one note on and its note off when the last pointer leaves. Every `out`/`inout` binding of `notes` sends on its own channel and port. Incoming `noteOn`/`noteOff` on an `in`/`inout` binding's channel and port mark keys as held/released for display only; nothing is sent. `maxRate` cannot be set on note bindings (DATA_MODEL.md §5.1). Velocity is always `range.max`.
+
+**Octave shift** (fast track): − and + shift every key by −12 / +12, limited so every key stays within 0–127 (default 60–72: −5 to +4). Before the shift, every held note gets its note off; a pointer still on a key sounds again only when it moves to another key. The shift is per control and kept in the runtime state (DATA_MODEL.md §9.1).
+
+**padGrid** (fast track): pad *i* (0 bottom-left, left to right, then upward) is note `baseNote + i`. Pointer down → note on, up or cancel → note off; a pointer stays on its pad (no glissando); a pad held by two pointers sounds once. Incoming notes light pads as for the keyboard.
+
+Implementation: the binding compiles to `TargetKind::noteStream`; it matches every inbound note on its channel and port, whatever the touch (§9.1 rule 3).
 
 ### 8.4 Note off
 

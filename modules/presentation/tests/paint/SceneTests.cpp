@@ -153,7 +153,11 @@ TEST_CASE("paint: buildScene draws the XY readout and falls back to defaults",
     CHECK(toText(scene.controls[0].drawList).find("\"X64 Y64\"") != std::string::npos);
 
     auto req = f.request(p);
-    req.live = [](const ControlId&) { return LiveInput{{0.5F, 1.F}, ControlVisualState::idle}; };
+    req.live = [](const ControlId&) {
+        LiveInput in;
+        in.position = {0.5F, 1.F};
+        return in;
+    };
     scene = buildScene(req);
     CHECK(toText(scene.controls[0].drawList).find("\"X64 Y127\"") != std::string::npos);
 

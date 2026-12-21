@@ -107,7 +107,8 @@ projectCommand(const model::Project& project, std::string_view key, std::string_
 // note and cc), a range outside the message resolution; "E_MESSAGE_TYPE" for an unknown type.
 [[nodiscard]] foundation::Result<model::Binding> fromRow(const BindingEditorModel::Row& row,
                                                          model::BindingId id);
-// UX-BIND-03: a binding of the first channel, cc (lowest unused 1-119) or note for drumPad.
+// UX-BIND-03: a binding of the first channel, cc (lowest unused 1-119), note for drumPad, the
+// keyboard form (no note) for a noteEvents channel.
 [[nodiscard]] model::Binding newBinding(const model::Project& project,
                                         const model::Control& control,
                                         const registry::ControlTypeDefinition& type);

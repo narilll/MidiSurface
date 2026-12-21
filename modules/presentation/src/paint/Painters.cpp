@@ -1,5 +1,7 @@
 #include "ms/presentation/paint/Painters.h"
 
+#include "ms/controls/NoteGeometry.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -378,6 +380,80 @@ void padDynamic(const DynamicPaintInput& d, DrawList& out) {
     feedbackTick(d, body, out);
 }
 
+// ------------------------------------------------- keyboard (§11.7), padGrid
+
+bool sounding(const DynamicPaintInput& d, int note) {
+    return note >= 0 && note < 128 && d.notes.test(static_cast<std::size_t>(note));
+}
+
+void octaveButton(const DynamicPaintInput& d, Rect r, const char* glyph, bool enabled,
+                  DrawList& out) {
+    const auto& s = *d.control;
+    const Rect body = r.inset(num(s, "space.half"));
+    out.commands.emplace_back(
+        draw::RoundedRectangle{body, num(s, "radius.sm"), Fill{col(s, "color.surface.raised")}});
+    textRun(out, body, glyph, s.valueFont,
+            col(s, enabled ? "color.text.primary" : "color.text.disabled"), TextAlign::center);
+}
+
+void keyboardDynamic(const DynamicPaintInput& d, DrawList& out) {
+    const auto& s = *d.control;
+    const auto layout = controls::keyboardLayout(s.size);
+    const int shift = 12 * d.octave;
+    octaveButton(d, layout.octaveDown, "\xE2\x88\x92", s.lowNote + shift - 12 >= 0, out);
+    octaveButton(d, layout.octaveUp, "+", s.highNote + shift + 12 <= 127, out);
+    textRun(out, layout.readout, controls::noteName(s.lowNote + shift), s.labelFont,
+            col(s, "color.text.primary"), TextAlign::center);
+
+    const float gap = num(s, "component.keyboard.keyGap");
+    const float barH = num(s, "component.keyboard.pressedBarHeight");
+    const float barInset = num(s, "component.keyboard.pressedBarInset");
+    const float radius = num(s, "radius.sm");
+    const FontSpec keyFont{num(s, "type.size.2xs"), FontWeight::medium};
+    for (const auto& key : controls::keyboardKeys(layout.keys, s.lowNote, s.highNote)) {
+        const int note = key.note + shift;
+        const bool on = sounding(d, note);
+        Rect r = key.rect;
+        if (!key.black) {
+            r = {r.x + (gap / 2), r.y, std::max(0.F, r.width - gap), r.height};
+        }
+        const Rgba idle = col(s, key.black ? "color.control.keyBlack" : "color.control.keyWhite");
+        out.commands.emplace_back(draw::RoundedRectangle{r, radius, Fill{on ? s.slot.base : idle}});
+        if (on) {  // the non-hue cue
+            out.commands.emplace_back(
+                draw::Rectangle{{r.x + barInset, r.bottom() - barInset - barH,
+                                 std::max(0.F, r.width - (2 * barInset)), barH},
+                                Fill{col(s, "color.text.onColor")}});
+        }
+        if (!key.black && note % 12 == 0) {
+            const float row = keyFont.size * 1.5F;
+            textRun(out, {r.x, r.bottom() - barInset - barH - row, r.width, row},
+                    controls::noteName(note), keyFont, col(s, "color.text.onKey"),
+                    TextAlign::center);
+        }
+    }
+}
+
+// Sixteen drum-pad bodies (§11.6 without decay): dim, bright while sounding; note name top-left.
+void padGridDynamic(const DynamicPaintInput& d, DrawList& out) {
+    const auto& s = *d.control;
+    const float gap = num(s, "component.padGrid.gap");
+    const float inset = num(s, "component.padGrid.labelInset");
+    const float radius = num(s, "radius.md");
+    const FontSpec font{num(s, "type.size.2xs"), FontWeight::medium};
+    for (int pad = 0; pad < controls::kPadColumns * controls::kPadRows; ++pad) {
+        const Rect r = controls::padRect(s.size, pad).inset(gap / 2);
+        const int note = s.lowNote + pad;
+        const bool on = sounding(d, note);
+        out.commands.emplace_back(
+            draw::RoundedRectangle{r, radius, Fill{on ? s.slot.bright : s.slot.dim}});
+        textRun(out,
+                {r.x + inset, r.y + inset, std::max(0.F, r.width - (2 * inset)), font.size * 1.5F},
+                controls::noteName(note), font, on ? s.slot.onColor : col(s, "color.text.primary"),
+                TextAlign::left);
+    }
+}
+
 // ------------------------------------------------------------ label, group
 
 void labelStatic(const StaticPaintInput& s, DrawList& out) {
@@ -419,6 +495,8 @@ void registerBuiltinPainters(PainterRegistry& registry) {
     registry.add("drumPad", {&padStatic, &padDynamic, ""});
     registry.add("label", {&labelStatic, nullptr, ""});
     registry.add("group", {&groupStatic, nullptr, ""});
+    registry.add("keyboard", {&backdrop, &keyboardDynamic, ""});
+    registry.add("padGrid", {&backdrop, &padGridDynamic, ""});
 }
 
 std::string formatValue(double position, double displayMin, double displayMax, int decimals,

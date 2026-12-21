@@ -190,6 +190,9 @@ void AppFacade::Impl::restoreState() {
         }
         engine.setPosition(channel.control, channel.channel, v);
     }
+    for (const auto& [control, shift] : state.octaves) {
+        engine.setOctave(model::ControlId{control}, shift);  // runtime state, not the project
+    }
     static_cast<void>(engine.pullFrame());  // restoring is not a value change
     valuesChangedSince.reset();
 }
@@ -212,6 +215,9 @@ void AppFacade::Impl::saveState() {
         const auto live = engine.live(channel.control);
         if (ordinal < live.positions.size() && persistent(project, deps.types, channel)) {
             state.values[channel.control.value()][channel.channel] = live.positions[ordinal];
+        }
+        if (channel.kind == registry::ChannelKind::noteEvents && live.octave != 0) {
+            state.octaves[channel.control.value()] = live.octave;
         }
     }
     static_cast<void>(deps.runtimeState.save(project.id, state));  // a cache: failure is harmless

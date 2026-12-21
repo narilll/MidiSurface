@@ -4,6 +4,7 @@
 #include "ms/control_engine/ValueStore.h"
 
 #include <algorithm>
+#include <bitset>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -35,6 +36,10 @@ struct ControlEntry {
     std::optional<foundation::TimePoint> pulseUntil;
     std::optional<foundation::TimePoint> lastTap;  // `down` of the last tap, for double-tap
     foundation::Point lastTapAt;
+    // noteEvents (MIDI_SPEC.md §8.3): pointers sounding each note, notes lit by inbound, shift.
+    std::array<std::uint8_t, 128> held{};
+    std::bitset<128> inbound;
+    int octave = 0;
 };
 
 struct BindingState {
@@ -48,6 +53,7 @@ struct Held {
     PointerState state;
     std::optional<foundation::TimePoint> tapDown;  // set while the press can still be a tap
     foundation::Point tapAt;                       // where it went down
+    int sounding = -1;                             // noteEvents: the note it sounds; -1 none
 };
 
 double distance(foundation::Point a, foundation::Point b) {
@@ -123,6 +129,7 @@ struct Engine::Impl {
     [[nodiscard]] BehaviorContext context(std::size_t index, std::size_t otherPointers) const {
         const auto& e = controls[index];
         BehaviorContext ctx{*e.type, *e.control, {}, otherPointers};
+        ctx.octave = e.octave;
         for (std::size_t c = 0; c < e.count; ++c) {
             ctx.positions[c] = values->value(e.first + c);
             ctx.defaults[c] = compiled()->channels[e.first + c].defaultValue;
@@ -138,8 +145,85 @@ struct Engine::Impl {
     }
 
     void sendNoteOff(const mapping::OutgoingBinding& b, foundation::TimePoint cause) {
-        send(b, midi::MidiEvent::noteOff(midi::Channel{b.midiChannel}, b.number, kNoteOffVelocity),
+        sendNoteOff(b, cause, b.number);
+    }
+    void sendNoteOff(const mapping::OutgoingBinding& b, foundation::TimePoint cause,
+                     std::uint8_t note) {
+        send(b, midi::MidiEvent::noteOff(midi::Channel{b.midiChannel}, note, kNoteOffVelocity),
              cause);
+    }
+
+    // Every noteStream binding of the control's channel, in array order (MIDI_SPEC.md §8.3);
+    // velocity range.max.
+    void sendNote(const ControlEntry& e, std::uint8_t note, bool on, foundation::TimePoint cause) {
+        for (const auto& b : compiled()->outgoing) {
+            if (b.channel != e.first || b.kind != mapping::TargetKind::noteStream) {
+                continue;
+            }
+            if (on) {
+                send(b,
+                     midi::MidiEvent::noteOn(midi::Channel{b.midiChannel}, note,
+                                             b.range.noteVelocity(1.0)),
+                     cause);
+            } else {
+                sendNoteOff(b, cause, note);
+            }
+        }
+    }
+
+    // A key held by two pointers sounds once and stops when the last one leaves it.
+    void pressNote(std::size_t index, Held& pointer, std::uint8_t key,
+                   foundation::TimePoint cause) {
+        auto& e = controls[index];
+        const int n = static_cast<int>(key) + (12 * e.octave);
+        if (n < 0 || n > 127) {
+            return;
+        }
+        pointer.sounding = n;
+        if (e.held.at(static_cast<std::size_t>(n))++ == 0) {
+            sendNote(e, static_cast<std::uint8_t>(n), true, cause);
+        }
+        touchChanged[index] = true;
+    }
+
+    void releaseNote(std::size_t index, Held& pointer, foundation::TimePoint cause) {
+        if (pointer.sounding < 0) {
+            return;
+        }
+        auto& e = controls[index];
+        auto& count = e.held.at(static_cast<std::size_t>(pointer.sounding));
+        if (count > 0 && --count == 0) {
+            sendNote(e, static_cast<std::uint8_t>(pointer.sounding), false, cause);
+        }
+        pointer.sounding = -1;
+        touchChanged[index] = true;
+    }
+
+    // Note off for every held note; the pointers keep their keys but sound nothing.
+    void allNotesOff(std::size_t index, foundation::TimePoint cause) {
+        auto& e = controls[index];
+        for (std::size_t n = 0; n < e.held.size(); ++n) {
+            if (e.held.at(n) > 0) {
+                sendNote(e, static_cast<std::uint8_t>(n), false, cause);
+            }
+        }
+        e.held.fill(0);
+        for (auto& h : held) {
+            if (h.control == index) {
+                h.sounding = -1;
+            }
+        }
+        touchChanged[index] = true;
+    }
+
+    void shiftOctave(std::size_t index, int shift, foundation::TimePoint cause) {
+        auto& e = controls[index];
+        const int clamped = e.behavior->clampOctave(context(index, e.pointers), shift);
+        if (clamped == e.octave) {
+            return;
+        }
+        allNotesOff(index, cause);
+        e.octave = clamped;
     }
 
     // The outgoing pipeline of one channel (MIDI_SPEC.md §6.1): every out binding in array order.
@@ -151,6 +235,9 @@ struct Engine::Impl {
         for (const auto& b : compiled()->outgoing) {
             if (b.channel != channel) {
                 continue;
+            }
+            if (b.kind == mapping::TargetKind::noteStream) {
+                continue;  // notes come from keys, not from the channel value
             }
             auto& state = bindings[b.binding];
             const midi::Channel ch{b.midiChannel};
@@ -200,7 +287,18 @@ struct Engine::Impl {
         }
     }
 
-    void apply(std::size_t index, const BehaviorOutput& out, foundation::TimePoint cause) {
+    // `pointer`: the pointer the output came from (none for wheel).
+    void apply(std::size_t index, const BehaviorOutput& out, foundation::TimePoint cause,
+               Held* pointer = nullptr) {
+        if (pointer != nullptr && (out.note || out.noteRelease)) {
+            releaseNote(index, *pointer, cause);
+            if (out.note) {
+                pressNote(index, *pointer, *out.note, cause);
+            }
+        }
+        if (out.octave) {
+            shiftOctave(index, *out.octave, cause);
+        }
         auto& e = controls[index];
         if (out.endPulse || out.pulse) {
             endPulse(e, cause);
@@ -231,7 +329,7 @@ struct Engine::Impl {
         const auto ctx = context(h.control, e.pointers - 1);
         const auto out = up != nullptr ? e.behavior->onPointer(*up, ctx, h.state)
                                        : e.behavior->onCancel(ctx, h.state);
-        apply(h.control, out, cause);
+        apply(h.control, out, cause, &h);
         if (--e.pointers == 0) {
             setTouched(h.control, false);
         }
@@ -272,6 +370,14 @@ struct Engine::Impl {
                 } else if (b.kind == mapping::TargetKind::note && bindings[b.binding].noteOn) {
                     bindings[b.binding].noteOn = false;
                     sendNoteOff(b, now);
+                } else if (b.kind == mapping::TargetKind::noteStream &&
+                           owner[b.channel] != kNoControl) {
+                    const auto& keys = controls[owner[b.channel]].held;
+                    for (std::size_t n = 0; n < keys.size(); ++n) {
+                        if (keys.at(n) > 0) {
+                            sendNoteOff(b, now, static_cast<std::uint8_t>(n));
+                        }
+                    }
                 }
             }
         }
@@ -310,6 +416,14 @@ struct Engine::Impl {
                 e.pulseUntil = controls[old].pulseUntil;
                 e.lastTap = controls[old].lastTap;
                 e.lastTapAt = controls[old].lastTapAt;
+                e.held = controls[old].held;
+                e.inbound = controls[old].inbound;
+                // ponytail: a key range edited below the shift is clamped without note offs;
+                // edits happen with every pointer cancelled.
+                if (e.behavior != nullptr) {
+                    BehaviorContext ctx{*e.type, *e.control};
+                    e.octave = e.behavior->clampOctave(ctx, controls[old].octave);
+                }
             }
             entries.push_back(e);
         }
@@ -334,7 +448,9 @@ struct Engine::Impl {
             const auto id = controls[h.control].control->id;
             for (std::size_t i = 0; i < entries.size(); ++i) {
                 if (entries[i].control->id == id && entries[i].behavior != nullptr) {
-                    keep.push_back(Held{h.pointer, i, h.state, h.tapDown, h.tapAt});
+                    Held moved = h;
+                    moved.control = i;
+                    keep.push_back(moved);
                     ++entries[i].pointers;
                 }
             }
@@ -381,7 +497,7 @@ struct Engine::Impl {
                 ev.pointerId, index, PointerState{.last = ev.position, .start = {}, .downTime = {}},
                 ctx.doubleTap ? std::nullopt : std::optional{ev.timestamp}, ev.position});
             const auto out = e.behavior->onPointer(ev, ctx, held.back().state);
-            apply(index, out, ev.timestamp);
+            apply(index, out, ev.timestamp, &held.back());
             return;
         }
         if (heldIt == held.end()) {
@@ -400,7 +516,7 @@ struct Engine::Impl {
             const auto out =
                 e.behavior->onPointer(ev, context(index, e.pointers - 1), heldIt->state);
             heldIt->state.last = ev.position;
-            apply(index, out, ev.timestamp);
+            apply(index, out, ev.timestamp, &*heldIt);
         } else {
             release(heldIndex, ev.phase == PointerPhase::up ? &ev : nullptr, ev.timestamp);
         }
@@ -427,8 +543,22 @@ struct Engine::Impl {
         const auto raw = static_cast<std::int32_t>(
             *kind == mapping::TargetKind::programValue ? in.event.index : in.event.value);
         for (const auto& m : surface->incoming) {
-            if (m.kind != *kind || m.midiChannel != in.event.channel.number ||
-                !(m.port == in.port) || (numbered && m.number != in.event.index)) {
+            // A keyboard binding receives every note of its channel (MIDI_SPEC.md §8.3).
+            const bool stream =
+                m.kind == mapping::TargetKind::noteStream && *kind == mapping::TargetKind::note;
+            if ((m.kind != *kind && !stream) || m.midiChannel != in.event.channel.number ||
+                !(m.port == in.port) || (numbered && !stream && m.number != in.event.index)) {
+                continue;
+            }
+            if (stream) {
+                // Display only, whatever the touch (MIDI_SPEC.md §9.1 rule 3): lights the key.
+                if (owner[m.channel] != kNoControl && in.event.index < 128) {
+                    auto& e = controls[owner[m.channel]];
+                    e.inbound.set(in.event.index,
+                                  in.event.kind == midi::MessageKind::noteOn && raw > 0);
+                    e.lastInbound = clock.now();
+                    touchChanged[owner[m.channel]] = true;
+                }
                 continue;
             }
             if (values->touched(m.channel)) {
@@ -468,6 +598,12 @@ struct Engine::Impl {
         // Note states go off without a note off (MIDI_SPEC.md §9.2, §13: the endpoint is new).
         for (auto& b : bindings) {
             b = BindingState{};
+        }
+        for (auto& e : controls) {
+            e.held.fill(0);
+        }
+        for (auto& h : held) {
+            h.sounding = -1;
         }
     }
 
@@ -527,7 +663,22 @@ ControlLive Engine::live(const model::ControlId& control) const {
     }
     live.touched = e.pointers > 0;
     live.lastInbound = e.lastInbound;
+    live.notes = e.inbound;
+    for (std::size_t n = 0; n < e.held.size(); ++n) {
+        if (e.held.at(n) > 0) {
+            live.notes.set(n);
+        }
+    }
+    live.octave = e.octave;
     return live;
+}
+
+void Engine::setOctave(const model::ControlId& control, int shift) {
+    const auto index = impl_->find(control);
+    if (index == kNoControl || impl_->controls[index].behavior == nullptr) {
+        return;
+    }
+    impl_->shiftOctave(index, shift, impl_->clock.now());
 }
 
 void Engine::setPosition(const model::ControlId& control, std::string_view channel,

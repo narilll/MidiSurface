@@ -168,8 +168,8 @@ model::Control newControl(const registry::ControlTypeDefinition& type,
                     cc != nullptr && onDefault(cc->channel)) {
                     controllers.insert(cc->controller);
                 } else if (const auto* n = std::get_if<model::NoteSpec>(&b.message);
-                           n != nullptr && onDefault(n->channel)) {
-                    notes.insert(n->note);
+                           n != nullptr && n->note && onDefault(n->channel)) {
+                    notes.insert(*n->note);
                 }
             }
         }
@@ -196,7 +196,11 @@ model::Control newControl(const registry::ControlTypeDefinition& type,
         model::Binding b;
         b.id = model::BindingId{"b" + std::to_string(index++)};
         b.source = channel.name;
-        if (type.id == "drumPad") {
+        if (channel.kind == registry::ChannelKind::noteEvents) {
+            // Keyboard form on the default channel; inout so incoming notes light the keys.
+            b.direction = model::Direction::inout;
+            b.message = model::NoteSpec{std::nullopt, std::nullopt};
+        } else if (type.id == "drumPad") {
             b.direction = model::Direction::out;
             b.message = model::NoteSpec{std::nullopt, lowest(notes, 36)};
         } else {

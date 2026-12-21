@@ -241,7 +241,7 @@ std::optional<model::BindingTarget> readMessage(Ctx& c, const J& m, const std::s
         closed(c, m, path, {"type", "channel", "note"});
         model::NoteSpec s;
         s.channel = channel();
-        s.note = number7("note", true).value_or(0);
+        s.note = number7("note", false);  // absent: the keyboard binding form (§5.2)
         return s;
     }
     if (*type == "cc") {
@@ -651,7 +651,9 @@ J writeMessage(const model::BindingTarget& t) {
     if (const auto* s = std::get_if<model::NoteSpec>(&t)) {
         m["type"] = "note";
         channel(s->channel);
-        m["note"] = static_cast<int>(s->note);
+        if (s->note) {
+            m["note"] = static_cast<int>(*s->note);
+        }
     } else if (const auto* s2 = std::get_if<model::CcSpec>(&t)) {
         m["type"] = "cc";
         channel(s2->channel);

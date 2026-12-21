@@ -10,6 +10,7 @@
 #include "ms/registry/ControlTypeRegistry.h"
 
 #include <array>
+#include <bitset>
 #include <cstddef>
 #include <functional>
 #include <vector>
@@ -22,6 +23,8 @@ namespace ms::presentation {
 struct LiveInput {
     std::array<float, 2> position{0.F, 0.F};
     ControlVisualState state = ControlVisualState::idle;
+    std::bitset<128> notes;  // noteEvents: sounding notes
+    int octave = 0;          // noteEvents: octave shift
     friend bool operator==(const LiveInput&, const LiveInput&) = default;
 };
 

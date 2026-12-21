@@ -535,11 +535,12 @@ private:
         const int ih = px(theme_, "component.chrome.inputHeight");
         const int lineH = ih + px(theme_, "space.1");
         auto w = std::make_shared<Widgets>();
-        const auto apply = [this, index, w] {
+        const auto apply = [this, index, w, notes = row.notes, keptMin = row.rangeMin] {
             if (dead_) {
                 return;
             }
             pres::BindingEditorModel::Row r;
+            r.notes = notes;
             r.source = w->source->getText().toStdString();
             const auto d = w->direction->getText();
             r.direction = d == "in"      ? model::Direction::in
@@ -550,9 +551,10 @@ private:
                                    std::optional<int> empty = std::nullopt) {
                 return pres::editor::parseRowInteger(e->getText().toStdString(), field, empty);
             };
+            // A keyboard-form row shows channel and velocity only (number and min stay).
             const auto channel = number(w->channel, "channel");
-            const auto no = number(w->number, "number", -1);
-            const auto min = number(w->min, "rangeMin");
+            const auto no = notes ? foundation::Result<int>(-1) : number(w->number, "number", -1);
+            const auto min = notes ? foundation::Result<int>(keptMin) : number(w->min, "rangeMin");
             const auto max = number(w->max, "rangeMax");
             for (const auto* n : {&channel, &no, &min, &max}) {
                 if (!n->ok()) {
@@ -584,9 +586,11 @@ private:
         w->direction =
             &combo(key("direction"), {"out", "in", "inout"}, dirName, {x, y, dirW, ih}, onText);
         x += dirW + g;
-        w->type =
-            &combo(key("type"), {"note", "cc", "programChange", "pitchBend", "channelPressure"},
-                   row.type, {x, y, typeW, ih}, onText);
+        w->type = &combo(key("type"),
+                         row.notes ? std::vector<std::string>{"note"}
+                                   : std::vector<std::string>{"note", "cc", "programChange",
+                                                              "pitchBend", "channelPressure"},
+                         row.type, {x, y, typeW, ih}, onText);
         x += typeW + g;
         button("x", {x, y, rmW, ih}, [this, index] { report(hooks_.removeRow(index)); });
         y += lineH;
@@ -602,9 +606,14 @@ private:
             x += bw + g;
         };
         pair("ch", "channel", juce::String(row.channel), w->channel);
-        pair("no", "number", row.number < 0 ? juce::String() : juce::String(row.number), w->number);
-        pair("min", "min", juce::String(row.rangeMin), w->min);
-        pair("max", "max", juce::String(row.rangeMax), w->max);
+        if (row.notes) {
+            pair("vel", "max", juce::String(row.rangeMax), w->max);
+        } else {
+            pair("no", "number", row.number < 0 ? juce::String() : juce::String(row.number),
+                 w->number);
+            pair("min", "min", juce::String(row.rangeMin), w->min);
+            pair("max", "max", juce::String(row.rangeMax), w->max);
+        }
         y += lineH;
         // Line 3: learn.
         learnControls(lv.armed && lv.row && *lv.row == index, lv, index,

@@ -101,7 +101,7 @@ TEST_CASE("library: UX-LIB-07 duplicate names copy, copy 2, copy 3",
     Rig rig;
     const auto id = demoId(rig);
     rig.settings.stored.projects[id.value()]["main"].input = storage::EndpointRef{"in-1", "In"};
-    REQUIRE(rig.runtimeState.save(id, storage::RuntimeState{std::string{"page-1"}, {}}).ok());
+    REQUIRE(rig.runtimeState.save(id, storage::RuntimeState{std::string{"page-1"}, {}, {}}).ok());
     rig.restart();  // the facade reads the settings once
 
     const auto a = rig.app->duplicateProject(id);
@@ -217,7 +217,7 @@ TEST_CASE("library: import of an existing id refuses, keeps both or replaces",
 
     rig.repo.projects.front().meta.name = "Changed";
     rig.settings.stored.projects[id.value()]["main"].output = storage::EndpointRef{"out-1", "Out"};
-    REQUIRE(rig.runtimeState.save(id, storage::RuntimeState{std::string{"page-1"}, {}}).ok());
+    REQUIRE(rig.runtimeState.save(id, storage::RuntimeState{std::string{"page-1"}, {}, {}}).ok());
     const auto replaced = rig.app->importProject(json, ImportMode::replace);
     REQUIRE(replaced.ok());
     CHECK(replaced.value().id == id);

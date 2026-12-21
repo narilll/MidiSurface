@@ -1,5 +1,7 @@
 #include "ms/controls/BuiltinControls.h"
 
+#include "NoteControls.h"
+
 #include "ms/control_engine/ControlBehavior.h"
 #include "ms/foundation/Numeric.h"
 
@@ -430,6 +432,7 @@ void registerBuiltinControls(registry::ControlTypeRegistry& types,
     add<DrumPadBehavior>(types, behaviors, drumPadType());
     (void)types.add(labelType());
     (void)types.add(groupType());
+    registerNoteControls(types, behaviors);
 }
 
 }  // namespace ms::controls

@@ -187,6 +187,13 @@ SurfaceScene buildScene(const SceneRequest& request) {
             s.anatomy = text(*def, c, painter->anatomyProperty);
         }
         s.showValue = c.style.showValue.value_or(defaultShowValue(c.type));
+        if (hasProp(*def, "lowNote")) {
+            s.lowNote = static_cast<int>(number(*def, c, "lowNote", 0));
+            s.highNote = static_cast<int>(number(*def, c, "highNote", 0));
+        } else if (hasProp(*def, "baseNote")) {
+            s.lowNote = static_cast<int>(number(*def, c, "baseNote", 0));
+            s.highNote = s.lowNote + 15;
+        }
         s.hasInboundBinding =
             std::any_of(c.bindings.begin(), c.bindings.end(), [](const model::Binding& b) {
                 return b.direction == model::Direction::in ||
@@ -211,6 +218,8 @@ SurfaceScene buildScene(const SceneRequest& request) {
         }
         d.pressHighlight = c.type == "button" ? live.position[0] : 0.F;
         d.padLevel = c.type == "drumPad" ? live.position[0] : 0.F;
+        d.notes = live.notes;
+        d.octave = live.octave;
 
         ControlVisual visual;
         visual.id = c.id;
