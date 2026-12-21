@@ -1077,8 +1077,7 @@ TEST_CASE("editor: learn needs a selected control and an existing row", "[unit]"
     CHECK(bindings.learnView() == BindingEditorModel::LearnView{});
 }
 
-// pending: R2-05 (AppFacade::armLearn, learnTarget)
-TEST_CASE("editor: learn view states, overlay and cancel by selection change", "[unit][.pending]") {
+TEST_CASE("editor: learn view states, overlay and cancel by selection change", "[unit]") {
     Session s;
     BindingEditorModel bindings{s.facade, s.types};
     bindings.setSelection(kKnob1);
@@ -1097,8 +1096,7 @@ TEST_CASE("editor: learn view states, overlay and cancel by selection change", "
     CHECK_FALSE(s.facade.learnTarget().has_value());
 }
 
-// pending: R2-05 (AppFacade::armLearn, learnTarget)
-TEST_CASE("editor: learn waits for MIDI with an input connected", "[unit][.pending]") {
+TEST_CASE("editor: learn waits for MIDI with an input connected", "[unit]") {
     Session s;
     s.ports.hasInput = true;
     REQUIRE(s.facade.selectInput(routing::EndpointRef{"keys", "Keys"}).ok());
