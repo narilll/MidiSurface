@@ -77,19 +77,19 @@ struct MidiEvent {
 
 Factory functions (`MidiEvent::noteOn(ch, note, velocity)` and one per kind) return `Result<MidiEvent>` and enforce the invariants below; the encoder may therefore assume them (a violation is a programming error, asserted in debug builds).
 
-| Kind | `channel` | `index` | `value` | `bits` | Invariants |
-|---|---|---|---|---|---|
-| `noteOn` | 1–16 | note 0–127 | velocity 1–127 | 7 | velocity 0 is never a `noteOn`; it is a `noteOff` |
-| `noteOff` | 1–16 | note 0–127 | release velocity 0–127 | 7 | always 64 when sent by the app (§4.1) |
-| `polyPressure` | 1–16 | note 0–127 | 0–127 | 7 | |
-| `controlChange` | 1–16 | controller 0–127 | 0–127 | 7 | |
-| `controlChange14` | 1–16 | MSB controller 0–31 | 0–16383 | 14 | LSB controller is `index + 32` |
-| `programChange` | 1–16 | program 0–127 | 0 | 7 | |
-| `channelPressure` | 1–16 | 0 | 0–127 | 7 | |
-| `pitchBend` | 1–16 | 0 | 0–16383, centre 8192 | 14 | |
-| `nrpn`, `rpn` | 1–16 | parameter 0–16383 | 0–127 if `bits` 7, 0–16383 if `bits` 14 | 7 or 14 | flags `dataIncrement`/`dataDecrement` only on received events |
-| `sysEx` | 0 | 0 | 0 | 7 | `sysex.size` ≤ `kSysExMaxBytes`; every byte 0–127; `truncated` set when `totalSize > size` |
-| `realtime` | 0 | `F8`, `FA`, `FB`, `FC`, `FE` or `FF` | 0 | 7 | sent only with `FA`, `FB`, `FC` (REQ-MIDI-013) |
+| Kind | `channel` | `index` | `value` | `bits` | Invariants | Flags |
+|---|---|---|---|---|---|---|
+| `noteOn` | 1–16 | note 0–127 | velocity 1–127 | 7 | velocity 0 is never a `noteOn`; it is a `noteOff` | none |
+| `noteOff` | 1–16 | note 0–127 | release velocity 0–127 | 7 | always 64 when sent by the app (§4.1) | none |
+| `polyPressure` | 1–16 | note 0–127 | 0–127 | 7 | | none |
+| `controlChange` | 1–16 | controller 0–127 | 0–127 | 7 | | none |
+| `controlChange14` | 1–16 | MSB controller 0–31 | 0–16383 | 14 | LSB controller is `index + 32` | `lsbPending` allowed |
+| `programChange` | 1–16 | program 0–127 | 0 | 7 | | none |
+| `channelPressure` | 1–16 | 0 | 0–127 | 7 | | none |
+| `pitchBend` | 1–16 | 0 | 0–16383, centre 8192 | 14 | | none |
+| `nrpn`, `rpn` | 1–16 | parameter 0–16383 | 0–127 if `bits` 7, 0–16383 if `bits` 14 | 7 or 14 | flags `dataIncrement`/`dataDecrement` only on received events | `lsbPending` with `bits` 14 only; `dataIncrement` or `dataDecrement` with `value` 0 and `bits` 14 only |
+| `sysEx` | 0 | 0 | 0 | 7 | `sysex.size` ≤ `kSysExMaxBytes`; every byte 0–127; `truncated` set when `totalSize > size` | none from the caller; the factory sets `truncated` itself |
+| `realtime` | 0 | `F8`, `FA`, `FB`, `FC`, `FE` or `FF` | 0 | 7 | sent only with `FA`, `FB`, `FC` (REQ-MIDI-013) | none |
 
 Flags: `lsbPending` marks an assembled 14-bit value emitted on its MSB, with the LSB assumed 0 (§5). `truncated` marks a received SysEx longer than the buffer. The app never generates MIDI clock (`F8`).
 

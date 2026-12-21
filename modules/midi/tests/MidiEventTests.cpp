@@ -260,7 +260,10 @@ void checkParameterFactoryRejects(ParameterFactory make) {
     requireRejected(make(ch(4), 5, 1, 7, EventFlag::lsbPending), "midi.flags_invalid", "flags");
     requireRejected(make(ch(4), 5, 1, 14, EventFlag::dataIncrement), "midi.value_out_of_range",
                     "value");
-    requireRejected(make(ch(4), 5, 1, 7, EventFlag::dataDecrement), "midi.value_out_of_range",
+    requireRejected(make(ch(4), 5, 1, 7, EventFlag::dataDecrement), "midi.bits_invalid", "bits");
+    requireRejected(make(ch(4), 5, 0, 7, EventFlag::dataIncrement), "midi.bits_invalid", "bits");
+    requireRejected(make(ch(4), 5, 0, 7, EventFlag::dataDecrement), "midi.bits_invalid", "bits");
+    requireRejected(make(ch(4), 5, 1, 14, EventFlag::dataDecrement), "midi.value_out_of_range",
                     "value");
     requireRejected(make(ch(4), 5, 1, 7, EventFlag::truncated), "midi.flags_invalid", "flags");
 }
