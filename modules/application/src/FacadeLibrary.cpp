@@ -12,7 +12,24 @@ namespace ms::application {
 
 namespace {
 
-constexpr std::size_t kMaxName = 100;
+constexpr std::size_t kMaxName = 100;  // characters (UTF-8 code points), as checkedName counts
+
+bool isLead(char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; }
+
+std::size_t codePoints(const std::string& s) {
+    return static_cast<std::size_t>(std::count_if(s.begin(), s.end(), isLead));
+}
+
+// The first `n` characters of `s`: never cuts inside a UTF-8 sequence.
+std::string firstChars(const std::string& s, std::size_t n) {
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        if (isLead(s[i]) && count++ == n) {
+            return s.substr(0, i);
+        }
+    }
+    return s;
+}
 
 // Impl is private to AppFacade: templates let this file's helpers take it.
 template <class I>
@@ -75,7 +92,7 @@ foundation::Result<model::ProjectId> AppFacade::duplicateProject(const model::Pr
     for (int n = 2; names.contains(name); ++n) {
         name = base + " copy " + std::to_string(n);
     }
-    if (name.size() > kMaxName) {
+    if (codePoints(name) > kMaxName) {
         return appError("E_LENGTH", "the copy's name is longer than 100 characters");
     }
     auto copy = std::move(project);
@@ -85,15 +102,10 @@ foundation::Result<model::ProjectId> AppFacade::duplicateProject(const model::Pr
         return saved.error();
     }
     // The endpoint mapping is copied, the runtime state is not.
-    auto loadedSettings = d.deps.settings.load();
-    if (const auto it = loadedSettings.settings.projects.find(id.value());
-        it != loadedSettings.settings.projects.end()) {
+    if (const auto it = d.settings.projects.find(id.value()); it != d.settings.projects.end()) {
         auto mapping = it->second;
-        loadedSettings.settings.projects[copy.id.value()] = std::move(mapping);
-        if (auto saved = d.deps.settings.save(loadedSettings.settings); !saved.ok()) {
-            d.notice(Notice::Severity::warning,
-                     "Could not copy the connections: " + saved.error().message);
-        }
+        d.settings.projects[copy.id.value()] = std::move(mapping);
+        static_cast<void>(d.saveSettings());  // warns on failure
     }
     changed.emit();
     return copy.id;
@@ -120,7 +132,7 @@ foundation::Result<ImportResult> AppFacade::importProject(std::string_view json,
             loaded.project.id = model::newProjectId();
             auto name = loaded.project.meta.name;
             constexpr std::string_view suffix = " (imported)";
-            name = name.substr(0, kMaxName - suffix.size()) + std::string{suffix};
+            name = firstChars(name, kMaxName - suffix.size()) + std::string{suffix};
             loaded.project.meta.name = std::move(name);
             break;
         }

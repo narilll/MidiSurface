@@ -29,6 +29,12 @@ struct Rig {
     Rig() {
         controls::registerBuiltinControls(types, behaviors);
         static_cast<void>(router.openVirtualPorts("MidiSurface"));
+        restart();
+    }
+
+    // A new facade over the same stores, as after an app relaunch.
+    void restart() {
+        app.reset();
         app = std::make_unique<AppFacade>(AppFacade::Deps{
             repo, router, types, behaviors, clock, keepAwake, settings, runtimeState, network});
     }
@@ -94,6 +100,7 @@ TEST_CASE("library: UX-LIB-07 duplicate names copy, copy 2, copy 3",
     const auto id = demoId(rig);
     rig.settings.stored.projects[id.value()]["main"].input = storage::EndpointRef{"in-1", "In"};
     REQUIRE(rig.runtimeState.save(id, storage::RuntimeState{std::string{"page-1"}, {}}).ok());
+    rig.restart();  // the facade reads the settings once
 
     const auto a = rig.app->duplicateProject(id);
     REQUIRE(a.ok());
@@ -109,6 +116,46 @@ TEST_CASE("library: UX-LIB-07 duplicate names copy, copy 2, copy 3",
     CHECK(rig.settings.stored.projects[a.value().value()]["main"].input->identifier == "in-1");
     CHECK(rig.runtimeState.load(a.value()) == storage::RuntimeState{});  // state is not copied
     CHECK(rig.runtimeState.load(id).currentPage == "page-1");
+
+    // The copy's mapping is in memory too: the next settings save keeps it, opening uses it.
+    REQUIRE(rig.app->setDefaultEndpoints(std::nullopt, std::nullopt).ok());
+    CHECK(rig.settings.stored.projects.contains(a.value().value()));
+    REQUIRE(rig.app->openProject(a.value(), Mode::edit).ok());
+    CHECK(rig.app->selectedInput() == routing::EndpointRef{"in-1", "In"});
+}
+
+TEST_CASE("library: a copy of a long non-ASCII name is counted in characters",
+          "[unit][application][library]") {
+    Rig rig;
+    const auto id = demoId(rig);
+    std::string name;
+    for (int i = 0; i < 95; ++i) {
+        name += "\xE9\x9F\xB3";  // 音: 95 characters, 285 bytes
+    }
+    REQUIRE(rig.app->renameProject(id, name).ok());
+    const auto copy = rig.app->duplicateProject(id);
+    REQUIRE(copy.ok());
+    CHECK(names(rig).back() == name + " copy");
+}
+
+TEST_CASE("library: keep both cuts a long non-ASCII name at a character boundary",
+          "[unit][application][library]") {
+    Rig rig;
+    const auto id = demoId(rig);
+    std::string longName;
+    for (int i = 0; i < 100; ++i) {
+        longName += "\xF0\x9F\x8E\xB9";
+    }
+    REQUIRE(rig.app->renameProject(id, longName).ok());  // 100 characters, 400 bytes: the limit
+    const auto json = rig.app->exportProject(id).value();
+    REQUIRE(rig.app->importProject(json, ImportMode::keepBoth).ok());
+    std::string expected;
+    for (int i = 0; i < 89; ++i) {
+        expected += "\xF0\x9F\x8E\xB9";
+    }
+    CHECK(rig.repo.projects.back().meta.name == expected + " (imported)");
+    CHECK_NOTHROW(
+        static_cast<void>(storage::ProjectCodec::encode(rig.repo.projects.back(), rig.types)));
 }
 
 TEST_CASE("library: duplicate of the open project takes its unsaved edits",
