@@ -103,7 +103,7 @@ Adapters (`midi_juce`) deliver and accept raw bytes only, with an endpoint and a
 
 1. One `MidiEvent` encodes to one complete wire sequence in `EncodedBytes` (capacity `kEncodedBytesCapacity`), without allocation.
 2. The encoder never uses running status; every message carries its status byte. `nrpn`, `rpn` and `controlChange14` encode to several complete CC messages in one `EncodedBytes`, which `MidiSender::send` receives as one span (atomic, §10.3).
-3. Every note off the app sends is `8n kk 40`: release velocity 64, the MIDI 1.0 value for transmitters without release-velocity sensing. The decoder accepts any release velocity and note on with velocity 0 (D11).
+3. Every note off the app sends is `8n kk 40`: release velocity 64, the MIDI 1.0 value for transmitters without release-velocity sensing. That guarantee belongs to the producers, which build every note off with release velocity 64 (§8.2 `note`, §8.3, §8.4); the encoder writes the event's release velocity unchanged, so an event decoded from `80 3C 00` encodes to the same bytes. The decoder accepts any release velocity and note on with velocity 0 (D11).
 4. `MidiSender::send` receives one or more complete messages per span; the adapter may split the span at status bytes to hand messages to the backend in order, which is framing, not interpretation.
 
 ### 4.2 Decoder rules

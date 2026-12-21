@@ -204,7 +204,7 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 - **Edge cases:** `SpscQueue` wrap-around at capacity; `collect` with a reader holding a retired snapshot; `clamp01` of NaN (defined result asserted); `is_always_lock_free` for every atomic type used (`MIDI_SPEC.md` §15.2).
 
 ### 8.2 `midi`
-- **Behaviours:** `MidiEvent` factories reject every invariant violation of `MIDI_SPEC.md` §3; encoder byte output for every kind (`ENC-` family), never running status, note off `8n kk 40`; decoder state machine rules D1–D11 (`DEC-` family) including split input; `Cc14Assembler` and `ParameterNumberAssembler` (`ASM-` family); SysEx templates; constants equal `MIDI_SPEC.md` §15.3.
+- **Behaviours:** `MidiEvent` factories reject every invariant violation of `MIDI_SPEC.md` §3; encoder byte output for every kind (`ENC-` family), never running status, the release velocity of a note off written unchanged; decoder state machine rules D1–D11 (`DEC-` family) including split input; `Cc14Assembler` and `ParameterNumberAssembler` (`ASM-` family); SysEx templates; constants equal `MIDI_SPEC.md` §15.3.
 - **Kinds:** unit, table-driven; round-trip property (every encodable event decodes to itself).
 - **Edge cases:** real-time bytes inside SysEx and inside a channel message; SysEx longer than `kSysExMaxBytes`; velocity-0 note on; RPN null; no allocation in encode/decode (asserted by a counting allocator in the test binary).
 
@@ -229,7 +229,7 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 - **Edge cases:** viewport smaller than the canvas; zero-area viewport; distribute with fewer than three controls; child placement relative to its group.
 
 ### 8.7 `mapping`
-- **Behaviours:** `compile` of both `docs/examples/` files; dense channel index and `BindingIndex`; outgoing and incoming tables; `cc14Pairs()` (V1); `generation` increases with every compile; each control's `TransformChain` from its `props` (curve, steps, invert; there is no per-binding transform) followed by the binding's range and resolution; value pipeline in both directions (`VAL-` family), including the round-trip property of `MIDI_SPEC.md` §6.2; `CurveRegistry` and `registerBuiltinCurves` (curves V1); relative encodings and accumulator (`REL-` family, V1); `LearnDetector` state machine and qualification (`LRN-` family) driven by `ManualClock`, writing `inputPort`/`outputPort` only in a V1 build.
+- **Behaviours:** `compile` of both `docs/examples/` files; dense channel index and `BindingIndex`; outgoing and incoming tables; `cc14Pairs()` (V1); `generation` increases with every compile; each control's `TransformChain` from its `props` (curve, steps, invert; there is no per-binding transform) followed by the binding's range and resolution; value pipeline in both directions (`VAL-` family), a `note` binding building every note off with release velocity 64 (`MIDI_SPEC.md` §4.1 rule 3, §8.2), including the round-trip property of `MIDI_SPEC.md` §6.2; `CurveRegistry` and `registerBuiltinCurves` (curves V1); relative encodings and accumulator (`REL-` family, V1); `LearnDetector` state machine and qualification (`LRN-` family) driven by `ManualClock`, writing `inputPort`/`outputPort` only in a V1 build.
 - **Kinds:** unit, property.
 - **Edge cases:** `min = max` ranges; reversed ranges; event messages bypassing range; `sysex` bindings are send-only (received SysEx reaches the monitor only); learn timeout and settle windows at exactly the boundary.
 

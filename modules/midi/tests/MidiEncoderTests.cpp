@@ -92,14 +92,23 @@ TEST_CASE("ENC-23 pitchBend ch 2, 1000", "[unit][midi]") {
     checkVector(MidiEvent::pitchBend(ch(2), 1000), {0xE1, 0x68, 0x07});
 }
 
-TEST_CASE("The encoder carries the release velocity of the event and never uses running status",
-          "[unit][midi]") {
+TEST_CASE("The encoder carries the release velocity of the event", "[unit][midi]") {
     checkVector(MidiEvent::noteOff(ch(1), 60, 0), {0x80, 0x3C, 0x00});
-    const auto first = MidiEncoder{}.encode(MidiEvent::noteOn(ch(1), 60, 100).value());
-    const auto second = MidiEncoder{}.encode(MidiEvent::noteOn(ch(1), 61, 100).value());
-    REQUIRE(first.ok());
-    REQUIRE(second.ok());
-    CHECK(toVector(second.value()) == Bytes{0x90, 0x3D, 0x64});  // the status byte is repeated
+}
+
+TEST_CASE("One codec never uses running status", "[unit][midi]") {
+    const Midi1Codec codec;  // the same object encodes every event below
+    const auto encode = [&codec](const MidiEvent::Made& made) {
+        REQUIRE(made.ok());
+        const auto r = codec.encode(made.value());
+        REQUIRE(r.ok());
+        return toVector(r.value());
+    };
+    CHECK(encode(MidiEvent::noteOn(ch(1), 60, 100)) == Bytes{0x90, 0x3C, 0x64});
+    CHECK(encode(MidiEvent::noteOn(ch(1), 61, 100)) == Bytes{0x90, 0x3D, 0x64});
+    CHECK(encode(MidiEvent::controlChange(ch(1), 7, 100)) == Bytes{0xB0, 0x07, 0x64});
+    CHECK(encode(MidiEvent::noteOn(ch(1), 62, 100)) == Bytes{0x90, 0x3E, 0x64});
+    CHECK(encode(MidiEvent::controlChange(ch(1), 7, 101)) == Bytes{0xB0, 0x07, 0x65});
 }
 
 TEST_CASE("EncodedBytes holds kEncodedBytesCapacity bytes", "[unit][midi]") {
