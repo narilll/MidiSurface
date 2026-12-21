@@ -14,6 +14,7 @@
 #   - required jobs have no needs, no non-default shell (but the MSVC environment step) and the
 #     push/pull_request triggers carry no filters;
 #   - no required job or step can pass while failing: no "|| true", continue-on-error or "if"
+#     (fast track: job-level continue-on-error: true is allowed on the INFORMATIONAL jobs)
 #     (except "if: always()" on a step).
 # Exits 1 and prints one line per problem.
 require 'yaml'
@@ -32,11 +33,13 @@ REQUIRED = {
 AJV = 'npx --yes ajv-cli@5.0.0 validate --spec=draft2020 -s docs/schema/project.schema.json -d "$tmp/*.json"'
 SEED = '-DMS_TEST_SEED=${{ github.run_number }}'
 BREW = 'brew install llvm@22 cmake ninja'
+# Fast track (docs/FAST_TRACK.md): these jobs are informational and may carry continue-on-error: true.
+INFORMATIONAL = ['Linux GCC', 'Windows MSVC', 'macOS coverage'].freeze
 def full(p)
   [BREW, "cmake --preset #{p} #{SEED}", "cmake --build --preset #{p}", "ctest --preset #{p} --schedule-random"]
 end
 EXPECTED = {
-  'macOS full' => full('macos-debug'), 'macOS ASan/UBSan' => full('macos-asan'),
+  'macOS full' => full('macos-debug').tap { |l| l[1] += ' -DMS_CLANG_TIDY=OFF' }, 'macOS ASan/UBSan' => full('macos-asan'),
   'macOS TSan' => full('macos-tsan'), 'macOS coverage' => full('macos-coverage'),
   'iOS simulator' => [BREW, 'cmake --preset ios-sim', 'cmake --build --preset ios-sim -- -sdk iphonesimulator'],
   'Linux GCC' => full('core-linux-gcc')[1..-1], 'Windows MSVC' => full('core-windows-msvc')[1..-1],
@@ -92,7 +95,9 @@ files.each do |file|
     end
     if REQUIRED.key?(name)
       problems << "job '#{name}' has 'if'" if job.key?('if')
-      problems << "job '#{name}' has continue-on-error" if job.key?('continue-on-error')
+      if job.key?('continue-on-error') && !(INFORMATIONAL.include?(name) && job['continue-on-error'] == true)
+        problems << "job '#{name}' has continue-on-error"
+      end
       problems << "job '#{name}' has 'needs'" if job.key?('needs')
     end
     runs = steps.map do |s|

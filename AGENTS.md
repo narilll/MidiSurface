@@ -19,6 +19,8 @@ One session, one task.
 7. **Update** the task's status-register row, and every document describing a behaviour, interface or name you changed. Done when: searching `docs/` for each changed name finds only current descriptions.
 8. **Commit and report** (section 5): what was done, the command output proving each agent criterion, what waits for the owner, with file paths. Done when: the report holds all three.
 
+While [docs/FAST_TRACK.md](docs/FAST_TRACK.md) is in force, work packages follow it instead of steps 3 to 8.
+
 ## 3. Stop and ask
 
 Set the task to `blocked`, note the question, propose the change (document, section, lines) and wait for the owner when:
@@ -55,6 +57,7 @@ Set the task to `blocked`, note the question, propose the change (document, sect
 | [ROADMAP.md](docs/ROADMAP.md) | gate fallbacks §7, task states §9 | when a gate outcome or owner decision changes the plan |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | modules, matrix, ports, threading, recipes, build, ADRs | before touching a module or adding a type, port or adapter |
 | [TESTING.md](docs/TESTING.md) | test kinds, doubles, commands, gates §13, device scenarios §14 | when writing tests; when **Verified by** names a device scenario or gate |
+| [FAST_TRACK.md](docs/FAST_TRACK.md) | ground rules of the owner-approved fast track, its departures and debts | while it is in force |
 | [PRD.md](docs/PRD.md) | requirements, glossary §5, releases §6 | when a requirement's wording or a term is in question |
 | [DATA_MODEL.md](docs/DATA_MODEL.md) | file format, migrations §10, validation §11 | before changing a JSON field or writing a migration |
 | [MIDI_SPEC.md](docs/MIDI_SPEC.md) | encoding, feedback, learn, test vectors | when a task touches MIDI bytes or value conversion |

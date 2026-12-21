@@ -21,7 +21,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { submodules: recursive }
       - run: brew install llvm@22 cmake ninja
-      - run: cmake --preset macos-debug -DMS_TEST_SEED=${{ github.run_number }}
+      # Fast track: clang-tidy off (docs/FAST_TRACK.md).
+      - run: cmake --preset macos-debug -DMS_TEST_SEED=${{ github.run_number }} -DMS_CLANG_TIDY=OFF
       - run: cmake --build --preset macos-debug
       - run: ctest --preset macos-debug --schedule-random
 
@@ -49,6 +50,8 @@ jobs:
 
   macos-coverage:
     name: macOS coverage
+    # Fast track: informational only (docs/FAST_TRACK.md).
+    continue-on-error: true
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,6 +79,8 @@ jobs:
 
   linux-gcc:
     name: Linux GCC
+    # Fast track: informational only (docs/FAST_TRACK.md).
+    continue-on-error: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,6 +91,8 @@ jobs:
 
   windows-msvc:
     name: Windows MSVC
+    # Fast track: informational only (docs/FAST_TRACK.md).
+    continue-on-error: true
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

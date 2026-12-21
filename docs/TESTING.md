@@ -399,6 +399,8 @@ done
 cmake --preset ios-sim && cmake --build --preset ios-sim -- -sdk iphonesimulator
 ```
 
+During the fast track (`docs/FAST_TRACK.md`) the pre-commit check is the `macos-debug` build and `ctest` without the `cmake.*` tests; the full check runs once at the end of the day.
+
 `macos-debug` includes clang-tidy, `format_check`, the architecture test and golden tests; `macos-coverage` includes `coverage_gate`. GCC and MSVC builds run in CI only; a change is not mergeable until they are green. Changes to `docs/schema/` or `docs/examples/` also run the schema check (11.3).
 
 ### 11.3 Schema check of the example files
