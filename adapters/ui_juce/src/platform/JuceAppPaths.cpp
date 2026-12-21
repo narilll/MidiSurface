@@ -15,7 +15,14 @@ JuceAppPaths::JuceAppPaths() {
 #else
     const auto base = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
 #endif
-    const auto root = base.getChildFile("MidiSurface");
+    auto root = base.getChildFile("MidiSurface");
+#if JUCE_DEBUG
+    // MS_DEBUG_DATA=<dir> (debug builds): screenshot runs use a scratch library, never the user's.
+    if (const auto dir = juce::SystemStats::getEnvironmentVariable("MS_DEBUG_DATA", {});
+        dir.isNotEmpty()) {
+        root = juce::File(dir);
+    }
+#endif
     root_ = std::filesystem::path(root.getFullPathName().toStdString());
     for (const auto* name : {"Projects", "State", "Settings", "Logs"}) {
         (void)root.getChildFile(name).createDirectory();
