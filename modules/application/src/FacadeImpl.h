@@ -10,6 +10,7 @@
 #include "ms/editing/DocumentHistory.h"
 
 #include <chrono>
+#include <cstdint>
 #include <deque>
 #include <memory>
 #include <optional>
@@ -46,6 +47,7 @@ struct AppFacade::Impl {
     RouterSink sink;
     control_engine::Engine engine;
     foundation::Connection routerChanged;
+    foundation::Connection networkChanged;
 
     Mode mode = Mode::library;
     std::optional<editing::DocumentHistory> history;
@@ -60,6 +62,26 @@ struct AppFacade::Impl {
     std::deque<Notice> notices;
     std::optional<editing::Clipboard> clipboard;
     FeatureState features;
+
+    // Devices and runtime state (R2-04, AppFacade.cpp).
+    storage::DeviceSettings settings;  // loaded once at construction, written through
+    std::uint32_t epoch = 0;           // the Router's connectionEpoch last seen
+    bool selecting = false;            // the facade itself is changing the Router's selection
+    std::optional<foundation::TimePoint> valuesChangedSince;  // first value change not in the state
+
+    // The open project's stored endpoints of its default port; null: no project or none stored.
+    storage::PortEndpoints* mapping();
+    // Selects the mapping of the open project, else the default endpoints.
+    void applyEndpoints();
+    // After the Router matched a selection by name: the stored ref takes its identifier.
+    void rematch();
+    // Stores the Router's current selection as the open project's mapping (no project: default).
+    void storeSelection(bool input);
+    foundation::Result<void> saveSettings();
+    // A new connection epoch makes the next value of every binding send (MIDI_SPEC §9.2).
+    void checkEpoch();
+    void restoreState();  // values and page of the open project (DATA_MODEL §9.1)
+    void saveState();
 
     // Feature hooks (R2-05, FacadeFeatures.cpp). onOutbound: every message the engine sends,
     // before the Router; onInbound: every drained inbound event (frame(), with or without a
@@ -110,7 +132,9 @@ struct AppFacade::Impl {
             dirtySince = deps.clock.now();
             if (!saveFailing) {
                 notice(Notice::Severity::error,
-                       "Could not save the project: " + result.error().message);
+                       "Changes can't be saved: " + result.error().message +
+                           ". They are kept while the app is open.",
+                       "saveFailed");
             }
             saveFailing = true;
             return result;
