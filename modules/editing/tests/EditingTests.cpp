@@ -9,7 +9,6 @@ using namespace ms::model;
 using ms::registry::ChannelKind;
 using ms::registry::ControlTypeDefinition;
 using ms::registry::ControlTypeRegistry;
-using ms::registry::PropertyDescriptor;
 using ms::registry::PropertyType;
 
 namespace {
@@ -180,7 +179,7 @@ TEST_CASE("editing: SetProperty, SetStyleColor, Rename, SetBindings", "[unit][ed
     CHECK(control(p).name == "Knob 1");
     CHECK_FALSE(RenameControlCommand{ControlId{"zz"}, "x"}.apply(p).ok());
 
-    Binding b{BindingId{"n"}, "value", Direction::out, PitchBendSpec{}, {}};
+    Binding const b{BindingId{"n"}, "value", Direction::out, PitchBendSpec{}, {}};
     r = SetBindingsCommand{kKnob, {b, b}}.apply(p);
     REQUIRE(r.ok());
     CHECK(control(r.value()).bindings.size() == 2);

@@ -58,7 +58,7 @@ std::vector<std::string> allIds(const Project& p) {
 }  // namespace
 
 TEST_CASE("editing: AddPage adds an empty layout per variant", "[unit][editing]") {
-    Project p = newProject("T");
+    Project const p = newProject("T");
     const auto out = AddPageCommand(PageId{"page-2"}, "  Two  ").apply(p);
     REQUIRE(out.ok());
     REQUIRE(out.value().pages.size() == 2);
@@ -121,7 +121,7 @@ TEST_CASE("editing: reorder keeps page ids", "[unit][editing]") {
 }
 
 TEST_CASE("editing: page commands undo and redo through history", "[unit][editing]") {
-    ms::registry::ControlTypeRegistry types;
+    ms::registry::ControlTypeRegistry const types;
     DocumentHistory h{newProject("T"), types};
     REQUIRE(h.apply(AddPageCommand{PageId{"p2"}, "Two"}).ok());
     CHECK(h.current().pages.size() == 2);
@@ -132,7 +132,7 @@ TEST_CASE("editing: page commands undo and redo through history", "[unit][editin
 }
 
 TEST_CASE("editing: grid and fit", "[unit][editing]") {
-    Project p = newProject("T");
+    Project const p = newProject("T");
     for (const int size : {4, 8, 16, 24}) {
         CHECK(SetGridCommand(kVariant, {size, false}).apply(p).value().layoutVariants[0].grid ==
               GridSpec{size, false});
@@ -144,7 +144,7 @@ TEST_CASE("editing: grid and fit", "[unit][editing]") {
           FitMode::stretch);
     CHECK_FALSE(SetFitCommand(LayoutVariantId{"nope"}, FitMode::stretch).apply(p).ok());
     // undoable
-    ms::registry::ControlTypeRegistry types;
+    ms::registry::ControlTypeRegistry const types;
     DocumentHistory h{p, types};
     REQUIRE(h.apply(SetGridCommand{kVariant, {16, true}}).ok());
     h.undo();
