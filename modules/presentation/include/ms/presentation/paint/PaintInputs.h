@@ -1,0 +1,45 @@
+#pragma once
+
+#include "ms/design/Theme.h"
+#include "ms/foundation/Geometry.h"
+#include "ms/presentation/paint/DrawList.h"
+
+#include <array>
+#include <cstdint>
+#include <string>
+
+namespace ms::presentation {
+
+// Painter inputs (ARCHITECTURE.md §7.4). Fast track: StaticPaintInput has no sizeClass, variant or
+// colourMode. They name no model or registry type. Lengths in control-local pt. Thread: main.
+
+enum class ControlVisualState : std::uint8_t { idle, touched, feedback };
+
+struct StaticPaintInput {
+    foundation::Size size;                         // the control's frame
+    const design::ResolvedTheme* theme = nullptr;  // never null when painted
+    design::SlotColours slot;                      // style.color resolved
+    design::Rgba textColour;  // label control: style.color or color.text.primary; others primary
+    design::Rgba backdrop;    // color.surface.base or the enclosing group's fill
+    std::string label;        // label row text, group title or label text; "" = none
+    FontSpec labelFont;
+    FontSpec valueFont;
+    TextAlign align = TextAlign::left;  // label control (style.align); others left
+    std::string anatomy;     // value of ControlPainter::anatomyProperty ("vertical", "toggle", ...)
+    bool showValue = false;  // style.showValue resolved with the type's default
+    bool hasInboundBinding = false;  // any binding with direction in or inout
+    friend bool operator==(const StaticPaintInput&, const StaticPaintInput&) = default;
+};
+
+struct DynamicPaintInput {
+    const StaticPaintInput* control = nullptr;  // the same control's static input, never null
+    std::array<float, 2> position{0.F, 0.F};    // 0-1: [0] value or x, [1] y; drum pad [0] velocity
+    ControlVisualState state = ControlVisualState::idle;  // never feedback while touched
+    std::string valueText;     // formatted by presentation; "" = not drawn; xyPad: "X64 Y100"
+    bool fineAdjust = false;   // fast track: always false
+    float pressHighlight = 0;  // button: position[0] (fast track: no fades)
+    float padLevel = 0;        // drum pad: position[0] (fast track: no decay)
+    friend bool operator==(const DynamicPaintInput&, const DynamicPaintInput&) = default;
+};
+
+}  // namespace ms::presentation
