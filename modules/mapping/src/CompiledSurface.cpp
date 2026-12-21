@@ -32,8 +32,8 @@ namespace {
 
 struct Resolved {
     TargetKind kind;
-    std::uint8_t channel;  // 0 = project default
-    std::uint8_t number;
+    std::uint8_t channel{};  // 0 = project default
+    std::uint8_t number{};
     RangeMapping range;
 };
 

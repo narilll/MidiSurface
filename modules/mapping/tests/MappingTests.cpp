@@ -179,6 +179,7 @@ TEST_CASE("mapping: compile orders, channels, ranges and directions", "[unit][ma
 
     // outgoing: channel then binding order; "bx" is in-only and excluded
     std::vector<std::string> ids;
+    ids.reserve(s.outgoing.size());
     for (const auto& o : s.outgoing) {
         ids.push_back(s.bindings[o.binding].id.value());
     }
