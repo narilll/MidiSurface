@@ -458,7 +458,7 @@ TEST_CASE("editor: a new binding takes the lowest unused controller or note", "[
     CHECK(n.message == model::BindingTarget{model::NoteSpec{std::nullopt, 36}});
 }
 
-// ---- Through AppFacade: these reach the WP-08 contract stub until it lands. ----
+// ---- Through AppFacade. ----
 
 namespace {
 
