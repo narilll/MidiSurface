@@ -223,16 +223,37 @@ struct Engine::Impl {
         }
     }
 
+    // The new outgoing binding with `old`'s binding id and an unchanged target, if any.
+    [[nodiscard]] const mapping::OutgoingBinding*
+    sameTarget(const mapping::OutgoingBinding& old, const mapping::CompiledSurface& next) const {
+        const auto& id = compiled()->bindings[old.binding];
+        for (const auto& b : next.outgoing) {
+            if (next.bindings[b.binding] == id && b.port == old.port && b.kind == old.kind &&
+                b.midiChannel == old.midiChannel && b.number == old.number &&
+                b.range == old.range) {
+                return &b;
+            }
+        }
+        return nullptr;
+    }
+
     void publish(EngineSnapshot next) {
         const bool sameProject =
             snapshot.project && next.project && snapshot.project->id == next.project->id;
         const auto* oldCompiled = compiled();
 
-        // Project close or switch: note off for every note left on (MIDI_SPEC.md §13).
-        if (!sameProject && oldCompiled != nullptr) {
+        // A binding's state carries over only to the same binding id with the same outgoing
+        // target; everything else starts fresh, and a note it left on gets its note off
+        // (MIDI_SPEC.md §13): project close or switch, binding deleted or retargeted.
+        std::vector<BindingState> states(next.compiled ? next.compiled->bindings.size() : 0);
+        if (oldCompiled != nullptr) {
             const auto now = clock.now();
             for (const auto& b : oldCompiled->outgoing) {
-                if (b.kind == mapping::TargetKind::note && bindings[b.binding].noteOn) {
+                const auto* carried =
+                    sameProject && next.compiled ? sameTarget(b, *next.compiled) : nullptr;
+                if (carried != nullptr) {
+                    states[carried->binding] = bindings[b.binding];
+                } else if (b.kind == mapping::TargetKind::note && bindings[b.binding].noteOn) {
                     bindings[b.binding].noteOn = false;
                     sendNoteOff(b, now);
                 }
@@ -286,18 +307,6 @@ struct Engine::Impl {
                 store->set(i, values->value(*old), values->origin(*old));
             } else {
                 store->set(i, info.defaultValue, ValueOrigin::preset());
-            }
-        }
-
-        std::vector<BindingState> states(next.compiled ? next.compiled->bindings.size() : 0);
-        if (sameProject && oldCompiled != nullptr) {
-            for (std::size_t i = 0; i < states.size(); ++i) {
-                const auto& id = next.compiled->bindings[i];
-                const auto& ob = oldCompiled->bindings;
-                const auto it = std::find(ob.begin(), ob.end(), id);
-                if (it != ob.end()) {
-                    states[i] = bindings[static_cast<std::size_t>(it - ob.begin())];
-                }
             }
         }
 
@@ -398,6 +407,7 @@ struct Engine::Impl {
                 if (in.event.kind == midi::MessageKind::noteOn && raw > 0) {
                     v = m.range.toNormalised(static_cast<std::uint16_t>(raw));
                 }
+                bindings[m.binding].noteOn = v > 0;  // the note follows v (MIDI_SPEC.md §6.1)
             } else {
                 v = m.range.toNormalised(static_cast<std::uint16_t>(raw));
                 bindings[m.binding].lastRaw = raw;

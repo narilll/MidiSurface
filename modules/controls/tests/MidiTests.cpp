@@ -354,3 +354,70 @@ TEST_CASE("midi: a project compiled by mapping plays end to end", "[unit][contro
     engine.applyIncoming({MidiEvent::controlChange(ch1, 7, 0).value(), kMain});
     CHECK(engine.live(model::ControlId{"f"}).positions[0] == 0);
 }
+
+TEST_CASE("midi: an edit that deletes or retargets an on note sends its note off",
+          "[unit][controls][needs:WP-04]") {
+    Rig r;
+    r.add(control("t", "button", {{"behavior", std::string{"toggle"}}}));
+    r.bind("t", "value", Direction::out, TargetKind::note, 1, 60);
+    r.publish();
+    r.down("t");
+    r.up("t");
+    CHECK(r.sink.take() == "90 3C 7F");
+
+    r.pending[0].number = 61;  // same binding id, new note
+    r.publish();
+    CHECK(r.sink.take() == "80 3C 40");
+
+    r.down("t");  // toggles off: nothing is on any more
+    r.up("t");
+    r.down("t");
+    r.up("t");
+    CHECK(r.sink.take() == "90 3D 7F");
+    r.pending.clear();  // binding deleted
+    r.publish();
+    CHECK(r.sink.take() == "80 3D 40");
+}
+
+TEST_CASE("midi: a retargeted cc does not dedup against the old target's last value",
+          "[unit][controls][needs:WP-04]") {
+    Rig r;
+    r.add(control("f", "fader"));
+    r.bind("f", "value", Direction::out, TargetKind::cc, 1, 7);
+    r.publish();
+    r.down("f", 0, faderY(64), 1, kFader);
+    r.up("f", 0, faderY(64), 1, kFader);
+    CHECK(r.sink.take() == "B0 07 40");
+    r.publish();  // unchanged target: the state carries, dedup holds
+    r.down("f", 0, faderY(64), 1, kFader);
+    r.up("f", 0, faderY(64), 1, kFader);
+    CHECK(r.sink.take().empty());
+    r.pending[0].number = 8;
+    r.publish();
+    r.down("f", 0, faderY(64), 1, kFader);
+    r.up("f", 0, faderY(64), 1, kFader);
+    CHECK(r.sink.take() == "B0 08 40");
+}
+
+TEST_CASE("midi: inbound note on and off move the note state of an inout note binding",
+          "[unit][controls][needs:WP-04]") {
+    Rig r;
+    r.add(control("t", "button", {{"behavior", std::string{"toggle"}}}));
+    r.bind("t", "value", Direction::inout, TargetKind::note, 1, 60);
+    r.publish();
+    r.down("t");
+    r.up("t");
+    CHECK(r.sink.take() == "90 3C 7F");
+    r.receive(MidiEvent::noteOff(ch1, 60, 64));
+    CHECK(r.value("t") == 0);
+    r.down("t");
+    r.up("t");
+    CHECK(r.sink.take() == "90 3C 7F");
+
+    r.receive(MidiEvent::noteOff(ch1, 60, 64));
+    r.receive(MidiEvent::noteOn(ch1, 60, 127));
+    CHECK(r.value("t") == 1);
+    r.down("t");
+    r.up("t");
+    CHECK(r.sink.take() == "80 3C 40");
+}
