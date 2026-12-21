@@ -63,6 +63,7 @@ void MainWindow::showMode() {
     setContentOwned(view, !shown_);
     if (shown_) {
         view->setBounds(size.withZeroOrigin());
+        view->grabKeyboardFocus();  // the editor's shortcuts work without a first click
     }
     shown_ = true;
 }

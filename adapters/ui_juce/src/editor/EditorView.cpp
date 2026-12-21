@@ -410,6 +410,10 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         viewport.setViewedComponent(panel.release(), true);
         viewport.setViewPosition(0, scroll);
         canvas.repaint();
+        // The rebuild deletes a focused inspector field; keep ⌘Z and Delete reaching the view.
+        if (juce::Component::getCurrentlyFocusedComponent() == nullptr) {
+            view.grabKeyboardFocus();
+        }
     }
 
     EditorView& view;
