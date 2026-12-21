@@ -10,6 +10,15 @@ if(MS_BUNDLE_ID STREQUAL "")
 endif()
 set(MS_APP_VERSION "0.0.1")
 
+# The bundled typefaces (ADR-20, SIL OFL 1.1; licences beside them): BinaryData target ms_fonts,
+# header <MsFonts.h>, linked privately by `app` (matrix row). Generated code: no clang-tidy.
+juce_add_binary_data(ms_fonts HEADER_NAME MsFonts.h NAMESPACE MsFonts SOURCES
+    resources/fonts/BarlowSemiCondensed-Medium.ttf
+    resources/fonts/BarlowSemiCondensed-SemiBold.ttf
+    resources/fonts/JetBrainsMono-Medium.ttf
+    resources/fonts/JetBrainsMono-Bold.ttf)
+set_target_properties(ms_fonts PROPERTIES CXX_CLANG_TIDY "" POSITION_INDEPENDENT_CODE ON)
+
 # The composition root as the matrix module `app` (library ms_app); the executable only adds `main`.
 # JUCE comes through ms_juce (matrix row); nothing here compiles a JUCE module.
 ms_add_module(NAME app)

@@ -72,7 +72,7 @@ TEST_CASE("knob: absolute touch follows the angle and never passes the gap", "[u
     Rig r;
     r.add(control("k", "knob", {{"touchMode", std::string{"absolute"}}}));
     r.publish();
-    const foundation::Size size{88, 106};  // dial centre (44, 44)
+    const foundation::Size size{88, 104};  // dial centre (44, 44) above the 16 pt value row
     r.down("k", 44, 0, 1, size);           // 12 o'clock
     CHECK(r.value("k") == Approx(0.5));
     r.move("k", 88, 44, 1, size);  // 3 o'clock

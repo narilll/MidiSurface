@@ -22,16 +22,28 @@ namespace ms::ui_juce {
 //   "ms.variant": "primary" (accent fill), "secondary" (chrome fill, border), "tinted" (accent
 //                 dim fill, accent text), "ghost" (no fill; toggled: pressed fill, accent text);
 //                 absent: a raised rounded button in the button's own colours;
-//   "ms.radius":  a radius token; absent: a pill (variants) or radius.md;
+//   "ms.radius":  a radius token; absent: radius.sm (variants) or radius.md;
 //   "ms.dot":     a colour token of the status dot drawn before the text.
 void setLook(juce::Button& b, const char* variant, const char* radiusToken = nullptr);
 void setDot(juce::Button& b, const char* colourToken);  // nullptr removes the dot
 
-// The app's look: token colours for buttons, menus, alerts and scroll bars. Installed as the
-// default look and feel by the composition root.
+// The bundled faces (DESIGN_SYSTEM §6.1, ADR-20), loaded by the composition root. A null face
+// falls back to the system one.
+struct Typefaces {
+    juce::Typeface::Ptr legend;        // type.family.legend, medium (Barlow Semi Condensed 500)
+    juce::Typeface::Ptr legendStrong;  // semibold (600): the bold style
+    juce::Typeface::Ptr value;         // type.family.value, medium (JetBrains Mono 500)
+    juce::Typeface::Ptr valueStrong;   // bold (700): the bold style
+};
+
+// The app's look: token colours for buttons, menus, alerts and scroll bars, and the bundled faces
+// for every font (the default sans-serif is the legend face, kValueFamily the value face).
+// Installed as the default look and feel by the composition root.
 class MsLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
-    explicit MsLookAndFeel(const design::ResolvedTheme& theme);
+    MsLookAndFeel(const design::ResolvedTheme& theme, Typefaces faces);
+
+    juce::Typeface::Ptr getTypefaceForFont(const juce::Font& font) override;
 
     void drawButtonBackground(juce::Graphics& g, juce::Button& b, const juce::Colour& background,
                               bool highlighted, bool down) override;
@@ -46,6 +58,7 @@ public:
 
 private:
     const design::ResolvedTheme& theme_;
+    Typefaces faces_;
 };
 
 }  // namespace ms::ui_juce

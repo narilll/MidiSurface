@@ -317,17 +317,19 @@ TEST_CASE("application: a new knob on CC 3 sends 0 at its minimum and rises cloc
     CHECK(rig.app->live(id).positions[0] == Catch::Approx(larger / 127.0).margin(0.01));
 
     // Absolute: the start of the arc (7:30) sends 0, the end (4:30) sends 127.
+    // Dial centre: below the 18 pt legend row, above the 16 pt value row (DESIGN_SYSTEM §11.1).
+    constexpr float cy = 18 + ((106 - 18 - 16) / 2);
     rig.app->enterEdit();
     REQUIRE(rig.app->execute(editing::SetPropertyCommand{id, "touchMode", std::string{"absolute"}})
                 .ok());
     rig.app->enterPerformance();
-    at(PointerPhase::down, 44 - 30, 44 + 30);
+    at(PointerPhase::down, 44 - 30, cy + 30);
     CHECK(value() == 0);
-    at(PointerPhase::move, 44 + 30, 44 + 30);  // through the gap: stays 0
-    at(PointerPhase::up, 44 + 30, 44 + 30);
-    at(PointerPhase::down, 44 + 30, 44 + 30);
+    at(PointerPhase::move, 44 + 30, cy + 30);  // through the gap: stays 0
+    at(PointerPhase::up, 44 + 30, cy + 30);
+    at(PointerPhase::down, 44 + 30, cy + 30);
     CHECK(value() == 127);
-    at(PointerPhase::up, 44 + 30, 44 + 30);
+    at(PointerPhase::up, 44 + 30, cy + 30);
 
     // Feedback: CC 3 = 0 shows the knob at its minimum.
     rig.deliver({0xB0, 0x03, 0x00});
@@ -339,11 +341,11 @@ TEST_CASE("application: a new knob on CC 3 sends 0 at its minimum and rises cloc
     rig.app->enterEdit();
     REQUIRE(rig.app->execute(editing::SetPropertyCommand{id, "invert", true}).ok());
     rig.app->enterPerformance();
-    at(PointerPhase::down, 44 + 30, 44 + 30);  // the end first, so the start is a change
-    at(PointerPhase::up, 44 + 30, 44 + 30);
-    at(PointerPhase::down, 44 - 30, 44 + 30);
+    at(PointerPhase::down, 44 + 30, cy + 30);  // the end first, so the start is a change
+    at(PointerPhase::up, 44 + 30, cy + 30);
+    at(PointerPhase::down, 44 - 30, cy + 30);
     CHECK(value() == 127);
-    at(PointerPhase::up, 44 - 30, 44 + 30);
+    at(PointerPhase::up, 44 - 30, cy + 30);
 }
 
 namespace {
@@ -393,6 +395,19 @@ TEST_CASE("application: the seeded MIDI Mixer has the MIDImix layout and map",
     CHECK(number(project, "mute-3") == 7);
     CHECK(number(project, "rec-8") == 24);
     CHECK(number(project, "solo") == 27);
+    const auto colour = [&](const char* id) {
+        for (const auto& c : project.pages.front().controls) {
+            if (c.id.value() == id) {
+                return c.style.color.value_or("");
+            }
+        }
+        return std::string{};
+    };
+    CHECK(colour("knob-1-a") == "palette.amber");  // Night Desk U1
+    CHECK(colour("mute-3") == "palette.yellow");
+    CHECK(colour("rec-8") == "palette.red");
+    CHECK(colour("fader-5") == "palette.white");
+    CHECK(colour("solo") == "palette.blue");
 
     const auto& variant = project.layoutVariants.front();
     const auto& placements = project.pages.front().layouts.front().second.placements;
@@ -436,12 +451,16 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
                              project.pages[page].controls.end(),
                              [&](const model::Control& c) { return c.type == type; });
     };
-    CHECK(project.pages[0].controls.size() == 9 + 8 + 4 + 1 + 4 + 1 + 6);  // incl. 6 group labels
+    // 6 section legends (groups) and the crossfader's end legends A and B (labels)
+    CHECK(project.pages[0].controls.size() == 9 + 8 + 4 + 1 + 4 + 1 + 6 + 2);
+    CHECK(count(0, "group") == 6);
     CHECK(count(0, "button") == 13);
     CHECK(count(0, "knob") == 8);
     CHECK(count(0, "fader") == 5);
-    CHECK(project.pages[1].controls.size() == 8 * 7);
-    CHECK(project.pages[2].controls.size() == 6);  // keys, drums, 2 faders, 2 labels
+    // U6: 8 strips of 7 controls, a strip number each, 8 row legends in the gutter
+    CHECK(project.pages[1].controls.size() == (8 * 7) + 8 + 8);
+    CHECK(count(1, "label") == 16);
+    CHECK(project.pages[2].controls.size() == 6);  // keys, drums, 2 faders, 2 legends
 
     // Every binding is on channel 2; each CC is used once, outside 0-13, 64-69 and 120-127,
     // except CC 1 on "Mod".
@@ -500,6 +519,29 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
             }
         }
     }
+    // Function colours (Night Desk U1) and the de-duplicated Tracks page (U6).
+    std::map<std::string, const model::Control*> named;
+    for (const auto& page : project.pages) {
+        for (const auto& c : page.controls) {
+            named[c.name] = &c;
+        }
+    }
+    const auto colour = [&](const char* name) { return named.at(name)->style.color.value_or(""); };
+    CHECK(colour("Play") == "palette.green");
+    CHECK(colour("Stop") == "palette.white");
+    CHECK(colour("Rec") == "palette.red");
+    CHECK(colour("Macro 1") == "palette.amber");
+    CHECK(colour("Delay") == "palette.teal");
+    CHECK(colour("Filter pad") == "palette.teal");
+    CHECK(colour("Master") == "palette.white");
+    CHECK(colour("Send A 3") == "palette.violet");
+    CHECK(colour("Mute 4") == "palette.yellow");
+    CHECK(colour("Solo 5") == "palette.blue");
+    CHECK(colour("Arm 6") == "palette.red");
+    CHECK(colour("Keys") == "palette.orange");
+    CHECK(named.at("Pan 1")->props.find("label") == nullptr);
+    CHECK(named.at("Volume 8")->props.find("label") == nullptr);
+
     // Placements stay on the canvas and apart, page by page.
     const auto& v = project.layoutVariants.front();
     for (const auto& page : project.pages) {

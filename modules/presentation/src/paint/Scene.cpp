@@ -15,14 +15,14 @@ using model::Control;
 
 struct Entry {
     const Control* control = nullptr;
-    bool inGroup = false;  // backdrop is the enclosing group's fill
+    bool inGroup = false;  // backdrop is the enclosing `filled` group's fill
 };
 
 void collect(const std::vector<Control>& controls, bool inGroup,
              std::map<std::string, Entry, std::less<>>& out) {
     for (const auto& c : controls) {
         out[c.id.value()] = Entry{&c, inGroup};
-        collect(c.children, inGroup || c.type == "group", out);
+        collect(c.children, inGroup || (c.type == "group" && c.style.variant == "filled"), out);
     }
 }
 
@@ -168,21 +168,26 @@ SurfaceScene buildScene(const SceneRequest& request) {
         s.label = text(*def, c, isLabel ? "text" : "label");
         // Size class of §6.4 from the smaller side of the body (the frame minus the label row).
         const float body = std::min(s.size.width, s.size.height - 18.F);
-        const int cls = body < 72.F ? 0 : (body < 160.F ? 1 : 2);
+        const auto cls = static_cast<std::size_t>(body < 72.F ? 0 : (body < 160.F ? 1 : 2));
         constexpr std::array<float, 3> kLabelSize{11.F, 12.F, 13.F};
-        constexpr std::array<float, 3> kValueSize{12.F, 15.F, 17.F};
+        constexpr std::array<float, 3> kButtonSize{12.F, 14.F, 14.F};
+        constexpr std::array<float, 3> kValueSize{12.F, 13.F, 15.F};
+        const float caps = theme.number("type.tracking.caps");
         if (isLabel) {
             s.labelFont = withStyle(theme, c, {theme.number("type.size.md"), FontWeight::medium});
         } else if (c.type == "group") {
-            s.labelFont =
-                withStyle(theme, c, {theme.number("type.size.2xs"), FontWeight::semibold});
-        } else {
             s.labelFont = withStyle(
-                theme, c, {kLabelSize.at(static_cast<std::size_t>(cls)), FontWeight::medium});
+                theme, c,
+                {theme.number("type.size.xs"), FontWeight::semibold, FontFamily::legend, caps});
+        } else {
+            const float size = c.type == "button" ? kButtonSize.at(cls) : kLabelSize.at(cls);
+            s.labelFont =
+                withStyle(theme, c, {size, FontWeight::semibold, FontFamily::legend, caps});
         }
-        s.valueFont = withStyle(
-            theme, c, {kValueSize.at(static_cast<std::size_t>(cls)), FontWeight::semibold});
+        s.valueFont =
+            withStyle(theme, c, {kValueSize.at(cls), FontWeight::medium, FontFamily::value, 0});
         s.align = isLabel ? alignFrom(c.style.align) : TextAlign::left;
+        s.variant = c.style.variant.value_or("");
         if (!painter->anatomyProperty.empty() && hasProp(*def, painter->anatomyProperty)) {
             s.anatomy = text(*def, c, painter->anatomyProperty);
         }

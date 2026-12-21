@@ -3,6 +3,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+
 using namespace ms::presentation;
 using namespace ms::presentation::testing;
 
@@ -28,89 +30,120 @@ std::string stat(const Spec& c) {
 
 TEST_CASE("paint: Knob snapshots", "[unit][presentation]") {
     const Spec c{"knob", "", 88, 106, "Cut"};
-    CHECK(stat(c) == R"(rect 0 0 88 106 fill #0E0F12
-ellipse 11.04 11.04 65.92 65.92 fill #1A1C21
-arc 44 44 r40.48 -2.36 2.36 stroke #2C3038 7.04
-text 0 88 88 18 "Cut" 12 medium #ECEEF2 center
+    CHECK(stat(c) == R"(rect 0 0 88 106 fill #121211
+arc 44 54 r33.12 -2.36 2.36 stroke #2A2A27 5.76
+ellipse 17.76 27.76 52.48 52.48 fill #1C1C1A
+ellipse 18.26 28.26 51.48 51.48 stroke #36352F 1
+text 0 0 88 18 "CUT" 12 medium #ECE8DC center
 )");
-    CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(ellipse 9.86 67.1 11.04 11.04 fill #ECEEF2
-text 0 32.75 88 22.5 "64" 15 semibold #ECEEF2 center
+    CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(line 37.51 60.49 27.3 70.7 stroke #ECE8DC 3
+text 0 90 88 16 "64" 15 semibold #938E83 center
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::idle) == R"(arc 44 44 r40.48 -2.36 0 stroke #38C8F0 7.04
-ellipse 38.48 -2 11.04 11.04 fill #ECEEF2
-text 0 32.75 88 22.5 "64" 15 semibold #ECEEF2 center
+    CHECK(dyn(c, 0.5F, ControlVisualState::idle) == R"(arc 44 54 r33.12 -2.36 0 stroke #38C8F0 5.76
+line 44 44.82 44 30.38 stroke #ECE8DC 3
+text 0 90 88 16 "64" 15 semibold #938E83 center
 )");
     CHECK(dyn(c, 0.5F, ControlVisualState::touched) ==
-          R"(arc 44 44 r40.48 -2.36 0 stroke #6AD6F4 7.04
-ellipse 35.72 -4.76 16.56 16.56 fill #ECEEF2
-text 0 32.75 88 22.5 "64" 15 semibold #ECEEF2 center
+          R"(arc 44 54 r33.12 -2.36 0 stroke #6AD6F4 5.76
+line 44 44.82 44 30.38 stroke #ECE8DC 3
+text 0 90 88 16 "64" 15 semibold #ECE8DC center
 )");
     CHECK(dyn(c, 0.5F, ControlVisualState::feedback) ==
-          R"(arc 44 44 r40.48 -2.36 0 stroke #38C8F0 7.04
-ellipse 38.48 -2 11.04 11.04 fill #ECEEF2
-text 0 32.75 88 22.5 "64" 15 semibold #ECEEF2 center
-ellipse 80 4 4 4 fill #ECEEF2
+          R"(arc 44 54 r33.12 -2.36 0 stroke #38C8F0 5.76
+line 44 44.82 44 30.38 stroke #ECE8DC 3
+text 0 90 88 16 "64" 15 semibold #938E83 center
+ellipse 72 22 4 4 fill #ECE8DC
 )");
     CHECK(dyn(c, 1.F, ControlVisualState::idle) ==
-          R"(arc 44 44 r40.48 -2.36 2.36 stroke #38C8F0 7.04
-ellipse 67.1 67.1 11.04 11.04 fill #ECEEF2
-text 0 32.75 88 22.5 "64" 15 semibold #ECEEF2 center
+          R"(arc 44 54 r33.12 -2.36 2.36 stroke #38C8F0 5.76
+line 50.49 60.49 60.7 70.7 stroke #ECE8DC 3
+text 0 90 88 16 "64" 15 semibold #938E83 center
 )");
 }
 
 TEST_CASE("paint: FaderVertical snapshots", "[unit][presentation]") {
     const Spec c{"fader", "vertical", 64, 240, "Vol"};
-    CHECK(stat(c) == R"(rect 0 0 64 240 fill #0E0F12
-rrect 12 18 40 204 r4 fill #2C3038
-text 0 222 64 18 "Vol" 12 medium #ECEEF2 center
+    CHECK(stat(c) == R"(rect 0 0 64 240 fill #121211
+rrect 28 28 8 184 r2 fill #2A2A27
+line 14 212 20 212 stroke #4A4842 1
+line 14 166 20 166 stroke #4A4842 1
+line 14 120 20 120 stroke #4A4842 1
+line 14 74 20 74 stroke #4A4842 1
+line 14 28 20 28 stroke #4A4842 1
+text 0 222 64 18 "VOL" 12 medium #ECE8DC center
 )");
-    CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(rect 8 218 48 4 fill #ECEEF2
-text 0 0 64 18 "64" 15 semibold #ECEEF2 center
+    CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(rrect 12 202 40 20 r2 fill #2E2D29
+rrect 12.5 202.5 39 19 r2 stroke #6E6A61 1
+rect 16 211 32 2 fill #38C8F0
+text 0 0 64 18 "64" 15 semibold #938E83 center
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::idle) == R"(rrect 12 120 40 102 r4 fill #38C8F0
-rect 8 118 48 4 fill #ECEEF2
-text 0 0 64 18 "64" 15 semibold #ECEEF2 center
+    CHECK(dyn(c, 0.5F, ControlVisualState::idle) == R"(rrect 28 120 8 92 r2 fill #38C8F0
+rrect 12 110 40 20 r2 fill #2E2D29
+rrect 12.5 110.5 39 19 r2 stroke #6E6A61 1
+rect 16 119 32 2 fill #38C8F0
+text 0 0 64 18 "64" 15 semibold #938E83 center
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::touched) == R"(rrect 12 120 40 102 r4 fill #6AD6F4
-rect 8 117 48 6 fill #ECEEF2
-text 0 0 64 18 "64" 15 semibold #ECEEF2 center
+    CHECK(dyn(c, 0.5F, ControlVisualState::touched) == R"(rrect 28 120 8 92 r2 fill #6AD6F4
+rrect 12 110 40 20 r2 fill #2E2D29
+rrect 12.5 110.5 39 19 r2 stroke #ECE8DC 1
+rect 16 119 32 2 fill #38C8F0
+text 0 0 64 18 "64" 15 semibold #ECE8DC center
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::feedback) == R"(rrect 12 120 40 102 r4 fill #38C8F0
-rect 8 118 48 4 fill #ECEEF2
-text 0 0 64 18 "64" 15 semibold #ECEEF2 center
-ellipse 56 4 4 4 fill #ECEEF2
+    CHECK(dyn(c, 0.5F, ControlVisualState::feedback) == R"(rrect 28 120 8 92 r2 fill #38C8F0
+rrect 12 110 40 20 r2 fill #2E2D29
+rrect 12.5 110.5 39 19 r2 stroke #6E6A61 1
+rect 16 119 32 2 fill #38C8F0
+text 0 0 64 18 "64" 15 semibold #938E83 center
+ellipse 56 4 4 4 fill #ECE8DC
 )");
-    CHECK(dyn(c, 1.F, ControlVisualState::idle) == R"(rrect 12 18 40 204 r4 fill #38C8F0
-rect 8 18 48 4 fill #ECEEF2
-text 0 0 64 18 "64" 15 semibold #ECEEF2 center
+    CHECK(dyn(c, 1.F, ControlVisualState::idle) == R"(rrect 28 28 8 184 r2 fill #38C8F0
+rrect 12 18 40 20 r2 fill #2E2D29
+rrect 12.5 18.5 39 19 r2 stroke #6E6A61 1
+rect 16 27 32 2 fill #38C8F0
+text 0 0 64 18 "64" 15 semibold #938E83 center
 )");
 }
 
 TEST_CASE("paint: FaderHorizontal snapshots", "[unit][presentation]") {
     const Spec c{"fader", "horizontal", 240, 64, "Vol"};
-    CHECK(stat(c) == R"(rect 0 0 240 64 fill #0E0F12
-rrect 0 22 240 38 r4 fill #2C3038
-text 0 0 120 18 "Vol" 12 medium #ECEEF2 left
+    CHECK(stat(c) == R"(rect 0 0 240 64 fill #121211
+rrect 10 37 220 8 r2 fill #2A2A27
+line 10 23 10 29 stroke #4A4842 1
+line 65 23 65 29 stroke #4A4842 1
+line 120 23 120 29 stroke #4A4842 1
+line 175 23 175 29 stroke #4A4842 1
+line 230 23 230 29 stroke #4A4842 1
+text 0 0 120 18 "VOL" 12 medium #ECE8DC left
 )");
-    CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(rect 0 18 4 46 fill #ECEEF2
-text 120 0 120 18 "64" 15 semibold #ECEEF2 right
+    CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(rrect 0 21 20 40 r2 fill #2E2D29
+rrect 0.5 21.5 19 39 r2 stroke #6E6A61 1
+rect 9 25 2 32 fill #38C8F0
+text 120 0 120 18 "64" 15 semibold #938E83 right
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::idle) == R"(rrect 0 22 120 38 r4 fill #38C8F0
-rect 118 18 4 46 fill #ECEEF2
-text 120 0 120 18 "64" 15 semibold #ECEEF2 right
+    CHECK(dyn(c, 0.5F, ControlVisualState::idle) == R"(rrect 10 37 110 8 r2 fill #38C8F0
+rrect 110 21 20 40 r2 fill #2E2D29
+rrect 110.5 21.5 19 39 r2 stroke #6E6A61 1
+rect 119 25 2 32 fill #38C8F0
+text 120 0 120 18 "64" 15 semibold #938E83 right
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::touched) == R"(rrect 0 22 120 38 r4 fill #6AD6F4
-rect 117 18 6 46 fill #ECEEF2
-text 120 0 120 18 "64" 15 semibold #ECEEF2 right
+    CHECK(dyn(c, 0.5F, ControlVisualState::touched) == R"(rrect 10 37 110 8 r2 fill #6AD6F4
+rrect 110 21 20 40 r2 fill #2E2D29
+rrect 110.5 21.5 19 39 r2 stroke #ECE8DC 1
+rect 119 25 2 32 fill #38C8F0
+text 120 0 120 18 "64" 15 semibold #ECE8DC right
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::feedback) == R"(rrect 0 22 120 38 r4 fill #38C8F0
-rect 118 18 4 46 fill #ECEEF2
-text 120 0 120 18 "64" 15 semibold #ECEEF2 right
-ellipse 232 4 4 4 fill #ECEEF2
+    CHECK(dyn(c, 0.5F, ControlVisualState::feedback) == R"(rrect 10 37 110 8 r2 fill #38C8F0
+rrect 110 21 20 40 r2 fill #2E2D29
+rrect 110.5 21.5 19 39 r2 stroke #6E6A61 1
+rect 119 25 2 32 fill #38C8F0
+text 120 0 120 18 "64" 15 semibold #938E83 right
+ellipse 232 4 4 4 fill #ECE8DC
 )");
-    CHECK(dyn(c, 1.F, ControlVisualState::idle) == R"(rrect 0 22 240 38 r4 fill #38C8F0
-rect 236 18 4 46 fill #ECEEF2
-text 120 0 120 18 "64" 15 semibold #ECEEF2 right
+    CHECK(dyn(c, 1.F, ControlVisualState::idle) == R"(rrect 10 37 220 8 r2 fill #38C8F0
+rrect 220 21 20 40 r2 fill #2E2D29
+rrect 220.5 21.5 19 39 r2 stroke #6E6A61 1
+rect 229 25 2 32 fill #38C8F0
+text 120 0 120 18 "64" 15 semibold #938E83 right
 )");
 }
 
@@ -125,14 +158,17 @@ TEST_CASE("paint: bipolar fader fills from the middle", "[unit][presentation]") 
         const auto up = at(0.75F);
         const auto down = at(0.25F);
         CHECK(up != down);
-        CHECK(at(0.5F).find("fill #38C8F0") == std::string::npos);  // no fill at the middle
-        CHECK(at(0.5F).find("#A9AEB8") != std::string::npos);       // the centre tick
+        CHECK(at(0.5F).starts_with("line"));  // no fill at the middle: the detent comes first
+        // the printed centre tick: twice as long, emphasis width, secondary ink
+        CHECK(paintStatic(painter("fader"), s).find("stroke #ABA699 2") != std::string::npos);
         if (vertical) {
-            CHECK(up.starts_with("rrect 12 69 40 51 r4 fill #38C8F0"));     // 120 up to 69
-            CHECK(down.starts_with("rrect 12 120 40 51 r4 fill #38C8F0"));  // 120 down to 171
+            CHECK(up.starts_with("rrect 28 74 8 46 r2 fill #38C8F0\n"
+                                 "line 22 120 42 120 stroke #ECE8DC 2"));  // 120 up to 74, detent
+            CHECK(down.starts_with("rrect 28 120 8 46 r2 fill #38C8F0"));  // 120 down to 166
         } else {
-            CHECK(up.starts_with("rrect 120 22 60 38 r4 fill #38C8F0"));
-            CHECK(down.starts_with("rrect 60 22 60 38 r4 fill #38C8F0"));
+            CHECK(up.starts_with("rrect 120 37 55 8 r2 fill #38C8F0\n"
+                                 "line 120 31 120 51 stroke #ECE8DC 2"));
+            CHECK(down.starts_with("rrect 65 37 55 8 r2 fill #38C8F0"));
         }
     }
 }
@@ -147,117 +183,167 @@ TEST_CASE("paint: bipolar knob arc runs from 12 o'clock", "[unit][presentation]"
     CHECK(at(0.75F).starts_with("arc"));
     CHECK(at(0.25F).starts_with("arc"));
     CHECK(at(0.75F) != at(0.25F));
+    CHECK(at(0.5F).starts_with("line 44 26.64 44 18 stroke #ECE8DC 2"));  // the detent at 12
+}
+
+TEST_CASE("paint: a fader without style.variant draws the cap anatomy", "[unit][presentation]") {
+    // Night Desk: `cap` is the default fader look (DATA_MODEL §4.3), slot + cap + printed ticks.
+    for (const char* orientation : {"vertical", "horizontal"}) {
+        const auto s = staticInput(64, 240, "Vol", orientation);
+        REQUIRE(s.variant.empty());
+        const auto stat = paintStatic(painter("fader"), s);
+        CHECK(stat.find("r2 fill #2A2A27") != std::string::npos);            // the 8 pt slot
+        CHECK(std::count(stat.begin(), stat.end(), '\n') == 1 + 1 + 5 + 1);  // + 5 ticks
+        const auto dyn =
+            paintDynamic(painter("fader"), dynamicInput(s, 0.5F, ControlVisualState::idle, ""));
+        CHECK(dyn.find("fill #2E2D29") != std::string::npos);      // the cap body
+        CHECK(dyn.find("stroke #6E6A61 1") != std::string::npos);  // its border
+        CHECK((dyn.find("rect 16 119 32 2 fill #38C8F0") != std::string::npos ||
+               dyn.find("2 32 fill #38C8F0") != std::string::npos));  // lamp-colour centre line
+    }
+}
+
+TEST_CASE("paint: a held button reads apart from a lit one", "[unit][presentation]") {
+    // U2: lit by the DAW = filled body, no ring; held by a finger = filled body inside an
+    // ivory ring; off = graphite body with an unlit lamp strip.
+    const auto s = staticInput(88, 56, "Rec", "momentary");
+    auto at = [&](float h, ControlVisualState state) {
+        auto d = dynamicInput(s, h, state, "");
+        d.pressHighlight = h;
+        return paintDynamic(painter("button"), d);
+    };
+    const auto off = at(0, ControlVisualState::idle);
+    const auto lit = at(1, ControlVisualState::feedback);
+    const auto held = at(1, ControlVisualState::touched);
+    CHECK(off.starts_with("rrect 0 0 88 56 r3 fill #1C1C1A"));  // surface.raised, not the hue
+    CHECK(off.find("fill #224249") != std::string::npos);       // the lamp strip in dim
+    CHECK(lit.starts_with("rrect 0 0 88 56 r3 fill #38C8F0"));
+    CHECK(lit.find("#ECE8DC 2") == std::string::npos);  // no ring
+    CHECK(held.starts_with("rrect 1 1 86 54 r6 stroke #ECE8DC 2\n"
+                           "rrect 4 4 80 48 r3 fill #38C8F0"));
+    CHECK(held != lit);
 }
 
 TEST_CASE("paint: Button snapshots", "[unit][presentation]") {
     const Spec c{"button", "momentary", 88, 56, "Go"};
-    CHECK(stat(c) == R"(rect 0 0 88 56 fill #0E0F12
+    CHECK(stat(c) == R"(rect 0 0 88 56 fill #121211
 )");
-    CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(rrect 0 0 88 56 r8 fill #21424F
-rrect 0.5 0.5 87 55 r7.5 stroke #38C8F0 1
-text 8 0 72 56 "Go" 12 medium #ECEEF2 center
+    CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(rrect 0 0 88 56 r3 fill #1C1C1A
+rrect 0.5 0.5 87 55 r2.5 stroke #36352F 1
+rrect 8 6 72 4 r1 fill #224249
+text 8 0 72 56 "GO" 12 medium #ECE8DC center
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::idle) == R"(rrect 0 0 88 56 r8 fill #2D85A0
-rrect 0.5 0.5 87 55 r7.5 stroke #38C8F0 1
-text 8 0 72 56 "Go" 12 medium #0E0F12 center
+    CHECK(dyn(c, 0.5F, ControlVisualState::idle) == R"(rrect 0 0 88 56 r3 fill #2A7285
+rrect 0.5 0.5 87 55 r2.5 stroke #36352F 1
+rrect 8 6 72 4 r1 fill #468C9F
+text 8 0 72 56 "GO" 12 medium #121211 center
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::touched) == R"(rrect 0 0 88 56 r8 fill #2D85A0
-rrect 0.5 0.5 87 55 r7.5 stroke #38C8F0 1
-text 8 0 72 56 "Go" 12 medium #0E0F12 center
+    CHECK(dyn(c, 0.5F, ControlVisualState::touched) == R"(rrect 1 1 86 54 r6 stroke #ECE8DC 2
+rrect 4 4 80 48 r3 fill #2A7285
+rrect 4.5 4.5 79 47 r2.5 stroke #36352F 1
+rrect 12 10 64 4 r1 fill #468C9F
+text 12 4 64 48 "GO" 12 medium #121211 center
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::feedback) == R"(rrect 0 0 88 56 r8 fill #2D85A0
-rrect 0.5 0.5 87 55 r7.5 stroke #38C8F0 1
-text 8 0 72 56 "Go" 12 medium #0E0F12 center
-ellipse 80 4 4 4 fill #ECEEF2
+    CHECK(dyn(c, 0.5F, ControlVisualState::feedback) == R"(rrect 0 0 88 56 r3 fill #2A7285
+rrect 0.5 0.5 87 55 r2.5 stroke #36352F 1
+rrect 8 6 72 4 r1 fill #468C9F
+text 8 0 72 56 "GO" 12 medium #121211 center
+ellipse 80 4 4 4 fill #ECE8DC
 )");
-    CHECK(dyn(c, 1.F, ControlVisualState::idle) == R"(rrect 0 0 88 56 r8 fill #38C8F0
-text 8 0 72 56 "Go" 12 medium #0E0F12 center
+    CHECK(dyn(c, 1.F, ControlVisualState::idle) == R"(rrect 0 0 88 56 r3 fill #38C8F0
+rrect 8 6 72 4 r1 fill #6AD6F4
+text 8 0 72 56 "GO" 12 medium #121211 center
 )");
 }
 
 TEST_CASE("paint: XyPad snapshots", "[unit][presentation]") {
     const Spec c{"xyPad", "", 240, 258, "XY"};
-    CHECK(stat(c) == R"(rect 0 0 240 258 fill #0E0F12
-rrect 0 0 240 240 r12 fill #1A1C21
-rrect 0.5 0.5 239 239 r11.5 stroke #353943 1
-line 60 0 60 240 stroke #24272E 1
-line 0 60 240 60 stroke #24272E 1
-line 120 0 120 240 stroke #24272E 1
-line 0 120 240 120 stroke #24272E 1
-line 180 0 180 240 stroke #24272E 1
-line 0 180 240 180 stroke #24272E 1
-text 0 240 240 18 "XY" 12 medium #ECEEF2 center
+    CHECK(stat(c) == R"(rect 0 0 240 258 fill #121211
+rrect 0 0 240 240 r3 fill #0A0A09
+rrect 0.5 0.5 239 239 r2.5 stroke #36352F 1
+rect 59 59 2 2 fill #938E83
+rect 59 119 2 2 fill #938E83
+rect 59 179 2 2 fill #938E83
+rect 119 59 2 2 fill #938E83
+rect 119 119 2 2 fill #938E83
+rect 119 179 2 2 fill #938E83
+rect 179 59 2 2 fill #938E83
+rect 179 119 2 2 fill #938E83
+rect 179 179 2 2 fill #938E83
+text 0 240 240 18 "XY" 12 medium #ECE8DC center
 )");
     CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(line 0 240 240 240 stroke #38C8F099 1
 line 0 0 0 240 stroke #38C8F099 1
-ellipse -14 226 28 28 fill #38C8F0
-text 8 8 224 18 "64" 12 medium #A9AEB8 left
+ellipse -13 227 26 26 stroke #38C8F0 2
+ellipse -5 235 10 10 fill #38C8F0
+text 8 8 224 18 "64" 12 medium mono #ABA699 left
 )");
     CHECK(dyn(c, 0.5F, ControlVisualState::idle) == R"(line 0 120 240 120 stroke #38C8F099 1
 line 120 0 120 240 stroke #38C8F099 1
-ellipse 106 106 28 28 fill #38C8F0
-text 8 8 224 18 "64" 12 medium #A9AEB8 left
+ellipse 107 107 26 26 stroke #38C8F0 2
+ellipse 115 115 10 10 fill #38C8F0
+text 8 8 224 18 "64" 12 medium mono #ABA699 left
 )");
     CHECK(dyn(c, 0.5F, ControlVisualState::touched) == R"(line 0 120 240 120 stroke #38C8F0 1
 line 120 0 120 240 stroke #38C8F0 1
-ellipse 106 106 28 28 fill #38C8F0
-ellipse 106 106 28 28 stroke #ECEEF2 2
-text 8 8 224 18 "64" 12 medium #A9AEB8 left
+ellipse 107 107 26 26 stroke #ECE8DC 2
+ellipse 115 115 10 10 fill #38C8F0
+text 8 8 224 18 "64" 12 medium mono #ABA699 left
 )");
     CHECK(dyn(c, 0.5F, ControlVisualState::feedback) == R"(line 0 120 240 120 stroke #38C8F099 1
 line 120 0 120 240 stroke #38C8F099 1
-ellipse 106 106 28 28 fill #38C8F0
-text 8 8 224 18 "64" 12 medium #A9AEB8 left
-ellipse 232 4 4 4 fill #ECEEF2
+ellipse 107 107 26 26 stroke #38C8F0 2
+ellipse 115 115 10 10 fill #38C8F0
+text 8 8 224 18 "64" 12 medium mono #ABA699 left
+ellipse 232 4 4 4 fill #ECE8DC
 )");
     CHECK(dyn(c, 1.F, ControlVisualState::idle) == R"(line 0 0 240 0 stroke #38C8F099 1
 line 240 0 240 240 stroke #38C8F099 1
-ellipse 226 -14 28 28 fill #38C8F0
-text 8 8 224 18 "64" 12 medium #A9AEB8 left
+ellipse 227 -13 26 26 stroke #38C8F0 2
+ellipse 235 -5 10 10 fill #38C8F0
+text 8 8 224 18 "64" 12 medium mono #ABA699 left
 )");
 }
 
 TEST_CASE("paint: DrumPad snapshots", "[unit][presentation]") {
     const Spec c{"drumPad", "", 96, 96, "Kick"};
-    CHECK(stat(c) == R"(rect 0 0 96 96 fill #0E0F12
+    CHECK(stat(c) == R"(rect 0 0 96 96 fill #121211
 )");
-    CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(rrect 0 0 96 96 r8 fill #21424F
-text 8 8 80 18 "Kick" 12 medium #ECEEF2 left
-text 8 70 80 18 "64" 15 semibold #ECEEF2 right
+    CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(rrect 0 0 96 96 r3 fill #224249
+text 8 8 80 18 "KICK" 12 medium #ECE8DC left
+text 8 70 80 18 "64" 15 semibold #ECE8DC right
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::idle) == R"(rrect 0 0 96 96 r8 fill #3B7689
-text 8 8 80 18 "Kick" 12 medium #0E0F12 left
-text 8 70 80 18 "64" 15 semibold #0E0F12 right
+    CHECK(dyn(c, 0.5F, ControlVisualState::idle) == R"(rrect 0 0 96 96 r3 fill #3B7685
+text 8 8 80 18 "KICK" 12 medium #121211 left
+text 8 70 80 18 "64" 15 semibold #121211 right
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::touched) == R"(rrect 0 0 96 96 r8 fill #3B7689
-text 8 8 80 18 "Kick" 12 medium #0E0F12 left
-text 8 70 80 18 "64" 15 semibold #0E0F12 right
+    CHECK(dyn(c, 0.5F, ControlVisualState::touched) == R"(rrect 0 0 96 96 r3 fill #3B7685
+text 8 8 80 18 "KICK" 12 medium #121211 left
+text 8 70 80 18 "64" 15 semibold #121211 right
 )");
-    CHECK(dyn(c, 0.5F, ControlVisualState::feedback) == R"(rrect 0 0 96 96 r8 fill #3B7689
-text 8 8 80 18 "Kick" 12 medium #0E0F12 left
-text 8 70 80 18 "64" 15 semibold #0E0F12 right
-ellipse 88 4 4 4 fill #ECEEF2
+    CHECK(dyn(c, 0.5F, ControlVisualState::feedback) == R"(rrect 0 0 96 96 r3 fill #3B7685
+text 8 8 80 18 "KICK" 12 medium #121211 left
+text 8 70 80 18 "64" 15 semibold #121211 right
+ellipse 88 4 4 4 fill #ECE8DC
 )");
-    CHECK(dyn(c, 1.F, ControlVisualState::idle) == R"(rrect 0 0 96 96 r8 fill #6AD6F4
-text 8 8 80 18 "Kick" 12 medium #0E0F12 left
-text 8 70 80 18 "64" 15 semibold #0E0F12 right
+    CHECK(dyn(c, 1.F, ControlVisualState::idle) == R"(rrect 0 0 96 96 r3 fill #6AD6F4
+text 8 8 80 18 "KICK" 12 medium #121211 left
+text 8 70 80 18 "64" 15 semibold #121211 right
 )");
 }
 
 TEST_CASE("paint: Label snapshots", "[unit][presentation]") {
     const Spec c{"label", "", 120, 24, "Hello"};
-    CHECK(stat(c) == R"(rect 0 0 120 24 fill #0E0F12
-text 0 0 120 24 "Hello" 12 medium #ECEEF2 left
+    CHECK(stat(c) == R"(rect 0 0 120 24 fill #121211
+text 0 0 120 24 "Hello" 12 medium #ECE8DC left
 )");
     CHECK(dyn(c, 0.5F, ControlVisualState::idle).empty());
 }
 
 TEST_CASE("paint: Group snapshots", "[unit][presentation]") {
     const Spec c{"group", "", 320, 240, "Mixer"};
-    CHECK(stat(c) == R"(rect 0 0 320 240 fill #0E0F12
-rrect 0 0 320 240 r12 fill #14161A
-rrect 0.5 0.5 319 239 r11.5 stroke #24272E 1
-text 12 0 296 24 "MIXER" 12 medium #A9AEB8 left
+    CHECK(stat(c) == R"(rect 0 0 320 240 fill #121211
+text 0 0 320 24 "MIXER" 12 medium #ABA699 left rule stroke #36352F 1 gap 8
 )");
     CHECK(dyn(c, 0.5F, ControlVisualState::idle).empty());
 }
@@ -266,7 +352,7 @@ TEST_CASE("paint: a label that does not fit is truncated, and a short frame hide
           "[unit][presentation]") {
     const auto& p = painter("knob");
     auto text = paintStatic(p, staticInput(56, 74, "A very long label indeed"));
-    CHECK(text.find("\"A very \xE2\x80\xA6\"") != std::string::npos);  // 8 glyphs fit in 56 pt
+    CHECK(text.find("\"A VERY \xE2\x80\xA6\"") != std::string::npos);  // 8 glyphs fit in 56 pt
     // a 40 pt frame has no room for body plus label row: no label text, the dial fills the frame
     text = paintStatic(p, staticInput(56, 40, "Cut"));
     CHECK(text.find("text") == std::string::npos);
@@ -280,15 +366,15 @@ TEST_CASE("paint: keyboard lights sounding keys, shows the octave and its limits
     auto d = dynamicInput(s, 0, ControlVisualState::idle, "");
     d.notes.set(61);  // C#3 sounding
     const auto text = paintDynamic(painter("keyboard"), d);
-    CHECK(text.find("\"C3\" 12 medium") != std::string::npos);          // readout
-    CHECK(text.find("\"C4\" 11 medium #4C515D") != std::string::npos);  // octave label on C4
-    CHECK(text.find("fill #38C8F0") != std::string::npos);              // the lit key
-    CHECK(text.find("#545964") == std::string::npos);                   // both buttons enabled
+    CHECK(text.find("\"C3\" 15 semibold") != std::string::npos);             // readout, value font
+    CHECK(text.find("\"C4\" 11 medium mono #5A564D") != std::string::npos);  // octave label on C4
+    CHECK(text.find("fill #38C8F0") != std::string::npos);                   // the lit key
+    CHECK(text.find("#57544D") == std::string::npos);                        // both buttons enabled
     d.octave = 4;  // the top: + disabled, readout C7
     d.notes.reset();
     const auto top = paintDynamic(painter("keyboard"), d);
-    CHECK(top.find("\"C7\" 12 medium") != std::string::npos);
-    CHECK(top.find("\"+\" 15 semibold #545964") != std::string::npos);
+    CHECK(top.find("\"C7\" 15 semibold") != std::string::npos);
+    CHECK(top.find("\"+\" 15 semibold #57544D") != std::string::npos);
     CHECK(top.find("fill #38C8F0") == std::string::npos);
 }
 
@@ -299,7 +385,8 @@ TEST_CASE("paint: padGrid names its pads and lights sounding ones", "[unit][pres
     auto d = dynamicInput(s, 0, ControlVisualState::idle, "");
     d.notes.set(36);
     const auto text = paintDynamic(painter("padGrid"), d);
-    CHECK(text.find("rect 2 182 56 56 r8 fill #6AD6F4") != std::string::npos);  // C1, lit
-    CHECK(text.find("\"C1\"") != std::string::npos);
+    CHECK(text.find("rect 2 182 56 56 r3 fill #6AD6F4") != std::string::npos);  // C1, lit
+    CHECK(text.find("text 8 215.5 44 16.5 \"C1\" 11 medium mono #121211") !=
+          std::string::npos);                          // bottom-left, value face, onColor while lit
     CHECK(text.find("\"D#2\"") != std::string::npos);  // 51, top-right
 }

@@ -25,9 +25,14 @@ struct Stroke {
 using Paint = std::variant<Fill, Stroke>;
 
 enum class FontWeight : std::uint8_t { regular, medium, semibold };
+// DESIGN_SYSTEM.md §6.1: `legend` (type.family.legend) for words, `value` (type.family.value) for
+// every number.
+enum class FontFamily : std::uint8_t { legend, value };
 struct FontSpec {
-    float size = 0;
+    float size = 0;  // em size in pt
     FontWeight weight = FontWeight::regular;
+    FontFamily family = FontFamily::legend;
+    float tracking = 0;  // extra letter spacing in em (type.tracking.*)
     friend bool operator==(const FontSpec&, const FontSpec&) = default;
 };
 
@@ -71,6 +76,10 @@ struct Text {
     FontSpec font;
     design::Rgba colour;
     TextAlign align = TextAlign::left;
+    // Printed legend rule (group `ruled`): a line from `ruleGap` after the text's end to the
+    // rect's right edge, centred vertically; the renderer measures the text. Width 0 = none.
+    Stroke rule{{}, 0};
+    float ruleGap = 0;
     friend bool operator==(const Text&, const Text&) = default;
 };
 }  // namespace draw

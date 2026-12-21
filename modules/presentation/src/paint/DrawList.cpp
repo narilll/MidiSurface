@@ -99,8 +99,15 @@ struct Visitor {
                num(c.to.y) + " " + stroke(c.stroke);
     }
     std::string operator()(const draw::Text& c) const {
-        return "text " + rect(c.rect) + " \"" + c.text + "\" " + num(c.font.size) + " " +
-               weight(c.font.weight) + " " + col(c.colour) + " " + align(c.align);
+        std::string out = "text " + rect(c.rect) + " \"" + c.text + "\" " + num(c.font.size) + " " +
+                          weight(c.font.weight) +
+                          (c.font.family == FontFamily::value ? " mono" : "") +
+                          (c.font.tracking != 0 ? " +" + num(c.font.tracking) + "em" : "") + " " +
+                          col(c.colour) + " " + align(c.align);
+        if (c.rule.width > 0) {
+            out += " rule " + stroke(c.rule) + " gap " + num(c.ruleGap);
+        }
+        return out;
     }
 };
 

@@ -90,9 +90,11 @@ TEST_CASE("paint: a label takes its colour, size, weight and alignment from the 
     }
 }
 
-TEST_CASE("paint: a control inside a group sits on the group's surface", "[unit][presentation]") {
+TEST_CASE("paint: a control inside a filled group sits on the group's surface",
+          "[unit][presentation]") {
     Fix f;
     auto group = control("g", "group");
+    group.style.variant = "filled";
     group.children.push_back(control("k", "knob"));
     f.add(group, {0, 0, 400, 400});
     f.project.pages[0].layouts[0].second.placements.emplace_back(
@@ -103,6 +105,11 @@ TEST_CASE("paint: a control inside a group sits on the group's surface", "[unit]
     Fix top;
     top.add(control("k", "knob"));
     CHECK(inGroup != toText(buildScene(top.request()).controls[0].drawList));
+
+    // The default `ruled` group draws no box, so its children keep the base surface.
+    f.project.pages[0].controls[0].style.variant.reset();
+    CHECK(toText(buildScene(f.request()).controls[1].drawList) ==
+          toText(buildScene(top.request()).controls[0].drawList));
 }
 
 TEST_CASE("paint: readouts of an xy pad, a drum pad and a fader", "[unit][presentation]") {
@@ -179,5 +186,5 @@ TEST_CASE("paint: a control with an inbound binding shows its feedback", "[unit]
         in.state = ControlVisualState::feedback;
         return in;
     };
-    CHECK(f.drawn(0, req).find("ellipse 112 14 4 4") != std::string::npos);
+    CHECK(f.drawn(0, req).find("ellipse 112 6 4 4") != std::string::npos);
 }

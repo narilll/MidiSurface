@@ -41,10 +41,24 @@ juce::Justification toJustification(presentation::TextAlign align) {
     return juce::Justification::centred;
 }
 
+}  // namespace
+
 juce::Font toFont(const presentation::FontSpec& spec) {
     const bool bold = spec.weight == presentation::FontWeight::semibold;
-    return {juce::FontOptions(spec.size).withStyle(bold ? "Bold" : "Regular")};
+    auto options = juce::FontOptions{}
+                       .withPointHeight(spec.size)  // the em size, as the design tokens mean it
+                       .withStyle(bold ? "Bold" : "Regular");
+    if (spec.family == presentation::FontFamily::value) {
+        options = options.withName(kValueFamily);
+    }
+    juce::Font font{options};
+    if (spec.tracking != 0 && font.getHeight() > 0) {  // JUCE kerning is relative to the height
+        font = font.withExtraKerningFactor(spec.tracking * spec.size / font.getHeight());
+    }
+    return font;
 }
+
+namespace {
 
 struct Visitor {
     juce::Graphics& g;
@@ -78,10 +92,23 @@ struct Visitor {
         g.drawLine({toPoint(c.from, origin), toPoint(c.to, origin)}, c.stroke.width);
     }
     void operator()(const presentation::draw::Text& c) const {
+        const auto font = toFont(c.font);
+        const auto text = juce::String::fromUTF8(c.text.c_str());
+        const auto r = toRect(c.rect, origin);
         g.setColour(toColour(c.colour));
-        g.setFont(toFont(c.font));
-        g.drawText(juce::String::fromUTF8(c.text.c_str()), toRect(c.rect, origin).toNearestInt(),
-                   toJustification(c.align), true);
+        g.setFont(font);
+        g.drawText(text, r.toNearestInt(), toJustification(c.align), true);
+        if (c.rule.width > 0) {  // the printed rule after a left-aligned legend
+            const float from =
+                r.getX() + (text.isEmpty()
+                                ? 0.F
+                                : juce::GlyphArrangement::getStringWidth(font, text) + c.ruleGap);
+            if (from < r.getRight()) {
+                g.setColour(toColour(c.rule.colour));
+                g.fillRect(juce::Rectangle<float>{from, r.getCentreY() - (c.rule.width / 2),
+                                                  r.getRight() - from, c.rule.width});
+            }
+        }
     }
 };
 

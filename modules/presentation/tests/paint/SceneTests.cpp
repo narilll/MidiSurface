@@ -130,17 +130,19 @@ TEST_CASE("paint: buildScene frames a two-control page", "[unit][presentation]")
     CHECK(scene.controls[1].frame == ms::foundation::Rect{300, 100, 88, 56});
 
     const auto knobText = toText(scene.controls[0].drawList);
-    CHECK(knobText.starts_with("rect 0 0 88 106 fill #0E0F12\n"));
-    CHECK(knobText.find("arc 44 44 r40.48 -2.36 0 stroke #FFB224 7.04") !=
-          std::string::npos);                                         // default amber
-    CHECK(knobText.find("\"64\" 15 semibold") != std::string::npos);  // 63.5 -> 64
-    CHECK(knobText.find("\"Cut\" 12 medium") != std::string::npos);
+    CHECK(knobText.starts_with("rect 0 0 88 106 fill #121211\n"));
+    CHECK(knobText.find("arc 44 54 r33.12 -2.36 0 stroke #FFB224 5.76") !=
+          std::string::npos);  // default amber; dial between legend and value rows
+    CHECK(knobText.find("\"64\" 13 medium mono #938E83") !=
+          std::string::npos);  // 63.5 -> 64, value face, tertiary at rest
+    CHECK(knobText.find("\"CUT\" 12 semibold +0.08em") != std::string::npos);  // printed legend
 
     const auto buttonText = toText(scene.controls[1].drawList);
-    CHECK(buttonText.find("rrect 0 0 88 56 r8 fill #3DD68C") !=
+    CHECK(buttonText.find("rrect 0 0 88 56 r3 fill #3DD68C") !=
           std::string::npos);                               // on: palette.green.base
     CHECK(buttonText.find("stroke") == std::string::npos);  // no border when on
-    CHECK(buttonText.find("\"Go\" 11 medium #0E0F12 center") != std::string::npos);  // onColor
+    CHECK(buttonText.find("\"GO\" 12 semibold +0.08em #121211 center") !=
+          std::string::npos);  // onColor
 }
 
 TEST_CASE("paint: buildScene draws the XY readout and falls back to defaults",
@@ -185,6 +187,6 @@ TEST_CASE("paint: buildScene draws a group's children over its fill", "[unit][pr
     CHECK(scene.controls[0].id == ControlId{"group-1"});  // container first
     CHECK(toText(scene.controls[0].drawList).find("\"STRIP\"") != std::string::npos);
     CHECK(scene.controls[1].frame == ms::foundation::Rect{16, 32, 88, 106});
-    // the child's backdrop is the group fill
-    CHECK(toText(scene.controls[1].drawList).starts_with("rect 0 0 88 106 fill #14161A\n"));
+    // a `ruled` group (the default) has no fill: the child's backdrop stays the base surface
+    CHECK(toText(scene.controls[1].drawList).starts_with("rect 0 0 88 106 fill #121211\n"));
 }

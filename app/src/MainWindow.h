@@ -22,7 +22,7 @@ class MainWindow final : public juce::DocumentWindow,
                          private juce::AsyncUpdater,
                          private juce::Timer {
 public:
-    explicit MainWindow(ui_juce::UiDeps deps);
+    MainWindow(ui_juce::UiDeps deps, ui_juce::Typefaces faces);
     ~MainWindow() override;
 
     void closeButtonPressed() override;

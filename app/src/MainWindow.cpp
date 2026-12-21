@@ -5,13 +5,15 @@
 #include "ms/ui_juce/performance/PerformanceView.h"
 #include "ms/ui_juce/render/Render.h"
 
+#include <utility>
+
 namespace ms::app {
 
-MainWindow::MainWindow(ui_juce::UiDeps deps)
+MainWindow::MainWindow(ui_juce::UiDeps deps, ui_juce::Typefaces faces)
     : juce::DocumentWindow("MidiSurface",
                            ui_juce::toColour(deps.theme.colour("color.surface.base")),
                            juce::DocumentWindow::allButtons),
-      deps_(deps), look_(deps.theme) {
+      deps_(deps), look_(deps.theme, std::move(faces)) {
     juce::LookAndFeel::setDefaultLookAndFeel(&look_);
     setUsingNativeTitleBar(true);
     auto root = std::make_unique<Root>(deps_);

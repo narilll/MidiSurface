@@ -3,6 +3,7 @@
 #include "ms/model/Operations.h"
 
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -45,35 +46,54 @@ struct Builder {
         return model::CcSpec{kChannel, static_cast<std::uint8_t>(controller)};
     }
 
-    void label(const std::string& text, model::Placement at) {
-        add("label", text, at, model::PropertyBag{}.with("text", text));
+    // A printed legend in the gutter or at a fader's end (U6): a label in `palette.gray`.
+    void label(const std::string& text, model::Placement at, const char* size = "xs",
+               const char* colour = "palette.gray") {
+        auto& c = add("label", text, at, model::PropertyBag{}.with("text", text));
+        c.style.color = colour;
+        c.style.font =
+            model::FontStyle{std::string{"type.size."} + size, "type.weight.semibold", {}};
+        c.style.align = "center";
     }
-    // `shown` is the caption on the control; the name is unique across the project.
+    // A section legend: a childless group, drawn as legend + printed rule (variant ruled).
+    void legend(const std::string& text, model::Placement at) {
+        add("group", text, at, model::PropertyBag{}.with("label", text));
+    }
+    // `shown` is the caption on the control ("" = none); the name is unique across the project.
+    // `colour` is the function colour (Night Desk U1).
     void knob(const std::string& name, const std::string& shown, int controller,
-              model::Placement at, bool bipolar = false) {
-        auto props = model::PropertyBag{}.with("label", shown);
+              model::Placement at, const char* colour, bool bipolar = false) {
+        auto props = model::PropertyBag{};
+        if (!shown.empty()) {
+            props = props.with("label", shown);
+        }
         if (bipolar) {
             props = props.with("defaultValue", kCentre)
                         .with("displayMin", -64.0)
                         .with("displayMax", 63.0);
         }
         auto& c = add("knob", name, at, std::move(props));
+        c.style.color = colour;
         if (bipolar) {
             c.style.fillOrigin = "center";
         }
         bind(c, "value", cc(controller));
     }
     void button(const std::string& name, const std::string& shown, int controller,
-                model::Placement at) {
+                model::Placement at, const char* colour) {
         auto& c = add(
             "button", name, at,
             model::PropertyBag{}.with("label", shown).with("behavior", std::string{"momentary"}));
+        c.style.color = colour;
         bind(c, "value", cc(controller));
     }
     model::Control& fader(const std::string& name, const std::string& shown,
                           model::BindingTarget message, model::Placement at,
                           bool horizontal = false, bool bipolar = false) {
-        auto props = model::PropertyBag{}.with("label", shown);
+        auto props = model::PropertyBag{};
+        if (!shown.empty()) {
+            props = props.with("label", shown);
+        }
         if (horizontal) {
             props = props.with("orientation", std::string{"horizontal"});
         }
@@ -83,6 +103,7 @@ struct Builder {
                         .with("displayMax", 63.0);
         }
         auto& c = add("fader", name, at, std::move(props));
+        c.style.color = "palette.white";
         if (bipolar) {
             c.style.fillOrigin = "center";
         }
@@ -91,71 +112,95 @@ struct Builder {
     }
 };
 
+// Function colours (Night Desk U1): level and neutral transport white, play green, record and
+// arm red, macros amber, effects teal, mute yellow, solo blue, sends violet, notes orange.
 void perform(Builder& b) {
-    b.label("TRANSPORT", {24, 12, 400, 24});
+    b.legend("Transport", {24, 12, 976, 24});
     constexpr const char* kTransport[]{"Play",      "Stop", "Rec",     "Overdub", "Loop",
                                        "Metronome", "Tap",  "Tempo -", "Tempo +"};
+    constexpr const char* kColour[]{"palette.green", "palette.white", "palette.red",
+                                    "palette.red",   "palette.white", "palette.white",
+                                    "palette.white", "palette.white", "palette.white"};
     for (int i = 0; i < 9; ++i) {
-        b.button(kTransport[i], kTransport[i], 14 + i, {24 + (i * 109), 40, 104, 72});
+        b.button(kTransport[i], kTransport[i], 14 + i, {24 + (i * 109), 40, 104, 72}, kColour[i]);
     }
-    b.label("MACROS", {24, 128, 400, 24});
+    b.legend("Macros", {24, 128, 488, 24});
     for (int i = 0; i < 8; ++i) {
         const auto n = std::to_string(i + 1);
         b.knob("Macro " + n, "Macro " + n, 23 + i,
-               {24 + ((i % 4) * 124), 156 + ((i / 4) * 140), 112, 136});
+               {24 + ((i % 4) * 124), 156 + ((i / 4) * 140), 112, 136}, "palette.amber");
     }
-    b.label("FX", {24, 444, 400, 24});
+    b.legend("FX", {24, 444, 488, 24});
     constexpr const char* kFx[]{"Reverb", "Delay", "Repeat", "Filter"};
     for (int i = 0; i < 4; ++i) {
-        b.button(kFx[i], kFx[i], 33 + i, {24 + (i * 124), 472, 112, 80});
+        b.button(kFx[i], kFx[i], 33 + i, {24 + (i * 124), 472, 112, 80}, "palette.teal");
     }
-    b.label("FILTER", {536, 128, 224, 24});
+    b.legend("Filter XY", {536, 128, 224, 24});
     {
-        auto& xy = b.add("xyPad", "Filter pad", {536, 156, 224, 396},
-                         model::PropertyBag{}.with("label", std::string{"Filter"}));
+        auto& xy = b.add("xyPad", "Filter pad", {536, 156, 224, 396});
+        xy.style.color = "palette.teal";
         Builder::bind(xy, "x", Builder::cc(31));
         Builder::bind(xy, "y", Builder::cc(32));
     }
-    b.label("RETURNS / MASTER", {784, 128, 216, 24});
+    b.legend("Returns / Master", {784, 128, 216, 24});
     constexpr const char* kReturns[]{"Return A", "Return B", "Cue", "Master"};
     constexpr const char* kShown[]{"Ret A", "Ret B", "Cue", "Master"};  // the strip is narrow
     for (int i = 0; i < 4; ++i) {
         b.fader(kReturns[i], kShown[i], Builder::cc(37 + i), {784 + (i * 55), 156, 50, 396});
     }
-    b.label("CROSSFADER", {24, 572, 400, 24});
-    b.fader("Crossfader", "Crossfader", Builder::cc(41), {24, 600, 976, 112}, true, true);
+    b.legend("Crossfader", {24, 572, 976, 24});
+    // End legends A and B printed outside the travel.
+    b.label("A", {24, 618, 32, 94}, "md");
+    b.fader("Crossfader", "", Builder::cc(41), {56, 600, 912, 112}, true, true);
+    b.label("B", {968, 618, 32, 94}, "md");
 }
 
+// U6: strip numbers on top, row legends once in the left gutter; knobs and faders carry no
+// caption (their names stay for the editor and VoiceOver), buttons keep their legend.
 void tracks(Builder& b) {
+    constexpr std::int32_t kGutter = 24;
+    constexpr std::int32_t kLeft = 96;
+    constexpr std::int32_t kPitch = 113;
+    constexpr std::int32_t kWidth = 105;
+    const std::pair<const char*, model::Placement> rows[]{
+        {"TRACK", {kGutter, 12, 64, 28}},    {"PAN", {kGutter, 44, 64, 68}},
+        {"SEND A", {kGutter, 132, 64, 68}},  {"SEND B", {kGutter, 220, 64, 68}},
+        {"VOLUME", {kGutter, 312, 64, 280}}, {"MUTE", {kGutter, 604, 64, 44}},
+        {"SOLO", {kGutter, 652, 64, 44}},    {"ARM", {kGutter, 700, 64, 44}}};
+    for (const auto& [text, at] : rows) {
+        b.label(text, at, "2xs");
+    }
     for (int i = 0; i < 8; ++i) {
         const auto n = std::to_string(i + 1);
-        const std::int32_t x = 24 + (i * 122);
-        b.knob("Pan " + n, "Pan", 50 + i, {x, 24, 110, 92}, true);
-        b.knob("Send A " + n, "A", 70 + i, {x, 120, 110, 92});
-        b.knob("Send B " + n, "B", 78 + i, {x, 216, 110, 92});
-        b.fader("Volume " + n, n, Builder::cc(42 + i), {x, 316, 110, 276});
-        b.button("Mute " + n, "Mute", 86 + i, {x, 604, 110, 44});
-        b.button("Solo " + n, "Solo", 94 + i, {x, 652, 110, 44});
-        b.button("Arm " + n, "Arm", 102 + i, {x, 700, 110, 44});
+        const std::int32_t x = kLeft + (i * kPitch);
+        b.label(n, {x, 12, kWidth, 28}, "xl", "palette.white");
+        b.knob("Pan " + n, "", 50 + i, {x, 44, kWidth, 84}, "palette.white", true);
+        b.knob("Send A " + n, "", 70 + i, {x, 132, kWidth, 84}, "palette.violet");
+        b.knob("Send B " + n, "", 78 + i, {x, 220, kWidth, 84}, "palette.violet");
+        b.fader("Volume " + n, "", Builder::cc(42 + i), {x, 312, kWidth, 280});
+        b.button("Mute " + n, "Mute", 86 + i, {x, 604, kWidth, 44}, "palette.yellow");
+        b.button("Solo " + n, "Solo", 94 + i, {x, 652, kWidth, 44}, "palette.blue");
+        b.button("Arm " + n, "Arm", 102 + i, {x, 700, kWidth, 44}, "palette.red");
     }
 }
 
 void play(Builder& b) {
-    Builder::bind(b.add("keyboard", "Keys", {24, 24, 976, 248}), "notes",
-                  model::NoteSpec{kChannel, {}});
-    Builder::bind(b.add("padGrid", "Drums", {24, 304, 440, 440},
-                        model::PropertyBag{}.with("baseNote", std::int64_t{36})),
-                  "notes", model::NoteSpec{kChannel, {}});
-    b.label("PITCH", {496, 304, 504, 24});
+    auto& keys = b.add("keyboard", "Keys", {24, 24, 976, 248});
+    keys.style.color = "palette.orange";
+    Builder::bind(keys, "notes", model::NoteSpec{kChannel, {}});
+    auto& drums = b.add("padGrid", "Drums", {24, 304, 440, 440},
+                        model::PropertyBag{}.with("baseNote", std::int64_t{36}));
+    drums.style.color = "palette.orange";
+    Builder::bind(drums, "notes", model::NoteSpec{kChannel, {}});
+    b.legend("Pitch", {496, 304, 504, 24});
     // 14-bit centre 8192 of 0..16383; the readout runs -8192..8191 and reads 0 at the centre.
-    auto& pitch =
-        b.fader("Pitch", "Pitch", model::PitchBendSpec{kChannel}, {496, 336, 504, 112}, true);
+    auto& pitch = b.fader("Pitch", "", model::PitchBendSpec{kChannel}, {496, 336, 504, 112}, true);
     pitch.props = pitch.props.with("defaultValue", 8192.0 / 16383.0)
                       .with("displayMin", -8192.0)
                       .with("displayMax", 8191.0);
     pitch.style.fillOrigin = "center";
-    b.label("MOD", {496, 472, 504, 24});
-    b.fader("Mod", "Mod", Builder::cc(1), {496, 504, 504, 112}, true);
+    b.legend("Mod", {496, 472, 504, 24});
+    b.fader("Mod", "", Builder::cc(1), {496, 504, 504, 112}, true);
 }
 
 }  // namespace

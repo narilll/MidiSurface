@@ -3,6 +3,7 @@
 #include "ms/ui_juce/render/Render.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace ms::ui_juce {
 namespace {
@@ -61,7 +62,9 @@ void setDot(juce::Button& b, const char* colourToken) {
     }
 }
 
-MsLookAndFeel::MsLookAndFeel(const design::ResolvedTheme& theme) : theme_(theme) {
+MsLookAndFeel::MsLookAndFeel(const design::ResolvedTheme& theme, Typefaces faces)
+    : theme_(theme), faces_(std::move(faces)) {
+    juce::Typeface::clearTypefaceCache();  // faces resolved before this look are dropped
     const auto c = [&](const char* token) { return toColour(theme_.colour(token)); };
     setColour(juce::ResizableWindow::backgroundColourId, c("color.surface.base"));
     setColour(juce::PopupMenu::backgroundColourId, c("color.surface.overlay"));
@@ -93,6 +96,17 @@ MsLookAndFeel::MsLookAndFeel(const design::ResolvedTheme& theme) : theme_(theme)
     setColour(juce::ListBox::backgroundColourId, c("color.surface.base"));
 }
 
+juce::Typeface::Ptr MsLookAndFeel::getTypefaceForFont(const juce::Font& font) {
+    const auto name = font.getTypefaceName();
+    juce::Typeface::Ptr face;
+    if (name == kValueFamily) {
+        face = font.isBold() ? faces_.valueStrong : faces_.value;
+    } else if (name == juce::Font::getDefaultSansSerifFontName()) {
+        face = font.isBold() ? faces_.legendStrong : faces_.legend;
+    }
+    return face != nullptr ? face : LookAndFeel_V4::getTypefaceForFont(font);
+}
+
 void MsLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& b,
                                          const juce::Colour& background, bool highlighted,
                                          bool down) {
@@ -101,7 +115,7 @@ void MsLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& b,
     const auto bounds = b.getLocalBounds().toFloat().reduced(0.5F);
     const auto radiusToken = prop(b, "ms.radius");
     const float radius = radiusToken.isNotEmpty() ? theme_.number(radiusToken.toRawUTF8())
-                         : variant.isNotEmpty()   ? bounds.getHeight() / 2
+                         : variant.isNotEmpty()   ? theme_.number("radius.sm")
                                                   : theme_.number("radius.md");
     const bool active = highlighted || down;
     std::optional<juce::Colour> fill;

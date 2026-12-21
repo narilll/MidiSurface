@@ -14,29 +14,43 @@ constexpr Rgba hex(std::uint32_t rgb, std::uint8_t a = 255) {
                 static_cast<std::uint8_t>(rgb), a};
 }
 
+constexpr std::uint32_t kRaised = 0x1C1C1A;   // color.surface.raised
+constexpr std::uint32_t kOnColor = 0x121211;  // color.text.onColor
+
+// DESIGN_SYSTEM.md §5.3: a·t + b·(1 − t) per 8-bit channel, rounded half away from zero.
+constexpr std::uint32_t mix(std::uint32_t a, std::uint32_t b, int tPercent) {
+    std::uint32_t out = 0;
+    for (const int shift : {16, 8, 0}) {
+        const int x = static_cast<int>((a >> shift) & 0xFFU);
+        const int y = static_cast<int>((b >> shift) & 0xFFU);
+        const int ch = ((x * tPercent) + (y * (100 - tPercent)) + 50) / 100;
+        out |= static_cast<std::uint32_t>(ch) << shift;
+    }
+    return out;
+}
+
 struct Slot {
     const char* name;
     std::uint32_t base;
-    std::uint32_t dim;
-    std::uint32_t bright;
 };
 
-// DESIGN_SYSTEM.md §5.2 (the output of §5.3, written out); onColor is color.text.onColor.
+// DESIGN_SYSTEM.md §5.2 bases (Night Desk retuned red, yellow, blue, white); dim and bright are
+// derived by §5.3, onColor is color.text.onColor.
 constexpr std::array<Slot, 14> kSlots{{
-    {"red", 0xFF5A5F, 0x4C2A2F, 0xFF8387},
-    {"orange", 0xFF8A3D, 0x4C3427, 0xFFA76E},
-    {"amber", 0xFFB224, 0x4C3D22, 0xFFC55B},
-    {"yellow", 0xF2DA3A, 0x4A4627, 0xF5E36B},
-    {"lime", 0xA6E34A, 0x39482A, 0xBCEA77},
-    {"green", 0x3DD68C, 0x224539, 0x6EE0A9},
-    {"teal", 0x2BD3C0, 0x1E4444, 0x60DED0},
-    {"cyan", 0x38C8F0, 0x21424F, 0x6AD6F4},
-    {"blue", 0x5B9BFF, 0x283852, 0x84B4FF},
-    {"indigo", 0x8B8CFF, 0x333552, 0xA8A9FF},
-    {"violet", 0xB98CFF, 0x3D3552, 0xCBA9FF},
-    {"magenta", 0xF06BD0, 0x492D48, 0xF490DC},
-    {"white", 0xE6E8EC, 0x47494E, 0xECEEF1},
-    {"gray", 0x8A909B, 0x33363C, 0xA7ACB4},
+    {"red", 0xF55555},
+    {"orange", 0xFF8A3D},
+    {"amber", 0xFFB224},
+    {"yellow", 0xF2C230},
+    {"lime", 0xA6E34A},
+    {"green", 0x3DD68C},
+    {"teal", 0x2BD3C0},
+    {"cyan", 0x38C8F0},
+    {"blue", 0x5AB4FF},
+    {"indigo", 0x8B8CFF},
+    {"violet", 0xB98CFF},
+    {"magenta", 0xF06BD0},
+    {"white", 0xE6E2D6},
+    {"gray", 0x8A909B},
 }};
 
 }  // namespace
@@ -44,60 +58,61 @@ constexpr std::array<Slot, 14> kSlots{{
 ResolvedTheme builtinDark() {
     std::map<std::string, Rgba, std::less<>> c{
         // §5.1 surfaces
-        {"color.surface.sunken", hex(0x0A0B0D)},
-        {"color.surface.base", hex(0x0E0F12)},
-        {"color.surface.chrome", hex(0x14161A)},
-        {"color.surface.raised", hex(0x1A1C21)},
-        {"color.surface.overlay", hex(0x24272E)},
-        {"color.surface.pressed", hex(0x2C3038)},
+        {"color.surface.sunken", hex(0x0A0A09)},
+        {"color.surface.base", hex(0x121211)},
+        {"color.surface.chrome", hex(0x161615)},
+        {"color.surface.raised", hex(kRaised)},
+        {"color.surface.overlay", hex(0x252522)},
+        {"color.surface.pressed", hex(0x2E2D29)},
         {"color.surface.scrim", hex(0x000000, 0x8C)},
         // text
-        {"color.text.primary", hex(0xECEEF2)},
-        {"color.text.secondary", hex(0xA9AEB8)},
-        {"color.text.tertiary", hex(0x8A909B)},
-        {"color.text.disabled", hex(0x545964)},
-        {"color.text.onColor", hex(0x0E0F12)},
-        {"color.text.onKey", hex(0x4C515D)},
+        {"color.text.primary", hex(0xECE8DC)},
+        {"color.text.secondary", hex(0xABA699)},
+        {"color.text.tertiary", hex(0x938E83)},
+        {"color.text.disabled", hex(0x57544D)},
+        {"color.text.onColor", hex(kOnColor)},
+        {"color.text.onKey", hex(0x5A564D)},
         // borders and control parts
-        {"color.border.subtle", hex(0x24272E)},
-        {"color.border.default", hex(0x353943)},
-        {"color.border.strong", hex(0x4C515D)},
-        {"color.border.control", hex(0x626875)},
-        {"color.control.track", hex(0x2C3038)},
-        {"color.control.tick", hex(0x353943)},
-        {"color.control.keyWhite", hex(0xE6E8EC)},
-        {"color.control.keyBlack", hex(0x14161A)},
-        {"color.control.disabledFill", hex(0x353943)},
+        {"color.border.subtle", hex(0x262624)},
+        {"color.border.default", hex(0x36352F)},
+        {"color.border.strong", hex(0x4A4842)},
+        {"color.border.control", hex(0x6E6A61)},
+        {"color.control.track", hex(0x2A2A27)},
+        {"color.control.tick", hex(0x4A4842)},
+        {"color.control.cap", hex(0x2E2D29)},
+        {"color.control.keyWhite", hex(0xE6E2D6)},
+        {"color.control.keyBlack", hex(0x161615)},
+        {"color.control.disabledFill", hex(0x36352F)},
         // accent and states
-        {"color.accent.default", hex(0x38C8F0)},
-        {"color.accent.bright", hex(0x6AD6F4)},
-        {"color.accent.dim", hex(0x1C3D49)},
-        {"color.state.active", hex(0x38C8F0)},
-        {"color.state.pressed", hex(0x2C3038)},
-        {"color.state.disabled", hex(0x545964)},
-        {"color.state.selected", hex(0x38C8F0)},
+        {"color.accent.default", hex(0xECE8DC)},
+        {"color.accent.bright", hex(0xFFFFFF)},
+        {"color.accent.dim", hex(0x2E2D29)},
+        {"color.state.active", hex(0xECE8DC)},
+        {"color.state.pressed", hex(0x2E2D29)},
+        {"color.state.disabled", hex(0x57544D)},
+        {"color.state.selected", hex(0xECE8DC)},
         {"color.state.learnArmed", hex(0xB98CFF)},
         {"color.state.learnCaptured", hex(0x3DD68C)},
-        {"color.state.feedback", hex(0xECEEF2)},
-        {"color.state.disconnected", hex(0x8A909B)},
-        {"color.state.error", hex(0xFF5A5F)},
+        {"color.state.feedback", hex(0xECE8DC)},
+        {"color.state.disconnected", hex(0x938E83)},
+        {"color.state.error", hex(0xF55555)},
         {"color.state.warning", hex(0xFFB224)},
         {"color.state.success", hex(0x3DD68C)},
         // editor overlay
-        {"color.editor.gridMinor", hex(0x1A1C21)},
-        {"color.editor.gridMajor", hex(0x24272E)},
+        {"color.editor.gridMinor", hex(0x1C1C1A)},
+        {"color.editor.gridMajor", hex(0x252522)},
         {"color.editor.guide", hex(0xF06BD0)},
-        {"color.editor.handleFill", hex(0xECEEF2)},
-        {"color.editor.hover", hex(0x4C515D)},
+        {"color.editor.handleFill", hex(0xECE8DC)},
+        {"color.editor.hover", hex(0x4A4842)},
         // §12.6 application chrome
-        {"component.chrome.marqueeFill", hex(0x38C8F0, 0x1F)},
+        {"component.chrome.marqueeFill", hex(0xECE8DC, 0x1F)},
     };
     for (const auto& s : kSlots) {
         const std::string p = std::string{"palette."} + s.name;
         c[p + ".base"] = hex(s.base);
-        c[p + ".dim"] = hex(s.dim);
-        c[p + ".bright"] = hex(s.bright);
-        c[p + ".onColor"] = hex(0x0E0F12);
+        c[p + ".dim"] = hex(mix(s.base, kRaised, 22));
+        c[p + ".bright"] = hex(mix(s.base, 0xFFFFFF, 75));
+        c[p + ".onColor"] = hex(kOnColor);
     }
 
     std::map<std::string, float, std::less<>> n{
@@ -124,25 +139,37 @@ ResolvedTheme builtinDark() {
         {"component.knob.sweepDegrees", 270.0F},
         {"component.knob.arcWidthRatio", 0.08F},
         {"component.knob.bodyGap", 4.0F},
-        {"component.knob.capDotExtra", 4.0F},
-        {"component.knob.capDotTouchedScale", 1.5F},
-        {"component.fader.barMaxWidth", 40.0F},
-        {"component.fader.barMarginVertical", 16.0F},
-        {"component.fader.barMarginHorizontal", 26.0F},
+        {"component.knob.pointerWidth", 3.0F},
+        {"component.knob.pointerInnerRatio", 0.35F},
+        {"component.knob.pointerOuterRatio", 0.9F},
+        {"component.knob.detentWidth", 2.0F},
+        {"component.knob.valueRowHeight", 16.0F},
         {"component.fader.valueRowHeight", 18.0F},
-        {"component.fader.valueLineThickness", 4.0F},
-        {"component.fader.valueLineThicknessTouched", 6.0F},
-        {"component.fader.valueLineOverhang", 4.0F},
+        {"component.fader.capTrackWidth", 8.0F},
+        {"component.fader.capWidth", 40.0F},
+        {"component.fader.capHeight", 20.0F},
+        {"component.fader.capBorderWidth", 1.0F},
+        {"component.fader.capLineThickness", 2.0F},
+        {"component.fader.capLineInset", 4.0F},
+        {"component.fader.capFillWidth", 8.0F},
+        {"component.fader.tickCount", 5.0F},
+        {"component.fader.tickLength", 6.0F},
+        {"component.fader.tickGap", 8.0F},
         {"component.button.borderWidth", 1.0F},
         {"component.button.labelInset", 8.0F},
         {"component.button.labelInvertAt", 0.5F},
+        {"component.button.lampHeight", 4.0F},
+        {"component.button.lampInset", 6.0F},
+        {"component.button.heldRingWidth", 2.0F},
+        {"component.button.heldRingOffset", 2.0F},
         {"component.xyPad.borderWidth", 1.0F},
         {"component.xyPad.gridDivisions", 4.0F},
-        {"component.xyPad.gridLineWidth", 1.0F},
+        {"component.xyPad.gridDot", 2.0F},
         {"component.xyPad.crosshairWidth", 1.0F},
         {"component.xyPad.crosshairAlpha", 0.6F},
         {"component.xyPad.puckDiameter", 28.0F},
-        {"component.xyPad.puckRingWidthTouched", 2.0F},
+        {"component.xyPad.puckRingWidth", 2.0F},
+        {"component.xyPad.puckCoreDiameter", 10.0F},
         {"component.xyPad.readoutInset", 8.0F},
         {"component.drumPad.labelInset", 8.0F},
         {"component.drumPad.valueInset", 8.0F},
@@ -156,6 +183,8 @@ ResolvedTheme builtinDark() {
         {"component.group.borderWidth", 1.0F},
         {"component.group.titleInset", 12.0F},
         {"component.group.titleRowHeight", 24.0F},
+        {"component.group.ruleWidth", 1.0F},
+        {"component.group.ruleGap", 8.0F},
         // §12 application chrome (pt)
         {"component.chrome.toolbarHeight", 52.0F},
         {"component.chrome.paletteWidth", 196.0F},
@@ -167,7 +196,7 @@ ResolvedTheme builtinDark() {
         {"component.chrome.inputHeight", 36.0F},
         {"component.chrome.tabHeight", 44.0F},
         {"component.chrome.tabMinWidth", 88.0F},
-        {"component.chrome.stripHeight", 44.0F},
+        {"component.chrome.stripHeight", 56.0F},
         {"component.chrome.toastMinHeight", 44.0F},
         {"component.chrome.toastMaxWidth", 480.0F},
         {"component.chrome.dialogWidth", 480.0F},
@@ -183,7 +212,7 @@ ResolvedTheme builtinDark() {
         {"type.weight.regular", 400.0F},
         {"type.weight.medium", 500.0F},
         {"type.weight.semibold", 600.0F},
-        {"type.tracking.caps", 0.06F},
+        {"type.tracking.caps", 0.08F},
         {"type.tracking.default", 0.0F},
         // §7 space, shape (radius.full is half the short side: no number)
         {"space.0", 0.0F},
@@ -196,9 +225,9 @@ ResolvedTheme builtinDark() {
         {"space.8", 32.0F},
         {"space.12", 48.0F},
         {"radius.none", 0.0F},
-        {"radius.sm", 4.0F},
-        {"radius.md", 8.0F},
-        {"radius.lg", 12.0F},
+        {"radius.sm", 2.0F},
+        {"radius.md", 3.0F},
+        {"radius.lg", 6.0F},
         {"stroke.hairline", 1.0F},
         {"stroke.regular", 1.5F},
         {"stroke.emphasis", 2.0F},
@@ -236,7 +265,7 @@ ResolvedTheme builtinDark() {
         {"component.chrome.barTrailing", 32.0F},
         {"component.chrome.cornerZone", 72.0F},
         {"component.chrome.panelInset", 16.0F},
-        {"component.chrome.panelRadius", 16.0F},
+        {"component.chrome.panelRadius", 6.0F},
         {"component.chrome.capsuleHeight", 48.0F},
         {"component.chrome.statusDotDiameter", 10.0F},
         {"component.chrome.cardMinWidth", 240.0F},

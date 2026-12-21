@@ -29,4 +29,4 @@ ms_matrix_entry(ui_juce        LAYER adapter           DEPENDS ${_ms_domain} ${_
                                THIRD_PARTY ms_juce)
 ms_matrix_entry(app            LAYER composition       DEPENDS ${_ms_domain} ${_ms_logic} application presentation
                                                                midi_juce platform_apple ui_juce
-                               THIRD_PARTY ms_juce)
+                               THIRD_PARTY ms_juce THIRD_PARTY_PRIVATE ms_fonts)

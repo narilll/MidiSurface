@@ -35,6 +35,7 @@ constexpr double kKnobDragDistance = 200;            // UI_UX_SPEC.md §1.1, pt
 constexpr double kKnobSweep = 270;                   // component.knob.sweepDegrees
 constexpr double kKnobDeadRadius = 8;                // UI_UX_SPEC.md §7.2, pt
 constexpr double kLabelRow = 18;                     // component.control.labelRowHeight, pt
+constexpr double kKnobValueRow = 16;                 // component.knob.valueRowHeight, pt
 constexpr double kWheelStep = 0.01;                  // UI_UX_SPEC.md §1.1, of range per wheel line
 constexpr double kFineFactor = 0.1;                  // UI_UX_SPEC.md §1.1
 constexpr std::chrono::milliseconds kFineHold{500};  // UI_UX_SPEC.md §1.1
@@ -273,10 +274,11 @@ public:
             }
             return one(ctx.positions[0] + ((g.dx - g.dy) * sens(ctx) * fine / kKnobDragDistance));
         }
-        // Absolute: the angle around the dial (dial = frame width, above the label row), 0° at
-        // 12 o'clock, clockwise.
+        // Absolute: the angle around the dial (DESIGN_SYSTEM §11.1: centred between the legend
+        // row on top, present with a label, and the value row below), 0° at 12 o'clock, clockwise.
+        const double top = g.height - bodyHeight(ctx, g);
         const double cx = g.width / 2;
-        const double cy = std::min(g.width, bodyHeight(ctx, g)) / 2;
+        const double cy = top + (std::max(1.0, g.height - top - kKnobValueRow) / 2);
         if (std::hypot(g.x - cx, g.y - cy) < kKnobDeadRadius) {
             return {};
         }
