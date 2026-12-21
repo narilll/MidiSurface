@@ -1,5 +1,7 @@
-// Two threads, released together, race on a copy of a small trivially copyable struct. The empty
-// asm statements with a memory clobber stop the compiler from hoisting or removing the accesses.
+// Two threads, released together, race on a copy of an 8-byte struct, which -O1 emits as a load
+// and a store. A copy the compiler emits as memcpy is not reported; which copies those are depends
+// on type and context (TESTING.md section 3.8, section 9 rule 6). The empty asm statements with a
+// memory clobber stop the compiler from hoisting or removing the accesses.
 #include <cstdint>
 #include <cstdio>
 #include <latch>
