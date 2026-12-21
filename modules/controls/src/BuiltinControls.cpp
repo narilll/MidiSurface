@@ -105,7 +105,7 @@ registry::ControlTypeDefinition knobType() {
             {{"value", ChannelKind::continuous}},
             {label(), displayMin(), displayMax(), decimals(), unit(), defaultValue(), sensitivity(),
              touchMode("relative"), boolean("invert", "Invert")},
-            {"color", "showValue", "font"},
+            {"color", "showValue", "font", "fillOrigin"},
             {88, 106},
             {56, 74},
             true,

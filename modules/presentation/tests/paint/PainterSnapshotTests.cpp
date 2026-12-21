@@ -137,6 +137,18 @@ TEST_CASE("paint: bipolar fader fills from the middle", "[unit][presentation]") 
     }
 }
 
+TEST_CASE("paint: bipolar knob arc runs from 12 o'clock", "[unit][presentation]") {
+    auto s = staticInput(88, 106, "Pan", "");
+    s.fillCentre = true;
+    const auto at = [&](float v) {
+        return paintDynamic(painter("knob"), dynamicInput(s, v, ControlVisualState::idle, ""));
+    };
+    CHECK(at(0.5F).find("arc") == std::string::npos);  // no arc at the middle
+    CHECK(at(0.75F).starts_with("arc"));
+    CHECK(at(0.25F).starts_with("arc"));
+    CHECK(at(0.75F) != at(0.25F));
+}
+
 TEST_CASE("paint: Button snapshots", "[unit][presentation]") {
     const Spec c{"button", "momentary", 88, 56, "Go"};
     CHECK(stat(c) == R"(rect 0 0 88 56 fill #0E0F12

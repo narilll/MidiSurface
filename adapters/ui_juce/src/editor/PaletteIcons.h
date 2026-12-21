@@ -56,13 +56,13 @@ inline void drawPaletteIcon(juce::Graphics& g, std::string_view id, juce::Rectan
         }
     };
 
-    if (id == "ctl.knob") {
+    if (id == "ctl.knob" || id == "ctl.knobBipolar") {
         juce::Path arc;
         arc.addCentredArc(at(12, 12).x, at(12, 12).y, 9 * u, 9 * u, 0,
                           juce::degreesToRadians(-135.F), juce::degreesToRadians(135.F), true);
         g.strokePath(arc, juce::PathStrokeType{line, juce::PathStrokeType::curved,
                                                juce::PathStrokeType::rounded});
-        stroked(12, 12, 16.5F, 7.5F);
+        stroked(12, 12, id == "ctl.knob" ? 16.5F : 12.F, id == "ctl.knob" ? 7.5F : 3.F);
         g.fillEllipse(box(10, 10, 4, 4));
     } else if (id == "ctl.fader") {
         fader(false, false);

@@ -55,7 +55,7 @@ registry::ControlTypeRegistry testTypes() {
                        {"absolute", "relative"}),
                   prop("sensitivity", PT::number, 1.0, 0.1, 10), prop("invert", PT::boolean, false),
                   prop("decimals", PT::integer, std::int64_t{0}, 0, 4)},
-                 {"color", "showValue"},
+                 {"color", "showValue", "fillOrigin"},
                  {80, 80},
                  {44, 44},
                  true,
@@ -149,12 +149,15 @@ TEST_CASE("editor: palette is the fixed tile list, unregistered types skipped", 
     for (const auto& i : items) {
         titles.push_back(i.title);
     }
-    CHECK(titles == std::vector<std::string>{"Knob", "Fader", "Fader H", "Fader ±", "Fader ± H",
-                                             "Button", "Drum pad", "Label", "Group"});
+    CHECK(titles == std::vector<std::string>{"Knob", "Knob ±", "Fader", "Fader H", "Fader ±",
+                                             "Fader ± H", "Button", "Drum pad", "Label", "Group"});
     CHECK(items[0].icon == "ctl.knob");
-    CHECK(items[2].icon == "ctl.faderH");
-    CHECK(items[3].style.fillOrigin == "center");
-    CHECK(items[1].style == model::Style{});
+    CHECK(items[1].icon == "ctl.knobBipolar");
+    CHECK(items[1].style.fillOrigin == "center");
+    CHECK(std::get<double>(*items[1].props.find("defaultValue")) == 64.0 / 127.0);
+    CHECK(items[3].icon == "ctl.faderH");
+    CHECK(items[4].style.fillOrigin == "center");
+    CHECK(items[2].style == model::Style{});
 }
 
 TEST_CASE("editor: gesture constants", "[unit]") {

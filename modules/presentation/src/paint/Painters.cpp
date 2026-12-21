@@ -157,9 +157,11 @@ void knobDynamic(const DynamicPaintInput& d, DrawList& out) {
     const float pos = std::clamp(d.position[0], 0.F, 1.F);
     const float start = knobStart(s);
     const float end = start + (-2 * start * pos);
-    if (pos > 0) {
+    // Bipolar (fillOrigin center): the arc runs from 12 o'clock to the cap, either way.
+    const float from = s.fillCentre ? 0.F : start;
+    if (end != from) {
         out.commands.emplace_back(
-            draw::Arc{g.centre, g.arcRadius, start, end,
+            draw::Arc{g.centre, g.arcRadius, std::min(from, end), std::max(from, end),
                       Stroke{touched ? s.slot.bright : s.slot.base, g.arcWidth}});
     }
     const float dot = (g.arcWidth + num(s, "component.knob.capDotExtra")) *

@@ -27,8 +27,9 @@ struct StaticPaintInput {
     FontSpec valueFont;
     TextAlign align = TextAlign::left;  // label control (style.align); others left
     std::string anatomy;  // value of ControlPainter::anatomyProperty ("vertical", "toggle", ...)
-    bool fillCentre = false;  // style.fillOrigin == "center" (fader: fill runs from mid-travel)
-    bool showValue = false;   // style.showValue resolved with the type's default
+    bool fillCentre =
+        false;  // style.fillOrigin == "center" (fader: from mid-travel; knob: from 12 o'clock)
+    bool showValue = false;          // style.showValue resolved with the type's default
     bool hasInboundBinding = false;  // any binding with direction in or inout
     int lowNote = 0;                 // keyboard: lowNote; padGrid: baseNote (unshifted)
     int highNote = 0;                // keyboard: highNote; padGrid: baseNote + 15

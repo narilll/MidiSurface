@@ -186,7 +186,7 @@ SurfaceScene buildScene(const SceneRequest& request) {
         if (!painter->anatomyProperty.empty() && hasProp(*def, painter->anatomyProperty)) {
             s.anatomy = text(*def, c, painter->anatomyProperty);
         }
-        s.fillCentre = c.type == "fader" && c.style.fillOrigin == "center";
+        s.fillCentre = (c.type == "fader" || c.type == "knob") && c.style.fillOrigin == "center";
         s.showValue = c.style.showValue.value_or(defaultShowValue(c.type));
         if (hasProp(*def, "lowNote")) {
             s.lowNote = static_cast<int>(number(*def, c, "lowNote", 0));

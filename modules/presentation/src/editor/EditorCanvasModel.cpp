@@ -27,6 +27,7 @@ std::vector<PaletteItem> paletteItems(const registry::ControlTypeRegistry& types
     // UX-PAL-01 order: Controls, then Display & layout.
     const std::vector<PaletteItem> all{
         {"knob", "Knob", "ctl.knob", {}, {}},
+        {"knob", "Knob ±", "ctl.knobBipolar", bipolar({}), centre},
         {"fader", "Fader", "ctl.fader", {}, {}},
         {"fader", "Fader H", "ctl.faderH", horizontal, {}},
         {"fader", "Fader ±", "ctl.faderBipolar", bipolar({}), centre},
