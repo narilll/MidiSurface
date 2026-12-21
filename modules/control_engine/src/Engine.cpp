@@ -375,9 +375,9 @@ struct Engine::Impl {
             // Only a finished tap pairs (recorded at `up`); a double-tap consumes both taps, so a
             // third tap starts a new pair.
             e.lastTap.reset();
-            held.push_back(Held{ev.pointerId, index, PointerState{.last = ev.position},
-                                ctx.doubleTap ? std::nullopt : std::optional{ev.timestamp},
-                                ev.position});
+            held.push_back(Held{
+                ev.pointerId, index, PointerState{.last = ev.position, .start = {}, .downTime = {}},
+                ctx.doubleTap ? std::nullopt : std::optional{ev.timestamp}, ev.position});
             const auto out = e.behavior->onPointer(ev, ctx, held.back().state);
             apply(index, out, ev.timestamp);
             return;
