@@ -156,7 +156,7 @@ TEST_CASE("mapping: compile orders, channels, ranges and directions", "[unit][ma
     model::Binding pc;
     pc.id = model::BindingId{"pc"};
     pc.source = "x";
-    pc.message = model::ProgramChangeSpec{std::nullopt, 1};
+    pc.message = model::ProgramChangeSpec{std::nullopt, std::uint8_t{1}};
     pc.range = model::RawRange{4, 5};
     xy.bindings.push_back(pc);
     model::Control group;
