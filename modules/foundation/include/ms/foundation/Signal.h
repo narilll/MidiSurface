@@ -1,10 +1,12 @@
 #pragma once
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -62,8 +64,9 @@ private:
     std::uint64_t id_ = 0;
 };
 
-// Main-thread observer list. Delivery is in connection order. During a delivery: a slot
-// disconnected (by itself or another) is not called later in it; a slot connected is first
+// Main-thread observer list (connect, emit and disconnect assert, in debug builds, that they run on
+// the thread that constructed the Signal). Delivery is in connection order. During a delivery: a
+// slot disconnected (by itself or another) is not called later in it; a slot connected is first
 // called by the next emit; a nested emit is allowed; destroying the Signal skips the slots not
 // yet called. emit may allocate: it is off the real-time path (ARCHITECTURE.md §9.3).
 template <class... Args>
@@ -98,11 +101,13 @@ private:
     class State final : public detail::SignalState {
     public:
         std::uint64_t add(Slot slot) {
+            assertOwner();
             entries_.push_back(std::make_shared<Entry>(Entry{nextId_, std::move(slot), true}));
             return nextId_++;
         }
 
         void disconnect(std::uint64_t id) noexcept override {
+            assertOwner();
             for (const auto& e : entries_) {
                 if (e->id == id) {
                     e->active = false;
@@ -119,6 +124,7 @@ private:
         }
 
         void deliver(const Args&... args) {
+            assertOwner();
             const Delivering guard{*this};
             const auto count = entries_.size();  // later connections wait for the next emit
             for (std::size_t i = 0; i < count; ++i) {
@@ -130,6 +136,8 @@ private:
         }
 
     private:
+        void assertOwner() const noexcept { assert(std::this_thread::get_id() == owner_); }
+
         // Entries are erased only when no delivery is running, so indices stay valid. Live entries
         // are compacted first and each dead one is destroyed after entries_ is consistent again:
         // a slot's destructor may connect to or disconnect from this Signal.
@@ -167,6 +175,7 @@ private:
         std::vector<std::shared_ptr<Entry>> entries_;
         std::uint64_t nextId_ = 1;
         int depth_ = 0;
+        [[maybe_unused]] std::thread::id owner_ = std::this_thread::get_id();
     };
 
     std::shared_ptr<State> state_;
