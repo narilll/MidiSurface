@@ -258,6 +258,23 @@ private:
     juce::String title_;
 };
 
+// A button that does not click when its touch scrolled the panel's viewport. JUCE's drag-to-scroll
+// keeps the press and the button moves with the finger, so a scroll that started on a toggle
+// flipped it (an iPad knob found with `invert` on).
+template <typename B>
+class ScrollSafe final : public B {
+public:
+    using B::B;
+    void mouseUp(const juce::MouseEvent& e) override {
+        const auto* v = this->template findParentComponentOfClass<juce::Viewport>();
+        if (v != nullptr && v->isCurrentlyScrollingOnDrag()) {
+            this->setState(juce::Button::buttonNormal);
+            return;
+        }
+        B::mouseUp(e);
+    }
+};
+
 // Inspector fields and binding rows of the selection, rebuilt as a whole by the owner.
 class RightPanel final : public juce::Component {
 public:
@@ -298,7 +315,8 @@ public:
             for (std::size_t i = 0; i < c.rows.size(); ++i) {
                 addBindingRow(i, c.rows[i], c.learn, y);
             }
-            auto& add = *buttons_.emplace_back(std::make_unique<juce::TextButton>("Add binding"));
+            auto& add = *buttons_.emplace_back(
+                std::make_unique<ScrollSafe<juce::TextButton>>("Add binding"));
             estyle::styleButton(add, theme_);
             add.setBounds(m, y, px(theme_, "component.chrome.addButtonWidth"),
                           px(theme_, "component.chrome.inputHeight"));
@@ -366,7 +384,7 @@ private:
 
     juce::TextButton& button(const juce::String& text, juce::Rectangle<int> b,
                              std::function<void()> onClick) {
-        auto& t = *buttons_.emplace_back(std::make_unique<juce::TextButton>(text));
+        auto& t = *buttons_.emplace_back(std::make_unique<ScrollSafe<juce::TextButton>>(text));
         estyle::styleButton(t, theme_);
         t.setBounds(b);
         t.onClick = [this, f = std::move(onClick)] {
@@ -476,7 +494,7 @@ private:
         };
         switch (f.kind) {
         case Field::Kind::toggle: {
-            auto& t = *toggles_.emplace_back(std::make_unique<juce::ToggleButton>());
+            auto& t = *toggles_.emplace_back(std::make_unique<ScrollSafe<juce::ToggleButton>>());
             focusables_.emplace_back("field:" + f.key, &t);
             t.setToggleState(f.value == "true", juce::dontSendNotification);
             t.setColour(juce::ToggleButton::tickColourId, col(theme_, "palette.amber.base"));

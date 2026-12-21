@@ -2,6 +2,7 @@
 
 #include "ms/editing/Commands.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
@@ -244,4 +245,77 @@ TEST_CASE("application: the current page stays in range after undo, redo and exe
     rig.app->setCurrentPage(1);
     REQUIRE(rig.app->execute(editing::DeletePageCommand{second}).ok());
     CHECK(rig.app->currentPage() == 0);
+}
+
+// Owner report (iPad to Mac): the knob at zero sent the maximum. A knob added in the editor with a
+// CC 3 binding, played by touch in both touch modes, then fed back: no inversion without `invert`.
+TEST_CASE("application: a new knob on CC 3 sends 0 at its minimum and rises clockwise",
+          "[unit][application]") {
+    Rig rig;
+    rig.openDemo(Mode::edit);
+    const auto& project = rig.app->project();
+    auto knob = editing::newControl(*rig.types.find("knob"), project);
+    const auto id = knob.id;
+    knob.bindings.front().message = model::CcSpec{std::nullopt, 3};
+    REQUIRE(rig.app
+                ->execute(editing::AddControlCommand{
+                    project.pages[0].id, knob, project.layoutVariants[0].id, {600, 400, 88, 106}})
+                .ok());
+    rig.app->enterPerformance();
+    using control_engine::PointerPhase;
+    const auto at = [&](PointerPhase phase, float x, float y) {
+        auto e = rig.event(phase, x, y);
+        e.controlSize = {88, 106};
+        e.kind = control_engine::PointerKind::touch;
+        rig.app->pointer(id, e);
+        rig.app->frame();
+    };
+    const auto value = [&] {
+        const auto bytes = rig.lastSent();
+        REQUIRE(bytes.size() == 3);
+        CHECK(bytes[0] == 0xB0);
+        CHECK(bytes[1] == 3);
+        return int{bytes[2]};
+    };
+
+    // Relative (default): up increases from 0.
+    at(PointerPhase::down, 44, 60);
+    at(PointerPhase::move, 44, 50);
+    const int small = value();
+    at(PointerPhase::move, 44, 0);
+    const int larger = value();
+    at(PointerPhase::up, 44, 0);
+    CHECK(small > 0);
+    CHECK(small < 20);
+    CHECK(larger > small);
+    CHECK(rig.app->live(id).positions[0] == Catch::Approx(larger / 127.0).margin(0.01));
+
+    // Absolute: the start of the arc (7:30) sends 0, the end (4:30) sends 127.
+    rig.app->enterEdit();
+    REQUIRE(rig.app->execute(editing::SetPropertyCommand{id, "touchMode", std::string{"absolute"}})
+                .ok());
+    rig.app->enterPerformance();
+    at(PointerPhase::down, 44 - 30, 44 + 30);
+    CHECK(value() == 0);
+    at(PointerPhase::move, 44 + 30, 44 + 30);  // through the gap: stays 0
+    at(PointerPhase::up, 44 + 30, 44 + 30);
+    at(PointerPhase::down, 44 + 30, 44 + 30);
+    CHECK(value() == 127);
+    at(PointerPhase::up, 44 + 30, 44 + 30);
+
+    // Feedback: CC 3 = 0 shows the knob at its minimum.
+    rig.deliver({0xB0, 0x03, 0x00});
+    rig.app->frame();
+    CHECK(rig.app->live(id).positions[0] == 0.0);
+
+    // The reported symptom is `invert` (I(p) = 1 - p, DATA_MODEL.md section 2.1), which the
+    // owner's project had on that knob: the start of the arc then sends 127.
+    rig.app->enterEdit();
+    REQUIRE(rig.app->execute(editing::SetPropertyCommand{id, "invert", true}).ok());
+    rig.app->enterPerformance();
+    at(PointerPhase::down, 44 + 30, 44 + 30);  // the end first, so the start is a change
+    at(PointerPhase::up, 44 + 30, 44 + 30);
+    at(PointerPhase::down, 44 - 30, 44 + 30);
+    CHECK(value() == 127);
+    at(PointerPhase::up, 44 - 30, 44 + 30);
 }
