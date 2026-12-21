@@ -133,6 +133,33 @@ std::string shortPortText(const std::optional<routing::EndpointRef>& input,
     return input ? input->name : "No MIDI port";
 }
 
+std::vector<PortChoice> portChoices(const std::vector<routing::EndpointInfo>& endpoints,
+                                    routing::Direction direction,
+                                    const std::optional<routing::EndpointRef>& selected) {
+    std::vector<routing::EndpointInfo> listed;
+    for (const auto& e : endpoints) {
+        if (e.direction == direction) {
+            listed.push_back(e);
+        }
+    }
+    std::stable_sort(listed.begin(), listed.end(), [](const auto& a, const auto& b) {
+        return a.ownVirtual != b.ownVirtual ? b.ownVirtual : a.ref.name < b.ref.name;
+    });
+    const auto isSelected = [&selected](const routing::EndpointRef& r) {
+        return selected && selected->identifier == r.identifier;
+    };
+    std::vector<PortChoice> out{{std::nullopt, "None", !selected}};
+    if (selected && std::none_of(listed.begin(), listed.end(),
+                                 [&](const auto& e) { return isSelected(e.ref); })) {
+        out.push_back({selected, selected->name + " (not connected)", true});
+    }
+    for (const auto& e : listed) {
+        out.push_back(
+            {e.ref, e.ownVirtual ? "MidiSurface (this app)" : e.ref.name, isSelected(e.ref)});
+    }
+    return out;
+}
+
 SaveState saveState(bool unsaved, bool failing) {
     if (failing) {
         return {"Not saved", "color.state.error"};

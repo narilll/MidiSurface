@@ -113,3 +113,31 @@ TEST_CASE("chrome: autosave indicator states", "[unit][presentation]") {
     CHECK(std::string{saveState(true, true).text} == "Not saved");
     CHECK(std::string{saveState(false, true).colourToken} == "color.state.error");
 }
+
+TEST_CASE("chrome: endpoint picker lists None, a missing choice, names, then the app",
+          "[unit][presentation]") {
+    using routing::Direction;
+    const std::vector<routing::EndpointInfo> eps{
+        {{"v", "MidiSurface"}, Direction::output, true},
+        {{"b", "Zeta"}, Direction::output, false},
+        {{"a", "Alpha"}, Direction::output, false},
+        {{"i", "Keys"}, Direction::input, false},
+    };
+    const auto none = portChoices(eps, Direction::output, std::nullopt);
+    REQUIRE(none.size() == 4);
+    CHECK(none[0] == PortChoice{std::nullopt, "None", true});
+    CHECK(none[1].label == "Alpha");
+    CHECK(none[2].label == "Zeta");
+    CHECK(none[3].label == "MidiSurface (this app)");
+    CHECK_FALSE(none[3].selected);
+
+    const auto picked = portChoices(eps, Direction::output, routing::EndpointRef{"b", "Zeta"});
+    CHECK_FALSE(picked[0].selected);
+    CHECK(picked[2].selected);
+
+    const auto missing = portChoices(eps, Direction::input, routing::EndpointRef{"x", "Gone"});
+    REQUIRE(missing.size() == 3);
+    CHECK(missing[1] ==
+          PortChoice{routing::EndpointRef{"x", "Gone"}, "Gone (not connected)", true});
+    CHECK(missing[2].label == "Keys");
+}

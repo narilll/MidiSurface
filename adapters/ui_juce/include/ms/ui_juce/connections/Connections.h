@@ -7,7 +7,8 @@
 
 namespace ms::ui_juce {
 
-// Input and output pickers with status in a CallOutBox pointing at `anchor` (WP-12). Thread: main.
+// The Connections sheet over the window of `anchor` (UI_UX_SPEC §9.1): the project's Output and
+// Input with status and pickers, the network session and the other transports. Thread: main.
 void showConnections(application::AppFacade& facade, const design::ResolvedTheme& theme,
                      juce::Component& anchor);
 

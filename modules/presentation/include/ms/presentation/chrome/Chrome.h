@@ -72,6 +72,19 @@ enum class LinkState : std::uint8_t { connected, partial, missing, none };
 [[nodiscard]] std::string shortPortText(const std::optional<routing::EndpointRef>& input,
                                         const std::optional<routing::EndpointRef>& output);
 
+// One item of an endpoint picker (UX-CONN-02): "None", a mapped endpoint that is missing as
+// "<name> (not connected)", the endpoints of the direction by name, the app's own virtual port
+// last as "MidiSurface (this app)".
+struct PortChoice {
+    std::optional<routing::EndpointRef> ref;  // nullopt: None
+    std::string label;
+    bool selected = false;
+    friend bool operator==(const PortChoice&, const PortChoice&) = default;
+};
+[[nodiscard]] std::vector<PortChoice>
+portChoices(const std::vector<routing::EndpointInfo>& endpoints, routing::Direction direction,
+            const std::optional<routing::EndpointRef>& selected);
+
 // Autosave indicator (UX-NOTE-09).
 struct SaveState {
     const char* text;
