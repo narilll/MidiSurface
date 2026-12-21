@@ -1,48 +1,221 @@
 #include "ms/routing/Router.h"
 
-// ponytail: contract stub, WP-01 replaces it
+#include "InputPipeline.h"
+
+#include "ms/midi/Midi1Codec.h"
+
+#include <algorithm>
 
 namespace ms::routing {
 
-struct Router::Impl {};
+namespace {
 
-Router::Router(EndpointDirectory& /*directory*/, MidiSender& /*sender*/, MidiReceiver& /*receiver*/,
-               VirtualEndpointHost& /*host*/)
-    : impl_(std::make_unique<Impl>()) {}
-
-Router::~Router() = default;
-
-foundation::Result<void> Router::openVirtualPorts(std::string_view /*name*/) {
-    return foundation::Error{
-        foundation::ErrorCategory::unsupported, "stub.not_implemented", "", "", {}};
+// Looks `wanted` up among the listed endpoints of `direction`: by identifier, then by name.
+std::optional<EndpointRef> find(const std::vector<EndpointInfo>& all, Direction direction,
+                                const EndpointRef& wanted) {
+    const auto match = [&](auto pred) -> std::optional<EndpointRef> {
+        for (const auto& e : all) {
+            if (!e.ownVirtual && e.direction == direction && pred(e.ref)) {
+                return e.ref;
+            }
+        }
+        return std::nullopt;
+    };
+    if (auto byId =
+            match([&](const EndpointRef& r) { return r.identifier == wanted.identifier; })) {
+        return byId;
+    }
+    return match([&](const EndpointRef& r) { return r.name == wanted.name; });
 }
 
-std::vector<EndpointInfo> Router::endpoints() const { return {}; }
+}  // namespace
 
-foundation::Result<void> Router::selectInput(std::optional<EndpointRef> /*endpoint*/) {
-    return foundation::Error{
-        foundation::ErrorCategory::unsupported, "stub.not_implemented", "", "", {}};
+struct Router::Impl {
+    Impl(EndpointDirectory& d, MidiSender& s, MidiReceiver& r, VirtualEndpointHost& h)
+        : directory(d), sender(s), receiver(r), host(h) {}
+
+    EndpointDirectory& directory;
+    MidiSender& sender;
+    MidiReceiver& receiver;
+    VirtualEndpointHost& host;
+    midi::Midi1Codec codec;
+
+    std::optional<EndpointRef> input;  // selection; updated when a replug changes the identifier
+    PortStatus inputStatus = PortStatus::unmapped;
+    std::optional<InputHandle> inputHandle;
+    std::unique_ptr<InputPipeline> inputPipeline;
+    std::optional<EndpointRef> inputOpened;  // what inputHandle was opened on
+
+    std::optional<EndpointRef> output;
+    PortStatus outputStatus = PortStatus::unmapped;
+    std::optional<OutputHandle> outputHandle;
+    std::optional<EndpointRef> outputOpened;
+
+    std::optional<OutputHandle> virtualSource;
+    std::optional<InputHandle> virtualDestination;
+    std::unique_ptr<InputPipeline> virtualPipeline;
+
+    void closeInput() {
+        if (inputHandle) {
+            receiver.close(*inputHandle);  // returns when no callback runs: the pipeline may go
+            inputHandle.reset();
+        }
+        inputPipeline.reset();
+        inputOpened.reset();
+    }
+    void closeOutput() {
+        if (outputHandle) {
+            sender.close(*outputHandle);
+            outputHandle.reset();
+        }
+        outputOpened.reset();
+    }
+
+    // Brings handle and status in line with the selection and the directory.
+    void reconcile() {
+        const auto all = directory.list();
+
+        if (!input) {
+            closeInput();
+            inputStatus = PortStatus::unmapped;
+        } else if (const auto found = find(all, Direction::input, *input)) {
+            input = *found;
+            if (!inputHandle || inputOpened != found) {
+                closeInput();
+                auto pipeline = std::make_unique<InputPipeline>();
+                if (auto h = receiver.open(*found, *pipeline); h.ok()) {
+                    inputHandle = h.value();
+                    inputPipeline = std::move(pipeline);
+                    inputOpened = *found;
+                }
+            }
+            inputStatus = inputHandle ? PortStatus::connected : PortStatus::missing;
+        } else {
+            closeInput();
+            inputStatus = PortStatus::missing;
+        }
+
+        if (!output) {
+            closeOutput();
+            outputStatus = PortStatus::unmapped;
+        } else if (const auto found = find(all, Direction::output, *output)) {
+            output = *found;
+            if (!outputHandle || outputOpened != found) {
+                closeOutput();
+                if (auto h = sender.open(*found); h.ok()) {
+                    outputHandle = h.value();
+                    outputOpened = *found;
+                }
+            }
+            outputStatus = outputHandle ? PortStatus::connected : PortStatus::missing;
+        } else {
+            closeOutput();
+            outputStatus = PortStatus::missing;
+        }
+    }
+};
+
+Router::Router(EndpointDirectory& directory, MidiSender& sender, MidiReceiver& receiver,
+               VirtualEndpointHost& host)
+    : impl_(std::make_unique<Impl>(directory, sender, receiver, host)) {
+    directory.setListener(this);
 }
 
-foundation::Result<void> Router::selectOutput(std::optional<EndpointRef> /*endpoint*/) {
-    return foundation::Error{
-        foundation::ErrorCategory::unsupported, "stub.not_implemented", "", "", {}};
+Router::~Router() {
+    impl_->directory.setListener(nullptr);
+    impl_->closeInput();
+    impl_->closeOutput();
+    if (impl_->virtualDestination) {
+        impl_->receiver.close(*impl_->virtualDestination);
+    }
+    if (impl_->virtualSource) {
+        impl_->sender.close(*impl_->virtualSource);
+    }
 }
 
-std::optional<EndpointRef> Router::selectedInput() const { return std::nullopt; }
-
-std::optional<EndpointRef> Router::selectedOutput() const { return std::nullopt; }
-
-PortStatus Router::inputStatus() const { return PortStatus::unmapped; }
-
-PortStatus Router::outputStatus() const { return PortStatus::unmapped; }
-
-void Router::send(const midi::MidiEvent& /*event*/) noexcept {}
-
-std::size_t Router::drainInbound(const std::function<void(const midi::MidiEvent&)>& /*visit*/) {
-    return 0;
+foundation::Result<void> Router::openVirtualPorts(std::string_view name) {
+    auto& i = *impl_;
+    if (i.virtualSource) {
+        return {};
+    }
+    auto source = i.host.createSource(name);
+    if (!source.ok()) {
+        return source.error();
+    }
+    auto pipeline = std::make_unique<InputPipeline>();
+    auto destination = i.host.createDestination(name, *pipeline);
+    if (!destination.ok()) {
+        i.sender.close(source.value());
+        return destination.error();
+    }
+    i.virtualSource = source.value();
+    i.virtualDestination = destination.value();
+    i.virtualPipeline = std::move(pipeline);
+    changed.emit();
+    return {};
 }
 
-void Router::endpointsChanged() {}
+std::vector<EndpointInfo> Router::endpoints() const {
+    auto all = impl_->directory.list();
+    std::erase_if(all, [](const EndpointInfo& e) { return e.ownVirtual; });
+    return all;
+}
+
+foundation::Result<void> Router::selectInput(std::optional<EndpointRef> endpoint) {
+    impl_->input = std::move(endpoint);
+    impl_->reconcile();
+    changed.emit();
+    return {};
+}
+
+foundation::Result<void> Router::selectOutput(std::optional<EndpointRef> endpoint) {
+    impl_->output = std::move(endpoint);
+    impl_->reconcile();
+    changed.emit();
+    return {};
+}
+
+std::optional<EndpointRef> Router::selectedInput() const { return impl_->input; }
+
+std::optional<EndpointRef> Router::selectedOutput() const { return impl_->output; }
+
+PortStatus Router::inputStatus() const { return impl_->inputStatus; }
+
+PortStatus Router::outputStatus() const { return impl_->outputStatus; }
+
+void Router::send(const midi::MidiEvent& event) noexcept {
+    auto& i = *impl_;
+    const auto encoded = i.codec.encode(event);
+    if (!encoded.ok()) {
+        return;
+    }
+    const auto bytes = encoded.value().bytes();
+    if (i.outputHandle) {
+        (void)i.sender.send(*i.outputHandle, bytes);
+    }
+    if (i.virtualSource) {
+        (void)i.sender.send(*i.virtualSource, bytes);
+    }
+}
+
+std::size_t Router::drainInbound(const std::function<void(const midi::MidiEvent&)>& visit) {
+    std::size_t count = 0;
+    for (InputPipeline* p : {impl_->inputPipeline.get(), impl_->virtualPipeline.get()}) {
+        while (p != nullptr) {
+            const auto e = p->pop();
+            if (!e) {
+                break;
+            }
+            visit(*e);
+            ++count;
+        }
+    }
+    return count;
+}
+
+void Router::endpointsChanged() {
+    impl_->reconcile();
+    changed.emit();
+}
 
 }  // namespace ms::routing

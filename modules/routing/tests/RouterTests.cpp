@@ -1,0 +1,187 @@
+#include "FakeEndpointDirectory.h"
+#include "FakeVirtualEndpointHost.h"
+#include "RecordingMidiSender.h"
+#include "ScriptedMidiReceiver.h"
+
+#include "ms/routing/Router.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <vector>
+
+using namespace ms;
+using namespace ms::routing;
+
+namespace {
+
+struct Rig {
+    FakeEndpointDirectory directory;
+    RecordingMidiSender sender;
+    ScriptedMidiReceiver receiver;
+    FakeVirtualEndpointHost host;
+    Router router{directory, sender, receiver, host};
+    int changes = 0;
+    foundation::Connection connection = router.changed.connect([this] { ++changes; });
+};
+
+const EndpointInfo kKeys{{"in-1", "Keys"}, Direction::input, false};
+const EndpointInfo kSynth{{"out-1", "Synth"}, Direction::output, false};
+
+std::vector<midi::MidiEvent> drain(Router& r) {
+    std::vector<midi::MidiEvent> out;
+    r.drainInbound([&](const midi::MidiEvent& e) { out.push_back(e); });
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("routing: endpoints hide the own virtual ones", "[unit][routing]") {
+    Rig r;
+    r.directory.add(kKeys);
+    r.directory.add({{"v-1", "MidiSurface"}, Direction::input, true});
+    const auto list = r.router.endpoints();
+    REQUIRE(list.size() == 1);
+    CHECK(list[0].ref.name == "Keys");
+}
+
+TEST_CASE("routing: selecting an output opens it and send reaches it", "[unit][routing]") {
+    Rig r;
+    r.directory.add(kSynth);
+    REQUIRE(r.router.openVirtualPorts("MidiSurface").ok());
+    CHECK(r.host.sourceName == "MidiSurface");
+    CHECK(r.host.destinationName == "MidiSurface");
+    REQUIRE(r.router.selectOutput(kSynth.ref).ok());
+    CHECK(r.router.outputStatus() == PortStatus::connected);
+    REQUIRE(r.sender.opened.size() == 1);
+
+    const auto cc = midi::MidiEvent::controlChange(midi::Channel{1}, 0x4A, 0x40).value();
+    r.router.send(cc);
+    REQUIRE(r.sender.sent.size() == 2);
+    const std::vector<std::uint8_t> expected{0xB0, 0x4A, 0x40};
+    CHECK(r.sender.sent[0].bytes == expected);
+    CHECK(r.sender.sent[0].handle == OutputHandle{1});
+    CHECK(r.sender.sent[1].handle == r.host.source);
+    CHECK(r.sender.sent[1].bytes == expected);
+}
+
+TEST_CASE("routing: send without any output sends nothing", "[unit][routing]") {
+    Rig r;
+    r.router.send(midi::MidiEvent::noteOn(midi::Channel{1}, 60, 100).value());
+    CHECK(r.sender.sent.empty());
+}
+
+TEST_CASE("routing: reselecting the output closes the old one; none unmaps", "[unit][routing]") {
+    Rig r;
+    r.directory.add(kSynth);
+    r.directory.add({{"out-2", "Other"}, Direction::output, false});
+    REQUIRE(r.router.selectOutput(kSynth.ref).ok());
+    REQUIRE(r.router.selectOutput(EndpointRef{"out-2", "Other"}).ok());
+    CHECK(r.sender.closed == std::vector<OutputHandle>{OutputHandle{1}});
+    CHECK(r.router.outputStatus() == PortStatus::connected);
+    REQUIRE(r.router.selectOutput(std::nullopt).ok());
+    CHECK(r.router.outputStatus() == PortStatus::unmapped);
+    CHECK(r.sender.closed.size() == 2);
+    CHECK_FALSE(r.router.selectedOutput().has_value());
+}
+
+TEST_CASE("routing: inbound bytes split across calls arrive in order", "[unit][routing]") {
+    Rig r;
+    r.directory.add(kKeys);
+    REQUIRE(r.router.selectInput(kKeys.ref).ok());
+    CHECK(r.router.inputStatus() == PortStatus::connected);
+    const InputHandle h{1};
+    const std::vector<std::uint8_t> a{0xB0, 0x4A};
+    const std::vector<std::uint8_t> b{0x10, 0x90, 60, 100, 0xF8, 0xF0, 1, 2, 0xF7, 0x80, 60};
+    const std::vector<std::uint8_t> c{0};
+    r.receiver.deliver(h, a);
+    CHECK(drain(r.router).empty());
+    r.receiver.deliver(h, b);
+    r.receiver.deliver(h, c);
+    const auto events = drain(r.router);  // clock and SysEx dropped
+    REQUIRE(events.size() == 3);
+    CHECK(events[0].kind == midi::MessageKind::controlChange);
+    CHECK(events[0].index == 0x4A);
+    CHECK(events[0].value == 0x10);
+    CHECK(events[1].kind == midi::MessageKind::noteOn);
+    CHECK(events[2].kind == midi::MessageKind::noteOff);
+    CHECK(drain(r.router).empty());
+}
+
+TEST_CASE("routing: the virtual destination is drained too", "[unit][routing]") {
+    Rig r;
+    REQUIRE(r.router.openVirtualPorts("MidiSurface").ok());
+    const std::vector<std::uint8_t> bytes{0xB0, 0x4A, 0x00};
+    r.host.deliver(bytes);
+    const auto events = drain(r.router);
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].index == 0x4A);
+}
+
+TEST_CASE("routing: failing virtual ports report the error", "[unit][routing]") {
+    Rig r;
+    r.host.fail = true;
+    CHECK_FALSE(r.router.openVirtualPorts("x").ok());
+}
+
+TEST_CASE("routing: removal makes the selection missing, reappearance reconnects",
+          "[unit][routing]") {
+    Rig r;
+    r.directory.add(kKeys);
+    REQUIRE(r.router.selectInput(kKeys.ref).ok());
+    r.directory.remove("in-1");
+    CHECK(r.router.inputStatus() == PortStatus::missing);
+    CHECK(r.router.selectedInput().has_value());
+    CHECK(r.receiver.closed.size() == 1);
+
+    r.directory.add(kKeys);  // same identifier
+    CHECK(r.router.inputStatus() == PortStatus::connected);
+    CHECK(r.receiver.opened.size() == 2);
+
+    r.directory.remove("in-1");
+    r.directory.add({{"in-9", "Keys"}, Direction::input, false});  // new identifier, same name
+    CHECK(r.router.inputStatus() == PortStatus::connected);
+    CHECK(r.router.selectedInput()->identifier == "in-9");
+    CHECK(r.receiver.opened.size() == 3);
+}
+
+TEST_CASE("routing: selecting an absent endpoint is missing; output likewise", "[unit][routing]") {
+    Rig r;
+    REQUIRE(r.router.selectOutput(EndpointRef{"gone", "Gone"}).ok());
+    CHECK(r.router.outputStatus() == PortStatus::missing);
+    CHECK(r.sender.opened.empty());
+    r.directory.add({{"gone", "Gone"}, Direction::output, false});
+    CHECK(r.router.outputStatus() == PortStatus::connected);
+    CHECK(r.changes >= 2);
+}
+
+TEST_CASE("routing: an endpoint of the other direction does not match", "[unit][routing]") {
+    Rig r;
+    r.directory.add(kSynth);
+    REQUIRE(r.router.selectInput(kSynth.ref).ok());
+    CHECK(r.router.inputStatus() == PortStatus::missing);
+}
+
+TEST_CASE("routing: a failing open is missing", "[unit][routing]") {
+    Rig r;
+    r.directory.add(kKeys);
+    r.receiver.failOpen = true;
+    REQUIRE(r.router.selectInput(kKeys.ref).ok());
+    CHECK(r.router.inputStatus() == PortStatus::missing);
+}
+
+TEST_CASE("routing: destruction closes everything and detaches the listener", "[unit][routing]") {
+    FakeEndpointDirectory directory;
+    RecordingMidiSender sender;
+    ScriptedMidiReceiver receiver;
+    FakeVirtualEndpointHost host;
+    directory.add(kKeys);
+    {
+        Router router{directory, sender, receiver, host};
+        REQUIRE(router.openVirtualPorts("x").ok());
+        REQUIRE(router.selectInput(kKeys.ref).ok());
+        CHECK(directory.listener() == &router);
+    }
+    CHECK(directory.listener() == nullptr);
+    CHECK(receiver.closed.size() == 2);  // the input and the virtual destination
+    CHECK(sender.closed.size() == 1);    // the virtual source
+}
