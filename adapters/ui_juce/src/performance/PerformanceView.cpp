@@ -19,24 +19,28 @@ constexpr float kWheelScale = 100.F;
 }  // namespace
 
 // The surface fills the safe area below the top bar row; above it, centred, one floating capsule
-// holds the page tabs, the connection status and the "Hold to edit" exit control (UX-PERF-02,
-// UX-PERF-07). Touches on the capsule never reach the surface and the reverse (UX-PERF-04).
+// holds the page tabs, the connection status and the "Hold to edit" and "Hold for projects"
+// controls (UX-PERF-02, UX-PERF-07). Touches on the capsule never reach the surface and the reverse
+// (UX-PERF-04).
 struct PerformanceView::Impl {
     Impl(PerformanceView& o, UiDeps d)
         : owner(o), deps(d),
           model(presentation::ModelDeps{d.facade, d.types, d.theme, d.painters, d.clock}),
           vblank(&o, [this] { onVBlank(); }) {}
 
+    using Hold = presentation::PerformanceSurfaceModel::HoldTarget;
     PerformanceView& owner;
     UiDeps deps;
     presentation::PerformanceSurfaceModel model;
     juce::VBlankAttachment vblank;
     std::set<int> surfacePointers;
     int lockPointer = -1;
+    Hold lockTarget = Hold::edit;
     bool wasHeld = false;
 
     // Capsule layout, rebuilt when the window, the tabs or the status text change.
-    juce::Rectangle<int> surface, capsule, status, exit;
+    juce::Rectangle<int> surface, capsule, status, editRect, projectsRect;
+    bool compact = false;  // both hold controls show their icon only (narrow window)
     std::vector<juce::Rectangle<int>> tabRects;
     std::vector<int> separators;
     std::vector<presentation::PerformanceSurfaceModel::Tab> tabs;
@@ -68,14 +72,28 @@ struct PerformanceView::Impl {
         }
         const int statusW = px("component.chrome.statusDotDiameter") + px("space.2") +
                             width(font("type.size.sm"), text(statusText)) + (2 * px("space.2"));
-        const int exitW = px("space.4") + px("space.2") +
-                          width(font("type.size.sm"), "Hold to edit") + (2 * px("space.3"));
-        int total = pad + statusW + sep + exitW + pad;
-        for (const int w : widths) {
-            total += w;
-        }
-        total += tabs.empty() ? 0 : sep;
+        const auto holdW = [&](const char* label) {
+            return px("space.4") +
+                   (compact ? 0 : px("space.2") + width(font("type.size.sm"), label)) +
+                   (2 * px("space.3"));
+        };
         const auto bar = toJuce(frame.topBar);
+        int total = 0;
+        int editW = 0;
+        int projectsW = 0;
+        // Wider than the bar row with the labels: icons only (UX-PERF-02).
+        for (compact = false;; compact = true) {
+            editW = holdW("Hold to edit");
+            projectsW = holdW("Hold for projects");
+            total = pad + statusW + sep + editW + projectsW + pad;
+            for (const int w : widths) {
+                total += w;
+            }
+            total += tabs.empty() ? 0 : sep;
+            if (compact || total <= bar.getWidth()) {
+                break;
+            }
+        }
         total = std::min(total, bar.getWidth());
         const int x = std::clamp((owner.getWidth() / 2) - (total / 2), bar.getX(),
                                  std::max(bar.getX(), bar.getRight() - total));
@@ -90,20 +108,23 @@ struct PerformanceView::Impl {
         if (!tabs.empty()) {
             separators.push_back(row.removeFromLeft(sep).getCentreX());
         }
-        exit = row.removeFromRight(exitW);
+        projectsRect = row.removeFromRight(projectsW);
+        editRect = row.removeFromRight(editW);
         separators.push_back(row.removeFromRight(sep).getCentreX());
         status = row;
     }
 
     void onVBlank() {
         const bool changed = model.onFrame();
-        const bool held = model.exitProgress() > 0.F;
+        const bool held =
+            model.exitProgress(Hold::edit) > 0.F || model.exitProgress(Hold::projects) > 0.F;
         if (model.tabs() != tabs || model.capsuleText() != statusText) {
             layout();
             owner.repaint();
         } else if (changed) {
             owner.repaint();
-        } else if (held || wasHeld || model.showExitHint()) {
+        } else if (held || wasHeld || model.showExitHint(Hold::edit) ||
+                   model.showExitHint(Hold::projects)) {
             owner.repaint(capsule);
         }
         wasHeld = held;
@@ -138,6 +159,58 @@ struct PerformanceView::Impl {
         g.strokePath(shackle, juce::PathStrokeType(stroke));
         g.drawRoundedRectangle(body.reduced(stroke / 2), deps.theme.number("radius.sm") / 2,
                                stroke);
+    }
+
+    // The `library` glyph: a 2x2 grid of rounded squares.
+    void libraryGlyph(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c) const {
+        const float gap = deps.theme.number("space.half");
+        const float cell = (r.getWidth() - gap) / 2;
+        g.setColour(c);
+        for (int i = 0; i < 4; ++i) {
+            const juce::Rectangle<float> sq{r.getX() + (static_cast<float>(i % 2) * (cell + gap)),
+                                            r.getY() + (static_cast<float>(i / 2) * (cell + gap)),
+                                            cell, cell};
+            g.drawRoundedRectangle(sq.reduced(deps.theme.number("stroke.regular") / 2),
+                                   deps.theme.number("radius.sm") / 2,
+                                   deps.theme.number("stroke.regular"));
+        }
+    }
+
+    // A hold control: glyph, progress ring while held, label (warning after an early release,
+    // UX-PERF-09).
+    void paintHold(juce::Graphics& g, juce::Rectangle<int> rect, Hold target,
+                   const char* label) const {
+        const auto progress = model.exitProgress(target);
+        if (progress > 0.F) {
+            g.setColour(col("color.surface.pressed"));
+            g.fillRoundedRectangle(rect.toFloat(), static_cast<float>(rect.getHeight()) / 2);
+        }
+        auto e = rect.reduced(px("space.3"), 0);
+        const auto icon =
+            e.removeFromLeft(px("space.4"))
+                .toFloat()
+                .withSizeKeepingCentre(deps.theme.number("space.4"), deps.theme.number("space.4"));
+        const auto glyph = icon.reduced(deps.theme.number("space.half"));
+        if (target == Hold::edit) {
+            lockGlyph(g, glyph, col("color.text.primary"));
+        } else {
+            libraryGlyph(g, glyph, col("color.text.primary"));
+        }
+        if (progress > 0.F) {
+            const auto ring = icon.expanded(deps.theme.number("space.1"));
+            juce::Path arc;
+            arc.addCentredArc(ring.getCentreX(), ring.getCentreY(), ring.getWidth() / 2,
+                              ring.getHeight() / 2, 0.F, 0.F,
+                              juce::MathConstants<float>::twoPi * progress, true);
+            g.setColour(col("color.accent.default"));
+            g.strokePath(arc, juce::PathStrokeType(deps.theme.number("stroke.emphasis")));
+        }
+        if (compact) {
+            return;
+        }
+        e.removeFromLeft(px("space.2"));
+        g.setColour(col(model.showExitHint(target) ? "color.state.warning" : "color.text.primary"));
+        g.drawText(label, e, juce::Justification::centredLeft, true);
     }
 
     void paintCapsule(juce::Graphics& g) const {
@@ -176,31 +249,8 @@ struct PerformanceView::Impl {
             col(model.connectionProblem() ? "color.state.warning" : "color.text.secondary"));
         g.drawText(text(statusText), s, juce::Justification::centredLeft, true);
 
-        // Exit control: lock, progress ring while held, "Hold to edit" (warning after an early
-        // release, UX-PERF-09).
-        const auto progress = model.exitProgress();
-        if (progress > 0.F) {
-            g.setColour(col("color.surface.pressed"));
-            g.fillRoundedRectangle(exit.toFloat(), static_cast<float>(exit.getHeight()) / 2);
-        }
-        auto e = exit.reduced(px("space.3"), 0);
-        const auto icon =
-            e.removeFromLeft(px("space.4"))
-                .toFloat()
-                .withSizeKeepingCentre(deps.theme.number("space.4"), deps.theme.number("space.4"));
-        lockGlyph(g, icon.reduced(deps.theme.number("space.half")), col("color.text.primary"));
-        if (progress > 0.F) {
-            const auto ring = icon.expanded(deps.theme.number("space.1"));
-            juce::Path arc;
-            arc.addCentredArc(ring.getCentreX(), ring.getCentreY(), ring.getWidth() / 2,
-                              ring.getHeight() / 2, 0.F, 0.F,
-                              juce::MathConstants<float>::twoPi * progress, true);
-            g.setColour(col("color.accent.default"));
-            g.strokePath(arc, juce::PathStrokeType(deps.theme.number("stroke.emphasis")));
-        }
-        e.removeFromLeft(px("space.2"));
-        g.setColour(col(model.showExitHint() ? "color.state.warning" : "color.text.primary"));
-        g.drawText("Hold to edit", e, juce::Justification::centredLeft, true);
+        paintHold(g, editRect, Hold::edit, "Hold to edit");
+        paintHold(g, projectsRect, Hold::projects, "Hold for projects");
     }
 };
 
@@ -233,12 +283,15 @@ void PerformanceView::mouseDown(const juce::MouseEvent& e) {
     const auto pos = e.getPosition();
     if (impl_->capsule.contains(pos)) {
         // The exit control's hit area is the capsule's full height (≥ 44 pt, UX-PERF-07).
-        if (impl_->exit.withY(impl_->capsule.getY())
-                .withHeight(impl_->capsule.getHeight())
-                .contains(pos)) {
-            impl_->lockPointer = id;
-            impl_->model.exitDown();
-            return;
+        for (const auto target : {Impl::Hold::edit, Impl::Hold::projects}) {
+            const auto& rect = target == Impl::Hold::edit ? impl_->editRect : impl_->projectsRect;
+            if (rect.withY(impl_->capsule.getY())
+                    .withHeight(impl_->capsule.getHeight())
+                    .contains(pos)) {
+                impl_->lockPointer = id;
+                impl_->model.exitDown(target);
+                return;
+            }
         }
         for (std::size_t i = 0; i < impl_->tabRects.size(); ++i) {
             if (impl_->tabRects[i].contains(pos)) {

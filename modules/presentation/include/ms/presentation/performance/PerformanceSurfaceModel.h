@@ -41,11 +41,14 @@ public:
     [[nodiscard]] std::vector<Tab> tabs() const;  // empty when the project has one page
     void selectTab(std::size_t index);
 
-    // Lock control: held 1000 ms → Edit Mode on the next onFrame; released early → hint for 2 s.
-    void exitDown();
+    // The two hold controls: held 1000 ms → Edit Mode (edit) or the Library (projects, saved
+    // first as the editor's "‹ Projects") on the next onFrame; released early → hint for 2 s.
+    enum class HoldTarget { edit, projects };
+    void exitDown(HoldTarget target = HoldTarget::edit);
     void exitUp();
-    [[nodiscard]] float exitProgress() const;  // 0-1 while held
-    [[nodiscard]] bool showExitHint() const;   // "Hold to edit" in the warning colour
+    [[nodiscard]] float exitProgress(HoldTarget target = HoldTarget::edit) const;  // 0-1 while held
+    // The target's label in the warning colour.
+    [[nodiscard]] bool showExitHint(HoldTarget target = HoldTarget::edit) const;
 
     [[nodiscard]] std::string connectionSummary() const;
     // The capsule's status text: the last device event for motion.duration.toastInfo after it
