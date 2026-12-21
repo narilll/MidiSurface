@@ -38,7 +38,7 @@ registry::ControlTypeRegistry testRegistry() {
         d.id = id;
         d.channels = std::move(ch);
         d.container = container;
-        d.touch = !ch.empty();
+        d.touch = !d.channels.empty();
         REQUIRE(r.add(std::move(d)).ok());
     };
     add("knob", {{"value", registry::ChannelKind::continuous}}, false);
@@ -280,21 +280,18 @@ TEST_CASE("storage: load reports a missing file", "[unit][storage]") {
     CHECK(r.error().category == foundation::ErrorCategory::io);
 }
 
-// ---- the full pipeline needs model::validateProject and registry::validate (WP-03)
+// ---- the full pipeline. The hand-written registry declares no properties, so these use
+// minimal.midisurface; mixer.midisurface runs against the real registry in
+// tests/integration/FastPathTest.cpp.
 
-TEST_CASE("storage: decode runs the full pipeline on both examples",
-          "[unit][storage][.pending][needs:WP-03]") {
+TEST_CASE("storage: decode runs the full pipeline on the minimal example", "[unit][storage]") {
     const auto types = testRegistry();
-    for (const char* name : {"minimal.midisurface", "mixer.midisurface"}) {
-        auto r = ProjectCodec::decode(example(name), types);
-        INFO(name);
-        REQUIRE(r.ok());
-        CHECK(r.value().project.pages.size() >= 1);
-    }
+    auto r = ProjectCodec::decode(example("minimal.midisurface"), types);
+    REQUIRE(r.ok());
+    CHECK(r.value().project.pages.size() >= 1);
 }
 
-TEST_CASE("storage: decode returns cross-reference issues from the model",
-          "[unit][storage][.pending][needs:WP-03]") {
+TEST_CASE("storage: decode returns cross-reference issues from the model", "[unit][storage]") {
     const auto types = testRegistry();
     auto r = ProjectCodec::decode(
         replaced(example("minimal.midisurface"), "\"port\": \"main\"", "\"port\": \"gone\""),
@@ -304,20 +301,18 @@ TEST_CASE("storage: decode returns cross-reference issues from the model",
     CHECK(r.error().issues.front().path == "/defaults/port");
 }
 
-TEST_CASE("storage: decode rejects a control type that is not registered",
-          "[unit][storage][.pending][needs:WP-03]") {
+TEST_CASE("storage: decode rejects a control type that is not registered", "[unit][storage]") {
     registry::ControlTypeRegistry empty;
     auto r = ProjectCodec::decode(example("minimal.midisurface"), empty);
     REQUIRE_FALSE(r.ok());
     CHECK(r.error().issues.front().code == "E_TYPE_NOT_SUPPORTED");
 }
 
-TEST_CASE("storage: repository save then load round trips",
-          "[unit][storage][.pending][needs:WP-03]") {
+TEST_CASE("storage: repository save then load round trips", "[unit][storage]") {
     TempDir dir;
     const auto types = testRegistry();
     FileProjectRepository repo(dir.path, types);
-    auto p = decodeStructural(example("mixer.midisurface"));
+    auto p = decodeStructural(example("minimal.midisurface"));
     REQUIRE(p.ok());
     REQUIRE(repo.save(p.value()).ok());
     auto loaded = repo.load(p.value().id);

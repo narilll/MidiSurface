@@ -1,0 +1,176 @@
+// Fast-track integration (fast-plan §4): model -> mapping -> engine, then the same through
+// AppFacade over the routing doubles, with the real control types.
+
+#include "FakeEndpointDirectory.h"
+#include "FakeKeepAwake.h"
+#include "FakeVirtualEndpointHost.h"
+#include "InMemoryProjectRepository.h"
+#include "ManualClock.h"
+#include "RecordingMidiSender.h"
+#include "RecordingMidiSink.h"
+#include "ScriptedMidiReceiver.h"
+
+#include "ms/application/AppFacade.h"
+#include "ms/control_engine/Engine.h"
+#include "ms/controls/BuiltinControls.h"
+#include "ms/mapping/CompiledSurface.h"
+#include "ms/storage/FileProjectRepository.h"
+#include "ms/storage/ProjectCodec.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <sstream>
+#include <string>
+
+using namespace ms;
+using control_engine::PointerPhase;
+
+namespace {
+
+std::string example(const char* name) {
+    const auto path = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
+                      "docs" / "examples" / name;
+    std::ifstream in(path, std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+struct Types {
+    registry::ControlTypeRegistry types;
+    control_engine::BehaviorRegistry behaviors;
+    Types() { controls::registerBuiltinControls(types, behaviors); }
+};
+
+control_engine::PointerEvent drag(PointerPhase phase, float y, const foundation::Clock& clock) {
+    control_engine::PointerEvent e;
+    e.pointerId = 1;
+    e.phase = phase;
+    e.position = {44, y};
+    e.controlSize = {88, 106};
+    e.timestamp = clock.now();
+    return e;
+}
+
+}  // namespace
+
+TEST_CASE("fast path: a knob drag runs through model, mapping and engine as CC 74",
+          "[integration]") {
+    Types t;
+    auto loaded = storage::ProjectCodec::decode(example("minimal.midisurface"), t.types);
+    REQUIRE(loaded.ok());
+    const auto& project = loaded.value().project;
+    auto compiled = mapping::compile(project, t.types, 1);
+    REQUIRE(compiled.ok());
+
+    foundation::ManualClock clock;
+    control_engine::RecordingMidiSink sink;
+    control_engine::Engine engine{sink, t.behaviors, t.types, clock};
+    engine.publish({std::make_shared<const model::Project>(project),
+                    std::make_shared<const mapping::CompiledSurface>(compiled.value())});
+
+    const model::ControlId knob{"cutoff"};
+    engine.pointer(knob, drag(PointerPhase::down, 80, clock));
+    engine.pointer(knob, drag(PointerPhase::move, 20, clock));
+    engine.pointer(knob, drag(PointerPhase::up, 20, clock));
+    REQUIRE_FALSE(sink.wire.empty());
+    for (const auto& w : sink.wire) {
+        CHECK(w.rfind("B0 4A ", 0) == 0);
+    }
+    CHECK(sink.wire.back() != "B0 4A 00");
+    CHECK(engine.live(knob).positions[0] > 0.0);
+}
+
+TEST_CASE("fast path: the mixer example decodes with the real types and round trips on disk",
+          "[integration]") {
+    Types t;
+    auto decoded = storage::ProjectCodec::decode(example("mixer.midisurface"), t.types);
+    INFO((decoded.ok()
+              ? std::string{}
+              : decoded.error().code + " " +
+                    (decoded.error().issues.empty() ? decoded.error().message
+                                                    : decoded.error().issues.front().path + " " +
+                                                          decoded.error().issues.front().code)));
+    REQUIRE(decoded.ok());
+    const auto& project = decoded.value().project;
+    REQUIRE(mapping::compile(project, t.types, 1).ok());
+
+    const auto dir = std::filesystem::temp_directory_path() / "ms-fast-path-test";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    storage::FileProjectRepository repo(dir, t.types);
+    REQUIRE(repo.save(project).ok());
+    auto reloaded = repo.load(project.id);
+    REQUIRE(reloaded.ok());
+    auto back = reloaded.value().project;
+    back.meta.createdAt = project.meta.createdAt;  // save stamps both timestamps
+    back.meta.modifiedAt = project.meta.modifiedAt;
+    CHECK(back == project);
+    std::filesystem::remove_all(dir);
+}
+
+namespace {
+
+struct FacadeRig : Types {
+    FacadeRig() {
+        static_cast<void>(router.openVirtualPorts("MidiSurface"));
+        app = std::make_unique<application::AppFacade>(
+            application::AppFacade::Deps{repo, router, types, behaviors, clock, keepAwake});
+        const auto listed = app->listProjects();  // seeds "Demo"
+        REQUIRE(listed.ok());
+        REQUIRE(listed.value().size() == 1);
+        REQUIRE(app->openProject(listed.value().front().id, application::Mode::performance).ok());
+    }
+    void gesture(float from, float to) {
+        control_engine::PointerEvent e = drag(PointerPhase::down, from, clock);
+        e.controlSize = {120, 140};
+        app->pointer(knob, e);
+        e.phase = PointerPhase::move;
+        e.position.y = to;
+        app->pointer(knob, e);
+        e.phase = PointerPhase::up;
+        app->pointer(knob, e);
+        app->frame();
+    }
+
+    const model::ControlId knob{"knob-1"};
+    routing::FakeEndpointDirectory directory;
+    routing::RecordingMidiSender sender;
+    routing::ScriptedMidiReceiver receiver;
+    routing::FakeVirtualEndpointHost host;
+    routing::Router router{directory, sender, receiver, host};
+    foundation::ManualClock clock;
+    application::FakeKeepAwake keepAwake;
+    application::InMemoryProjectRepository repo;
+    std::unique_ptr<application::AppFacade> app;
+};
+
+}  // namespace
+
+TEST_CASE("fast path: a knob drag through AppFacade and Router sends B0 4A xx", "[integration]") {
+    FacadeRig rig;
+    rig.gesture(100, 20);
+    REQUIRE_FALSE(rig.sender.sent.empty());
+    for (const auto& s : rig.sender.sent) {
+        REQUIRE(s.bytes.size() == 3);
+        CHECK(s.bytes[0] == 0xB0);
+        CHECK(s.bytes[1] == 0x4A);
+    }
+    CHECK(rig.sender.sent.back().bytes[2] > 0);
+    CHECK(rig.app->live(rig.knob).positions[0] > 0.0);
+}
+
+TEST_CASE("fast path: inbound B0 4A 00 sets the knob and sends nothing", "[integration]") {
+    FacadeRig rig;
+    rig.gesture(100, 20);
+    REQUIRE(rig.app->live(rig.knob).positions[0] > 0.0);
+    rig.sender.sent.clear();
+    const std::vector<std::uint8_t> bytes{0xB0, 0x4A, 0x00};
+    rig.host.deliver(bytes);
+    rig.app->frame();
+    CHECK(rig.app->live(rig.knob).positions[0] == 0.0);
+    CHECK(rig.sender.sent.empty());
+}

@@ -164,8 +164,7 @@ TEST_CASE("paint: buildScene draws the XY readout and falls back to defaults",
     CHECK(toText(scene.controls[0].drawList).find("\"X50 Y50\"") != std::string::npos);
 }
 
-TEST_CASE("paint: buildScene draws a group's children over its fill",
-          "[unit][presentation][.pending][needs:WP-05]") {
+TEST_CASE("paint: buildScene draws a group's children over its fill", "[unit][presentation]") {
     reg::ControlTypeRegistry types;
     ms::control_engine::BehaviorRegistry behaviors;
     ms::controls::registerBuiltinControls(types, behaviors);

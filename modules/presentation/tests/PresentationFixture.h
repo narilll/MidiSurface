@@ -95,6 +95,8 @@ inline model::Project makeProject(std::string id, std::string name, std::size_t 
     model::Project p;
     p.id = model::ProjectId{id};
     p.meta.name = std::move(name);
+    p.ports = {{model::LogicalPortId{"main"}, "Main"}};
+    p.defaults.port = model::LogicalPortId{"main"};
     p.layoutVariants.push_back(
         {model::LayoutVariantId{"v1"}, "Default", 400, 300, model::FitMode::contain, {}});
     for (std::size_t i = 0; i < pages; ++i) {

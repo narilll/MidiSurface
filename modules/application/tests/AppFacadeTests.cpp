@@ -116,8 +116,7 @@ TEST_CASE("application: a library that is not empty gets no demo", "[unit][appli
     CHECK(listed.value().front().name == "Mine");
 }
 
-TEST_CASE("application: opening the demo compiles it and sets the mode",
-          "[.pending][needs:WP-05]") {
+TEST_CASE("application: opening the demo compiles it and sets the mode", "[unit][application]") {
     Rig rig;
     rig.openDemo(Mode::edit);
     CHECK(rig.app->mode() == Mode::edit);
@@ -129,7 +128,7 @@ TEST_CASE("application: opening the demo compiles it and sets the mode",
 }
 
 TEST_CASE("application: entering and leaving performance toggles keep-awake",
-          "[.pending][needs:WP-05]") {
+          "[unit][application]") {
     Rig rig;
     rig.openDemo(Mode::edit);
     rig.app->enterPerformance();
@@ -148,7 +147,7 @@ TEST_CASE("application: entering and leaving performance toggles keep-awake",
     CHECK_FALSE(rig.keepAwake.on);
 }
 
-TEST_CASE("application: a drag on the demo knob sends CC 74", "[.pending][needs:WP-05]") {
+TEST_CASE("application: a drag on the demo knob sends CC 74", "[unit][application]") {
     Rig rig;
     rig.openDemo(Mode::performance);
     using control_engine::PointerPhase;
@@ -165,7 +164,7 @@ TEST_CASE("application: a drag on the demo knob sends CC 74", "[.pending][needs:
 }
 
 TEST_CASE("application: inbound CC 74 sets the knob and sends nothing back",
-          "[.pending][needs:WP-05]") {
+          "[unit][application]") {
     Rig rig;
     rig.openDemo(Mode::performance);
     rig.deliver({0xB0, 0x4A, 0x7F});
@@ -177,7 +176,7 @@ TEST_CASE("application: inbound CC 74 sets the knob and sends nothing back",
     CHECK(rig.sender.sent.empty());
 }
 
-TEST_CASE("application: an edit is autosaved 2 s after it, not before", "[.pending][needs:WP-05]") {
+TEST_CASE("application: an edit is autosaved 2 s after it, not before", "[unit][application]") {
     Rig rig;
     rig.openDemo(Mode::edit);
     const auto before = rig.repo.saves;
@@ -194,8 +193,7 @@ TEST_CASE("application: an edit is autosaved 2 s after it, not before", "[.pendi
     CHECK(rig.repo.saves == before + 1);  // nothing left to save
 }
 
-TEST_CASE("application: undo restores the document and redo reapplies it",
-          "[.pending][needs:WP-05]") {
+TEST_CASE("application: undo restores the document and redo reapplies it", "[unit][application]") {
     Rig rig;
     rig.openDemo(Mode::edit);
     const auto original = rig.app->project();
@@ -209,7 +207,7 @@ TEST_CASE("application: undo restores the document and redo reapplies it",
 }
 
 TEST_CASE("application: values survive an edit, keyed by control and channel",
-          "[.pending][needs:WP-05]") {
+          "[unit][application]") {
     Rig rig;
     rig.openDemo(Mode::edit);
     rig.deliver({0xB0, 0x4A, 0x7F});
@@ -219,7 +217,7 @@ TEST_CASE("application: values survive an edit, keyed by control and channel",
     CHECK(rig.app->live(kKnob).positions[0] == 1.0);
 }
 
-TEST_CASE("application: a page switch releases held pads", "[.pending][needs:WP-05]") {
+TEST_CASE("application: a page switch releases held pads", "[unit][application]") {
     Rig rig;
     REQUIRE(rig.app->listProjects().ok());
     auto demo = rig.repo.projects.front();
@@ -238,7 +236,7 @@ TEST_CASE("application: a page switch releases held pads", "[.pending][needs:WP-
 }
 
 TEST_CASE("application: a failed save leaves an error notice and keeps the edit",
-          "[.pending][needs:WP-05]") {
+          "[unit][application]") {
     Rig rig;
     rig.openDemo(Mode::edit);
     REQUIRE(rig.app->execute(editing::RenameControlCommand{kKnob, "Renamed"}).ok());

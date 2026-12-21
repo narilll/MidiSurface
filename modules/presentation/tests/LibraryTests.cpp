@@ -31,8 +31,7 @@ TEST_CASE("library: out-of-range index is an error and is shown", "[unit][presen
     CHECK_FALSE(model.remove(99).ok());
 }
 
-TEST_CASE("library: lists the projects of the library",
-          "[unit][presentation][.pending][needs:WP-08]") {
+TEST_CASE("library: lists the projects of the library", "[unit][presentation]") {
     Lib f;
     LibraryModel model{f.facade};
     REQUIRE(model.items().size() == 2);
@@ -43,8 +42,7 @@ TEST_CASE("library: lists the projects of the library",
     CHECK_FALSE(model.lastError().has_value());
 }
 
-TEST_CASE("library: open enters the requested mode",
-          "[unit][presentation][.pending][needs:WP-08]") {
+TEST_CASE("library: open enters the requested mode", "[unit][presentation]") {
     Lib f;
     LibraryModel model{f.facade};
     REQUIRE(model.open(1, application::Mode::edit).ok());
@@ -52,8 +50,7 @@ TEST_CASE("library: open enters the requested mode",
     CHECK(f.facade.project().meta.name == "Beta");
 }
 
-TEST_CASE("library: create adds an item, remove deletes it",
-          "[unit][presentation][.pending][needs:WP-08]") {
+TEST_CASE("library: create adds an item, remove deletes it", "[unit][presentation]") {
     Lib f;
     LibraryModel model{f.facade};
     REQUIRE(model.create("Gamma").ok());

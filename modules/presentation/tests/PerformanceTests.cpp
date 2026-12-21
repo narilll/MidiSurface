@@ -81,8 +81,7 @@ TEST_CASE("performance: connectionSummary and connectionProblem", "[unit][presen
 
 // ---- behaviour through the real AppFacade ----
 
-TEST_CASE("performance: exit hold completes at 1000 ms, not at 999 ms",
-          "[unit][presentation][.pending][needs:WP-08]") {
+TEST_CASE("performance: exit hold completes at 1000 ms, not at 999 ms", "[unit][presentation]") {
     Perf p;
     p.model.exitDown();
     p.clock.advance(999ms);
@@ -96,7 +95,7 @@ TEST_CASE("performance: exit hold completes at 1000 ms, not at 999 ms",
 }
 
 TEST_CASE("performance: release after the hold but before onFrame still enters Edit Mode",
-          "[unit][presentation][.pending][needs:WP-08]") {
+          "[unit][presentation]") {
     Perf p;
     p.model.exitDown();
     p.clock.advance(1100ms);
@@ -106,8 +105,7 @@ TEST_CASE("performance: release after the hold but before onFrame still enters E
     CHECK(p.facade.mode() == application::Mode::edit);
 }
 
-TEST_CASE("performance: early release stays in Performance Mode",
-          "[unit][presentation][.pending][needs:WP-08]") {
+TEST_CASE("performance: early release stays in Performance Mode", "[unit][presentation]") {
     Perf p;
     p.model.exitDown();
     p.clock.advance(400ms);
@@ -117,8 +115,7 @@ TEST_CASE("performance: early release stays in Performance Mode",
     CHECK(p.facade.mode() == application::Mode::performance);
 }
 
-TEST_CASE("performance: two pointers on two controls stay independent",
-          "[unit][presentation][.pending][needs:WP-08][needs:WP-06]") {
+TEST_CASE("performance: two pointers on two controls stay independent", "[unit][presentation]") {
     Perf p;
     REQUIRE_FALSE(p.model.scene().controls.empty());
     p.model.pointer(input(1, PointerPhase::down, 60, 60, p.clock));    // knob k0
@@ -133,7 +130,7 @@ TEST_CASE("performance: two pointers on two controls stay independent",
 }
 
 TEST_CASE("performance: a drag leaving the control keeps the pointer bound",
-          "[unit][presentation][.pending][needs:WP-08][needs:WP-06]") {
+          "[unit][presentation]") {
     Perf p;
     p.model.pointer(input(1, PointerPhase::down, 60, 60, p.clock));
     p.model.pointer(input(1, PointerPhase::move, 230, 100, p.clock));  // over the fader
@@ -145,8 +142,7 @@ TEST_CASE("performance: a drag leaving the control keeps the pointer bound",
     CHECK_FALSE(p.touched("k0"));
 }
 
-TEST_CASE("performance: a down outside every control is ignored",
-          "[unit][presentation][.pending][needs:WP-08][needs:WP-06]") {
+TEST_CASE("performance: a down outside every control is ignored", "[unit][presentation]") {
     Perf p;
     p.model.pointer(input(1, PointerPhase::down, 380, 290, p.clock));
     p.model.pointer(input(1, PointerPhase::move, 60, 60, p.clock));  // unbound: still ignored
@@ -155,7 +151,7 @@ TEST_CASE("performance: a down outside every control is ignored",
 }
 
 TEST_CASE("performance: tabs appear with two pages and selectTab switches the page",
-          "[unit][presentation][.pending][needs:WP-08]") {
+          "[unit][presentation]") {
     Perf single;
     CHECK(single.model.tabs().empty());
 
@@ -171,7 +167,7 @@ TEST_CASE("performance: tabs appear with two pages and selectTab switches the pa
 }
 
 TEST_CASE("performance: a tab switch releases the pointers of the old page",
-          "[unit][presentation][.pending][needs:WP-08][needs:WP-06]") {
+          "[unit][presentation]") {
     Perf p{2};
     p.model.pointer(input(1, PointerPhase::down, 60, 60, p.clock));
     REQUIRE(p.touched("k0"));
@@ -179,8 +175,7 @@ TEST_CASE("performance: a tab switch releases the pointers of the old page",
     CHECK_FALSE(p.touched("k0"));
 }
 
-TEST_CASE("performance: onFrame reports a scene change once",
-          "[unit][presentation][.pending][needs:WP-08][needs:WP-06]") {
+TEST_CASE("performance: onFrame reports a scene change once", "[unit][presentation]") {
     Perf p;
     CHECK_FALSE(p.model.onFrame());
     p.model.pointer(input(1, PointerPhase::down, 60, 60, p.clock));
