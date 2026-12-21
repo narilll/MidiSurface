@@ -834,11 +834,13 @@ One file per device: `<settings directory>/settings.json`. The settings director
 |---|---|---|---|---|
 | `format` | string | yes | const `"midisurface.settings"` | MVP |
 | `schemaVersion` | integer | yes | `1` | MVP |
-| `defaultEndpoints.input`, `.output` | endpoint ref or `null` | yes | Endpoints assigned to a logical port that has no mapping on this device yet (first open of an imported project). | MVP |
+| `defaultEndpoints.input`, `.output` | endpoint ref or `null` | yes | Endpoints assigned to a logical port that has no mapping on this device yet (first open of an imported project, every new project). `null` means All devices (MIDI_SPEC.md §12.6). | MVP |
 | `projects` | object | yes | Keyed by project id. | MVP |
 | `projects.<id>.ports` | object | yes | Keyed by logical port id; value `{ "input": ref \| null, "output": ref \| null }` (REQ-CONN-011, REQ-CONN-012). | MVP |
 | `preferences` | object | yes | Application preferences; the key below (UI_UX_SPEC.md §9.4). It is optional and takes its default when absent; any other key makes the file invalid. New keys are added only with a settings `schemaVersion` bump. | MVP |
 | `preferences.networkSessionEnabled` | boolean | no (default `false`) | The network MIDI session is enabled at launch and re-asserted on resume. Ignored on platforms where the network session is unavailable; the value is kept. | MVP |
+
+**All devices** is the endpoint ref `{ "identifier": "*", "name": "All devices" }` (MIDI_SPEC.md §12.6); in `projects.<id>.ports` a `null` still means None. The schema is unchanged (no new key, `schemaVersion` stays 1, no migration): an older build reads the ref as an endpoint that is never listed. The last network peer (MIDI_SPEC.md §12.7) is not part of this file; the Apple adapter keeps it in the platform's user defaults.
 
 **Endpoint ref:** `{ "identifier": string, "name": string }`. `identifier` is the system identifier as text (on CoreMIDI the decimal `kMIDIPropertyUniqueID`); `name` is the display name at the time of mapping. Re-matching when an endpoint appears: first by identifier, then by name (REQ-CONN-016, plan K4); a match by name updates the stored identifier. A port whose endpoint is missing stays mapped and is shown as disconnected (REQ-CONN-017).
 

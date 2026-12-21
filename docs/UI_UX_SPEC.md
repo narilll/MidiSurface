@@ -43,7 +43,7 @@ All timing and distance thresholds live in one constants header of `presentation
 | `kKnobDragDistance` | 200 screen pt | Knob and encoder relative drag (DATA_MODEL.md §4.0 `D`) |
 | `kWheelStep` | 0.01 of range per wheel line | Mouse wheel |
 | `kBusyIndicatorDelay` | 300 ms | Progress indicators |
-| `kDeviceToastCoalesce` | 1000 ms | Device arrival toasts |
+| `kDeviceToastCoalesce` | 1000 ms | Not used in the fast track: one `deviceConnected` per device (UX-NOTE-03) |
 
 ---
 
@@ -498,8 +498,8 @@ frame (section 10.5), centred, so no part of it sits in a corner of the window.
 
 | Rule | Statement |
 |---|---|
-| UX-PERF-15 | When a mapped endpoint disappears, play continues: controls keep responding and keep their values; sending to the missing endpoint is skipped by `routing`. The capsule shows the connection symbol in its disconnected or partial state (DESIGN_SYSTEM.md §12.9) and the capsule text of `endpointLost`. |
-| UX-PERF-16 | When the endpoint reappears and reconnects (REQ-CONN-016), the symbol returns to connected and the capsule shows the text of `endpointReconnected`. |
+| UX-PERF-15 | When a mapped endpoint disappears, play continues: controls keep responding and keep their values; sending to the missing endpoint is skipped by `routing`. The capsule shows the connection symbol in its disconnected or partial state (DESIGN_SYSTEM.md §12.9) and the capsule text of `deviceDisconnected`. |
+| UX-PERF-16 | When the endpoint reappears and reconnects (REQ-CONN-016), the symbol returns to connected and the capsule shows the text of `deviceConnected`. |
 | UX-PERF-17 | The connection indicator in the capsule is display-only in Performance Mode; Connections is reachable from Edit Mode and the Library only (U1 structure). |
 
 ---
@@ -667,13 +667,15 @@ Global panels open modally over the Library or Edit Mode. Connections is a sheet
 | Rule | Statement |
 |---|---|
 | UX-CONN-01 | **This project** (shown only when a project is open, titled with the project name): an Output row and an Input row for the project's default port (other declared ports stay in the file and are shown from V1, REQ-CONN-013). Each row shows the chosen endpoint (or "Not set"), its status and a chevron; a tap opens the endpoint picker of UX-CONN-02. |
-| UX-CONN-02 | Endpoint menu items: "None", then every endpoint of that direction from `EndpointDirectory::list()` sorted by name; the app's own virtual destination (Input menu) and source (Output menu) appear as "MidiSurface (this app)" (MIDI_SPEC.md §12.2). A mapped endpoint that is missing stays listed first as "<name> (not connected)" and selected. Choosing an item writes the device settings immediately and applies the port map; one input and one output endpoint per port (REQ-CONN-014 is V1). |
-| UX-CONN-03 | Status text at the end of each row (only when an endpoint is chosen): "Connected", "Not connected" (mapped, endpoint missing) or "Not set". The list and statuses update live on hot-plug (REQ-CONN-015) without closing menus that are not open. |
+| UX-CONN-02 | Endpoint menu items: "None", "All devices" (MIDI_SPEC.md §12.6), then every endpoint of that direction from `EndpointDirectory::list()` sorted by name; the app's own virtual destination (Input menu) and source (Output menu) appear as "MidiSurface (this app)" (MIDI_SPEC.md §12.2). A mapped endpoint that is missing stays listed first as "<name> (not connected)" and selected. Choosing an item writes the device settings immediately and applies the port map; one input and one output endpoint per port (REQ-CONN-014 is V1). |
+| UX-CONN-03 | Status text at the end of each row (only when an endpoint is chosen): "Connected", "Not connected" (mapped, endpoint missing) or "Not set". The list and statuses update live on hot-plug (REQ-CONN-015) without closing menus that are not open. An activity dot before the status lights in `color.state.success` for `motion.duration.activity` (held at least one display frame) after a message is sent on the Output row or received on the Input row, and is otherwise `color.text.tertiary`. |
 | UX-CONN-04 | **Bluetooth MIDI**: shown when `BluetoothMidiUi::centralPairingAvailable()`; the row "Bluetooth MIDI devices" opens the system pairing dialogue (`openCentralPairing`); a paired device then appears as endpoints through hot-plug. |
 | UX-CONN-05 | **Network session**: shown when `NetworkMidiSession::available()`; the switch calls `setEnabled` and writes `preferences.networkSessionEnabled`; while on, the session name, connected peers and discovered peers from `NetworkSessionState` are listed with Connect / Disconnect per peer (REQ-CONN-003). A failed connect raises `networkConnectFailed`. |
 | UX-CONN-06 | **Virtual ports** (REQ-CONN-006): the app creates its virtual source and destination "MidiSurface" at start-up (MIDI_SPEC.md §12.2). The row "Ports for other apps" shows "Available" or "Unavailable" (the reason is raised once as `virtualPortsUnavailable`); when unavailable, "Create virtual ports" retries the creation. |
 | UX-CONN-07 | **Bluetooth peripheral** (V1, iPadOS and iOS): shown when `BluetoothPeripheral::available()`; the button opens advertising (REQ-CONN-005). |
 | UX-CONN-08 | Opened from the Library, the sheet shows Network and Other only, under the note "Open a project to assign its ports." |
+| UX-CONN-10 | **Auto-connect and dead paths** (iPadOS, iOS; MIDI_SPEC.md §12.7): the remembered peer is reconnected without a tap; a peer whose connection is listed but whose path is dead is shown not connected, with Connect. |
+| UX-CONN-11 | **Allow iPad to connect** (macOS only, shown when the platform offers the setting): a row "Let iPad connect to this Mac" in Network with the state "Allowed" (session on, anyone may connect) or the button "Allow"; the button enables the Mac's network session and sets "Who may connect" to anyone. Shown even when `NetworkMidiSession::available()` is false, because the Mac's setting is reachable through the network driver. |
 | UX-CONN-09 | Only if gate G5 adopts its fallback (ARCHITECTURE.md §8e): a "Reconnect now" row under Other calls `Router::refresh()`. |
 
 ### 9.2 MIDI Monitor — `MonitorModel` (REQ-MAP-010)
@@ -717,7 +719,7 @@ Global panels open modally over the Library or Edit Mode. Connections is a sheet
 
 | Rule | Statement |
 |---|---|
-| UX-SET-01 | Default endpoints edit `defaultEndpoints.input` and `.output` (DATA_MODEL.md §9.2) with the menus of UX-CONN-02; written immediately. |
+| UX-SET-01 | Default endpoints edit `defaultEndpoints.input` and `.output` (DATA_MODEL.md §9.2) with the menus of UX-CONN-02 without "None": a `null` default is shown and stored as "All devices" (MIDI_SPEC.md §12.6); written immediately. |
 | UX-SET-02 | About shows the app version, build and the project format version (`kCurrentSchemaVersion`); "Open-source licences" pushes a scrolling text page with the licence notices of bundled components. |
 
 ### 9.4 Preference keys for DATA_MODEL.md §9.2
@@ -793,7 +795,7 @@ One pure function, `presentation::screenFrame(window size, platform insets, them
 |---|---|
 | UX-NOTE-01 | Toasts follow DESIGN_SYSTEM.md §12.8 and appear in the Library and Edit Mode only. Visibility: `motion.duration.toast` (info 3000 ms, warning 5000 ms); error toasts stay until tapped or closed. |
 | UX-NOTE-02 | At most three toasts are visible, newest at the bottom; a fourth removes the oldest non-error toast. A notice with the same code and parameters as a visible toast restarts that toast's timer instead of adding one. |
-| UX-NOTE-03 | Device arrivals: `endpointAvailable`; arrivals within `kDeviceToastCoalesce` merge into one `endpointsAvailable`. A mapped endpoint disappearing raises `endpointLost`, reconnecting `endpointReconnected`. In Performance Mode notices appear as capsule text (UX-PERF-05). |
+| UX-NOTE-03 | Device notices (fast track): when a device's endpoints appear, `deviceConnected`; when they disappear, `deviceDisconnected`. A device is identified by endpoint name, so its input and output give one notice; the app's own virtual ports give none, and nothing is raised for the list seen at start-up. In Performance Mode no toast is queued; the capsule shows the same text for `motion.duration.toastInfo` instead of the short port text (UX-PERF-05). |
 
 ### 11.2 Banners
 
@@ -847,10 +849,8 @@ Owner: `EditorCanvasModel`, from `AppFacade` save state (ARCHITECTURE.md §8c).
 | `smallPerformanceScale` | warning | percent | "This surface is shown at N % on this screen; controls may be small to touch." | Edit banner, Dismiss |
 | `portUnmapped` | warning | port, direction | "<port> has no MIDI <input/output> on this device." | Edit banner, Connections…, Dismiss |
 | `portMissing` | warning | port, endpoint | "<port>: <endpoint> is not connected." | Edit banner, Connections…, Dismiss |
-| `endpointAvailable` | info | endpoint | "<endpoint> available" | toast |
-| `endpointsAvailable` | info | count | "N MIDI devices available" | toast |
-| `endpointLost` | warning | endpoint, port, direction | "<endpoint> disconnected (<port>)"; capsule: "<port> <input/output> lost" | toast; capsule text |
-| `endpointReconnected` | info | endpoint, port | "<endpoint> reconnected"; capsule: "<port> reconnected" | toast; capsule text |
+| `deviceConnected` | info | endpoint | "<endpoint> connected" | toast; capsule text |
+| `deviceDisconnected` | info | endpoint | "<endpoint> disconnected" | toast; capsule text |
 | `networkConnectFailed` | error | peer, reason | "Couldn't connect to <peer>: <reason>" | toast |
 | `virtualPortsUnavailable` | warning | reason | "Virtual ports unavailable: <reason>" | toast |
 

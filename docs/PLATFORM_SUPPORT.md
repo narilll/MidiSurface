@@ -131,6 +131,13 @@ Both iPadOS and iOS expose MIDI through CoreMIDI. The JUCE device API (`MidiInpu
 
 The sandbox entitlements apply only to a Mac App Store build. The evidence does not say which are required; the list is "likely". Settling it is a `V1` App Store preparation task and is partly covered by G4.
 
+**Network session field notes (owner's iPad Air 5, iPadOS 27, and MacBook, macOS 27; 2026-12-21).** Observed, not gate results:
+- iPad → Mac over the RTP session works once connected, over the cable or Wi-Fi. The Mac's session ("Relace RTP 1" in the Czech UI) appears on the iPad as "Síť Session 1". The endpoints are multi-group MIDI 2.0 endpoints, which JUCE drops; `platform_apple::CoreMidiBackend` lists them.
+- On macOS 27 `MIDINetworkSession.defaultSession` returned nil in every process started from the agent's shell, also as an app bundle opened through LaunchServices. The session is still reachable through the network driver's device: entity property `apple.midirtp.session` (dictionary: `flags` bit 0 = enabled, `join-policy` 0 = no one / 2 = anyone, `peers` with `name`, `address`, `state` such as `running`). MidiSurface reads and writes `join-policy` and `flags` there for "Allow iPad to connect" (UI_UX_SPEC.md UX-CONN-11).
+- The Mac's "Who may connect" was `join-policy` 0 (no one): this is why the iPad never connected by itself and the owner always connected from the Mac.
+- A connection made while the USB cable is plugged in runs over the USB link; after unplugging both sides still list it while nothing flows (MIDI_SPEC.md §12.7 dead path).
+- With the cable plugged in, the Mac also lists the iPad as the USB MIDI device "iPad" (IDAM path), so "All devices" can reach the Mac twice (MIDI_SPEC.md §12.6).
+
 ### 3.3 Windows (`FUT`)
 
 | Transport | What the evidence says | Status |

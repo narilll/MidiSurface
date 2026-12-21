@@ -683,6 +683,21 @@ While a direction is not `Connected`, outgoing events for it are dropped in `Rou
 | Choose input and output endpoint of a logical port | — (device settings) | `MVP` | `Router::applyPortMap` |
 | Reconnect now | — | `MVP` | `Router::refresh()` (G5 fallback) |
 
+### 12.6 All devices (fast track, plug-and-play round)
+
+- **Choice.** Output and Input of a port can be "All devices" instead of one endpoint. It is stored as the endpoint ref `{ "identifier": "*", "name": "All devices" }` (DATA_MODEL.md §9.2); `*` is never a system identifier. An older build reads it as an endpoint that is never listed ("All devices (not connected)").
+- **Output.** Every outgoing message goes to every listed destination except the app's own virtual source, which receives every message anyway (§12.2). **Input.** Every listed source except the app's own virtual destination is opened, each with its own `InputPipeline`; their events merge in drain order.
+- **Fan-out list.** `Router::reconcile()` (main, on every `endpointsChanged`) opens what newly appeared, closes what is gone and keeps the open handles in a list; `send` walks that list. Nothing is built or allocated per message.
+- **Status.** `Connected` while at least one endpoint is open, otherwise `Missing` (shown "Not connected"). The connection epoch increases whenever an output endpoint is added to the list, so the first gesture after a device arrives always sends (§12.3 step 4).
+- **Default.** A port without a mapping on this device uses `defaultEndpoints`; a `null` default means All devices. An explicit `null` in a project's mapping still means None. New projects and fresh installs therefore send to and receive from every device.
+- **Duplicate paths.** One computer reachable over two paths gets every message twice: for example a Mac connected to the iPad by cable (the iPad appears on the Mac as the USB device "iPad", IDAM) and over the network session at the same time. Choose the one endpoint in that case.
+
+### 12.7 Network session behaviour (Apple, fast track)
+
+- **Auto-connect (client side, iPadOS and iOS).** The platform adapter remembers the last peer the session was connected to (Bonjour service name, host address and port) in the platform's user defaults, not in `settings.json`. When the session is enabled and that peer is not connected it reconnects: at launch, when the app returns to the foreground, when the peer reappears in the Bonjour browse, and when the set of network interfaces changes. If the browse has not found the peer 3 s after a trigger, it connects to the remembered address instead.
+- **Dead path.** RTP-MIDI has no liveness signal in `MIDINetworkSession`/`MIDINetworkConnection` (a connection only exposes its host). A connection made over the USB link keeps being listed after the cable is unplugged while nothing flows. The adapter therefore watches the interface set (`NWPathMonitor`); when it changes, every connection is removed and added again through the peer's Bonjour service so it resolves over an interface that exists. A peer is shown connected only while its connection is listed and, where the network driver publishes its peer state (`apple.midirtp.session` `peers[].state`), that state is `running`.
+- **Accepting connections (macOS).** A Mac session's "Who may connect" defaults to no one, so a connection the iPad starts is refused until the user allows it. "Allow iPad to connect" (UI_UX_SPEC.md UX-CONN-11) enables the Mac's session and sets its policy to anyone; MidiSurface changes the policy only on that request (C-02).
+
 ---
 
 ## 13. Lifecycle
