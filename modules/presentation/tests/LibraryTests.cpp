@@ -92,13 +92,17 @@ TEST_CASE("library: edited text is today, yesterday or a date", "[unit][presenta
     Fixture f;
     const auto now = std::chrono::system_clock::now();
     const auto stamp = [](std::chrono::system_clock::time_point tp) {
-        const auto secs = std::chrono::system_clock::to_time_t(tp);
+        const auto sec = std::chrono::floor<std::chrono::seconds>(tp);
+        const auto day = std::chrono::floor<std::chrono::days>(sec);
+        const std::chrono::year_month_day ymd{day};
+        const std::chrono::hh_mm_ss hms{sec - day};
         std::tm utc{};
-#ifdef _WIN32
-        gmtime_s(&utc, &secs);
-#else
-        gmtime_r(&secs, &utc);
-#endif
+        utc.tm_year = static_cast<int>(ymd.year()) - 1900;
+        utc.tm_mon = static_cast<int>(static_cast<unsigned>(ymd.month())) - 1;
+        utc.tm_mday = static_cast<int>(static_cast<unsigned>(ymd.day()));
+        utc.tm_hour = static_cast<int>(hms.hours().count());
+        utc.tm_min = static_cast<int>(hms.minutes().count());
+        utc.tm_sec = static_cast<int>(hms.seconds().count());
         char buffer[32];
         std::strftime(buffer, sizeof buffer, "%Y-%m-%dT%H:%M:%SZ", &utc);
         return std::string{buffer};

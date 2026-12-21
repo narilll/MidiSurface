@@ -90,13 +90,17 @@ inline std::optional<std::string> readFile(const std::filesystem::path& path) {
 }
 
 inline std::string utcNow(const char* format) {
-    const auto t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    const auto sec = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+    const auto day = std::chrono::floor<std::chrono::days>(sec);
+    const std::chrono::year_month_day ymd{day};
+    const std::chrono::hh_mm_ss hms{sec - day};
     std::tm tm{};
-#ifdef _WIN32
-    gmtime_s(&tm, &t);
-#else
-    gmtime_r(&t, &tm);
-#endif
+    tm.tm_year = static_cast<int>(ymd.year()) - 1900;
+    tm.tm_mon = static_cast<int>(static_cast<unsigned>(ymd.month())) - 1;
+    tm.tm_mday = static_cast<int>(static_cast<unsigned>(ymd.day()));
+    tm.tm_hour = static_cast<int>(hms.hours().count());
+    tm.tm_min = static_cast<int>(hms.minutes().count());
+    tm.tm_sec = static_cast<int>(hms.seconds().count());
     char buf[32];
     std::strftime(buf, sizeof buf, format, &tm);
     return buf;

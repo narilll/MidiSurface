@@ -1,5 +1,7 @@
 #include "ms/storage/FileProjectRepository.h"
 
+#include "JsonIo.h"
+
 #include "ms/storage/CodecStages.h"
 
 #include <algorithm>
@@ -56,18 +58,7 @@ std::optional<std::string> readFile(const fs::path& path) {
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
-std::string nowIso() {
-    const auto t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    std::tm tm{};
-#ifdef _WIN32
-    gmtime_s(&tm, &t);
-#else
-    gmtime_r(&t, &tm);
-#endif
-    char buf[32];
-    std::strftime(buf, sizeof buf, "%Y-%m-%dT%H:%M:%SZ", &tm);
-    return buf;
-}
+std::string nowIso() { return io::utcNow("%Y-%m-%dT%H:%M:%SZ"); }
 
 }  // namespace
 
