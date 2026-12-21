@@ -1,5 +1,5 @@
-// Gesture → MIDI and MIDI → value through the Engine (MIDI_SPEC.md §6.1, §8.5, §9.4). Every case
-// reaches mapping::RangeMapping, a contract stub until WP-04 lands.
+// Gesture → MIDI and MIDI → value through the Engine (MIDI_SPEC.md §6.1, §8.5, §9.4), with the
+// real mapping::RangeMapping of WP-04.
 
 #include "Rig.h"
 
