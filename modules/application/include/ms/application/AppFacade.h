@@ -1,25 +1,34 @@
 #pragma once
 
 #include "ms/application/KeepAwake.h"
+#include "ms/application/NetworkMidiSession.h"
 #include "ms/control_engine/BehaviorRegistry.h"
 #include "ms/control_engine/Engine.h"
 #include "ms/control_engine/InputEvents.h"
+#include "ms/editing/Clipboard.h"
 #include "ms/editing/EditCommand.h"
 #include "ms/foundation/Clock.h"
+#include "ms/foundation/Error.h"
 #include "ms/foundation/Result.h"
 #include "ms/foundation/Signal.h"
+#include "ms/foundation/TimePoint.h"
 #include "ms/mapping/CompiledSurface.h"
+#include "ms/midi/MidiEvent.h"
 #include "ms/model/Project.h"
 #include "ms/registry/ControlTypeRegistry.h"
 #include "ms/routing/MidiPorts.h"
 #include "ms/routing/Router.h"
 #include "ms/storage/ProjectRepository.h"
+#include "ms/storage/RuntimeStateStore.h"
+#include "ms/storage/SettingsStore.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ms::application {
@@ -31,7 +40,33 @@ struct Notice {
     enum class Severity : std::uint8_t { info, warning, error };
     Severity severity = Severity::info;
     std::string text;  // English, shown as is
+    std::string code;  // UI_UX_SPEC §11.6 code, e.g. "saveFailed"; "" when none
     friend bool operator==(const Notice&, const Notice&) = default;
+};
+
+// Import of a project file whose id exists already (UX-LIB-10).
+enum class ImportMode : std::uint8_t { refuseExisting, keepBoth, replace };
+
+struct ImportResult {
+    model::ProjectId id;  // the imported project's id in the library
+    std::vector<foundation::ValidationIssue> warnings;
+};
+
+// What MIDI learn captures into (UX-LEARN-01..05).
+struct LearnTarget {
+    model::ControlId control;
+    std::optional<std::size_t> binding;  // index in control.bindings; nullopt: a new binding of
+                                         // the control's first value channel
+    friend bool operator==(const LearnTarget&, const LearnTarget&) = default;
+};
+
+// One MIDI monitor row's data (MIDI_SPEC §14). No operator==: midi::MidiEvent has none.
+struct MonitorEntry {
+    foundation::TimePoint time;
+    bool outgoing = false;
+    midi::MidiEvent event;
+    std::string endpoint;  // selected output/input name; "MidiSurface (this app)" when none
+    std::string control;   // name of the bound control; "" when none
 };
 
 // The one entry point of the presentation layer (WP-08): modes, library, session with undo
@@ -46,6 +81,9 @@ public:
         const control_engine::BehaviorRegistry& behaviors;
         const foundation::Clock& clock;
         KeepAwake& keepAwake;
+        storage::SettingsStore& settings;
+        storage::RuntimeStateStore& runtimeState;
+        NetworkMidiSession& network;
     };
 
     explicit AppFacade(Deps deps);
@@ -109,6 +147,45 @@ public:
     void resume();
     // The oldest notice not yet taken.
     [[nodiscard]] std::optional<Notice> takeNotice();
+
+    // Library operations (R2-05, FacadeLibrary.cpp). Names: 1-100 trimmed characters.
+    [[nodiscard]] foundation::Result<void> renameProject(const model::ProjectId& id,
+                                                         std::string name);
+    // "<name> copy", "<name> copy 2", ... (UX-LIB-07); new id; endpoint mapping copied, state not.
+    [[nodiscard]] foundation::Result<model::ProjectId> duplicateProject(const model::ProjectId& id);
+    // An existing id with refuseExisting: Error code "app.import.exists", message = existing name.
+    [[nodiscard]] foundation::Result<ImportResult> importProject(std::string_view json,
+                                                                 ImportMode mode);
+    // The canonical project file bytes.
+    [[nodiscard]] foundation::Result<std::string> exportProject(const model::ProjectId& id);
+
+    // MIDI learn (R2-05, FacadeFeatures.cpp); Mode::edit only. Capture is one SetBindingsCommand
+    // through execute; leaving Edit Mode, a page switch and close cancel.
+    [[nodiscard]] foundation::Result<void> armLearn(LearnTarget target);
+    void cancelLearn();
+    [[nodiscard]] std::optional<LearnTarget> learnTarget() const;  // nullopt: not armed
+    [[nodiscard]] std::string learnMessage() const;  // "" or e.g. "Ignored …" while armed
+    // MIDI monitor (R2-05): oldest first, at most 2000 entries; monitorCount counts
+    // every entry ever recorded (the UI appends what is new).
+    [[nodiscard]] const std::deque<MonitorEntry>& monitor() const;
+    [[nodiscard]] std::uint64_t monitorCount() const;
+    void clearMonitor();
+
+    // Devices and session (R2-04).
+    // Performance input, like pointer; `event` is control-local.
+    void wheel(const model::ControlId& control, const control_engine::WheelEvent& event);
+    // Default endpoints of the device settings, used for projects without a mapping.
+    [[nodiscard]] foundation::Result<void>
+    setDefaultEndpoints(std::optional<routing::EndpointRef> input,
+                        std::optional<routing::EndpointRef> output);
+    [[nodiscard]] std::optional<routing::EndpointRef> defaultInput() const;
+    [[nodiscard]] std::optional<routing::EndpointRef> defaultOutput() const;
+    [[nodiscard]] NetworkMidiSession& networkSession();
+    void setNetworkSessionEnabled(bool on);  // applies and stores in the device settings
+    [[nodiscard]] bool saveFailing() const;  // the last save of the open project failed
+    // Copy/paste buffer of the session (survives closing and opening projects).
+    void setClipboard(editing::Clipboard clipboard);
+    [[nodiscard]] const editing::Clipboard* clipboard() const;  // null: empty
 
     foundation::Signal<> changed;  // mode, project, page, history or connections changed
 

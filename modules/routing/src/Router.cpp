@@ -218,4 +218,7 @@ void Router::endpointsChanged() {
     changed.emit();
 }
 
+// ponytail: contract stub, R2-02 replaces it
+std::uint32_t Router::connectionEpoch() const { return 0; }
+
 }  // namespace ms::routing

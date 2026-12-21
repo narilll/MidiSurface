@@ -1,6 +1,9 @@
+#include "InMemoryRuntimeStateStore.h"
+#include "InMemorySettingsStore.h"
 #include "ManualClock.h"
 
 #include "ms/application/AppFacade.h"
+#include "ms/application/NetworkMidiSession.h"
 #include "ms/editing/Commands.h"
 #include "ms/editing/DocumentHistory.h"
 #include "ms/model/Operations.h"
@@ -549,7 +552,11 @@ struct Session {
     routing::Router router{ports, ports, ports, ports};
     MemoryRepository repository;
     NoKeepAwake keepAwake;
-    application::AppFacade facade{{repository, router, types, behaviors, clock, keepAwake}};
+    storage::InMemorySettingsStore settings;
+    storage::InMemoryRuntimeStateStore runtimeState;
+    application::UnavailableNetworkMidiSession network;
+    application::AppFacade facade{
+        {repository, router, types, behaviors, clock, keepAwake, settings, runtimeState, network}};
     EditorCanvasModel canvas{{facade, types, theme, painters, clock}};
 
     Session() {

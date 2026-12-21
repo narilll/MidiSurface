@@ -1,116 +1,14 @@
 #include "ms/application/AppFacade.h"
 
 #include "DemoProject.h"
+#include "FacadeImpl.h"
 
-#include "ms/editing/DocumentHistory.h"
 #include "ms/model/Operations.h"
 
-#include <chrono>
-#include <deque>
 #include <memory>
 #include <utility>
 
 namespace ms::application {
-
-namespace {
-
-constexpr std::chrono::seconds kAutosaveDelay{2};
-
-foundation::Error appError(std::string code, std::string message) {
-    return foundation::Error{
-        foundation::ErrorCategory::validation, std::move(code), std::move(message), "", {}};
-}
-
-// The engine's MidiEventSink: every outgoing event goes to the Router (fast track: one output).
-class RouterSink final : public control_engine::MidiEventSink {
-public:
-    explicit RouterSink(routing::Router& router) : router_(router) {}
-    void send(const control_engine::OutgoingMidi& message) noexcept override {
-        router_.send(message.event);
-    }
-
-private:
-    routing::Router& router_;
-};
-
-}  // namespace
-
-struct AppFacade::Impl {
-    explicit Impl(Deps d) : deps(d), sink(d.router), engine(sink, d.behaviors, d.types, d.clock) {}
-
-    Deps deps;
-    RouterSink sink;
-    control_engine::Engine engine;
-    foundation::Connection routerChanged;
-
-    Mode mode = Mode::library;
-    std::optional<editing::DocumentHistory> history;
-    std::shared_ptr<const mapping::CompiledSurface> compiled =
-        std::make_shared<mapping::CompiledSurface>();
-    std::uint32_t generation = 0;
-    std::size_t page = 0;
-    bool dirty = false;
-    std::optional<foundation::TimePoint> dirtySince;  // first unsaved edit
-    bool seeded = false;
-    bool saveFailing = false;  // one notice per failure, not one per autosave retry
-    std::deque<Notice> notices;
-
-    void notice(Notice::Severity severity, std::string text) {
-        notices.push_back(Notice{severity, std::move(text)});
-    }
-
-    // Compiles the current document and hands it to the engine; values stay by control and channel.
-    foundation::Result<void> publish() {
-        auto project = std::make_shared<const model::Project>(history->current());
-        auto result = mapping::compile(*project, deps.types, ++generation);
-        if (!result.ok()) {
-            return std::move(result).error();
-        }
-        compiled = std::make_shared<const mapping::CompiledSurface>(std::move(result).value());
-        engine.publish(control_engine::EngineSnapshot{std::move(project), compiled});
-        return {};
-    }
-
-    // An empty surface: every value is dropped, so the next publish starts from the defaults.
-    void publishEmpty() {
-        compiled = std::make_shared<const mapping::CompiledSurface>();
-        engine.publish(
-            control_engine::EngineSnapshot{std::make_shared<const model::Project>(), compiled});
-    }
-
-    void markDirty() {
-        dirty = true;
-        if (!dirtySince) {
-            dirtySince = deps.clock.now();
-        }
-    }
-
-    foundation::Result<void> save() {
-        if (!history || !dirty) {
-            return {};
-        }
-        auto result = deps.projects.save(history->current());
-        if (!result.ok()) {
-            // Retry at the next autosave delay, not every frame.
-            dirtySince = deps.clock.now();
-            if (!saveFailing) {
-                notice(Notice::Severity::error,
-                       "Could not save the project: " + result.error().message);
-            }
-            saveFailing = true;
-            return result;
-        }
-        saveFailing = false;
-        dirty = false;
-        dirtySince.reset();
-        return {};
-    }
-
-    void setMode(Mode m) {
-        mode = m;
-        deps.keepAwake.setKeepAwake(m == Mode::performance);
-    }
-};
 
 AppFacade::AppFacade(Deps deps) : impl_(std::make_unique<Impl>(deps)) {
     impl_->routerChanged = deps.router.changed.connect([this] { changed.emit(); });
@@ -177,7 +75,8 @@ foundation::Result<void> AppFacade::openProjectFromMemory(model::Project project
     }
     // Events queued while no project was open are stale: the new surface starts from its
     // defaults and the next live message, not from a backlog.
-    static_cast<void>(d.deps.router.drainInbound([](const midi::MidiEvent&) {}));
+    static_cast<void>(
+        d.deps.router.drainInbound([&](const midi::MidiEvent& event) { d.onInbound(event); }));
     auto previous = std::move(d.history);
     d.engine.cancelAllPointers();
     d.history.emplace(std::move(valid).value(), d.deps.types);
@@ -189,6 +88,7 @@ foundation::Result<void> AppFacade::openProjectFromMemory(model::Project project
         }
         return published;
     }
+    d.cancelLearnInternal();
     d.page = 0;
     d.dirty = false;
     d.dirtySince.reset();
@@ -214,6 +114,7 @@ foundation::Result<void> AppFacade::closeProject() {
     if (d.mode == Mode::library) {
         return {};
     }
+    d.cancelLearnInternal();
     d.engine.cancelAllPointers();
     if (auto saved = d.save(); !saved.ok()) {
         return saved;  // the project stays open with its edits; the notice tells the user
@@ -238,6 +139,7 @@ void AppFacade::setCurrentPage(std::size_t page) {
     if (!d.history || page >= d.history->current().pages.size() || page == d.page) {
         return;
     }
+    d.cancelLearnInternal();
     d.engine.cancelAllPointers();
     d.page = page;
     changed.emit();
@@ -256,6 +158,7 @@ void AppFacade::enterPerformance() {
     if (impl_->mode != Mode::edit) {
         return;
     }
+    impl_->cancelLearnInternal();
     static_cast<void>(impl_->save());
     impl_->setMode(Mode::performance);
     changed.emit();
@@ -317,17 +220,21 @@ void AppFacade::frame() {
     auto& d = *impl_;
     if (!d.history) {
         // Nothing to apply to; drain so the queues do not hold stale messages.
-        static_cast<void>(d.deps.router.drainInbound([](const midi::MidiEvent&) {}));
+        static_cast<void>(
+            d.deps.router.drainInbound([&](const midi::MidiEvent& event) { d.onInbound(event); }));
+        d.featuresFrame();
         return;
     }
     const auto port = d.history->current().defaults.port;
     static_cast<void>(d.deps.router.drainInbound([&](const midi::MidiEvent& event) {
+        d.onInbound(event);
         d.engine.applyIncoming(control_engine::InboundEvent{event, port});
     }));
     static_cast<void>(d.engine.pullFrame());
     if (d.dirty && d.dirtySince && d.deps.clock.now() - *d.dirtySince >= kAutosaveDelay) {
         static_cast<void>(d.save());
     }
+    d.featuresFrame();
 }
 
 control_engine::ControlLive AppFacade::live(const model::ControlId& control) const {
@@ -379,6 +286,43 @@ std::optional<Notice> AppFacade::takeNotice() {
     auto notice = std::move(impl_->notices.front());
     impl_->notices.pop_front();
     return notice;
+}
+
+// --- R2-04 members ---
+
+void AppFacade::wheel(const model::ControlId& control, const control_engine::WheelEvent& event) {
+    if (impl_->mode == Mode::performance) {
+        impl_->engine.wheel(control, event);
+    }
+}
+
+// ponytail: contract stub, R2-04 replaces it
+foundation::Result<void>
+AppFacade::setDefaultEndpoints(std::optional<routing::EndpointRef> /*in*/,
+                               std::optional<routing::EndpointRef> /*out*/) {
+    return foundation::Error{
+        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+}
+
+// ponytail: contract stub, R2-04 replaces it
+std::optional<routing::EndpointRef> AppFacade::defaultInput() const { return std::nullopt; }
+
+// ponytail: contract stub, R2-04 replaces it
+std::optional<routing::EndpointRef> AppFacade::defaultOutput() const { return std::nullopt; }
+
+NetworkMidiSession& AppFacade::networkSession() { return impl_->deps.network; }
+
+// ponytail: contract stub, R2-04 replaces it
+void AppFacade::setNetworkSessionEnabled(bool /*on*/) {}
+
+bool AppFacade::saveFailing() const { return impl_->saveFailing; }
+
+void AppFacade::setClipboard(editing::Clipboard clipboard) {
+    impl_->clipboard = std::move(clipboard);
+}
+
+const editing::Clipboard* AppFacade::clipboard() const {
+    return impl_->clipboard ? &*impl_->clipboard : nullptr;
 }
 
 }  // namespace ms::application

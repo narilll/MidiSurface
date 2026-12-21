@@ -4,6 +4,7 @@
 
 #include "ms/application/AppFacade.h"
 #include "ms/application/AppPaths.h"
+#include "ms/application/NetworkMidiSession.h"
 #include "ms/control_engine/BehaviorRegistry.h"
 #include "ms/controls/BuiltinControls.h"
 #include "ms/design/Theme.h"
@@ -13,6 +14,8 @@
 #include "ms/registry/ControlTypeRegistry.h"
 #include "ms/routing/Router.h"
 #include "ms/storage/FileProjectRepository.h"
+#include "ms/storage/RuntimeStateStore.h"
+#include "ms/storage/SettingsStore.h"
 #include "ms/ui_juce/platform/JuceAppPaths.h"
 #include "ms/ui_juce/platform/JuceKeepAwake.h"
 
@@ -26,8 +29,10 @@ struct CompositionRoot::Impl {
     explicit Impl(std::unique_ptr<application::AppPaths> p)
         : paths(p ? std::move(p) : std::make_unique<ui_juce::JuceAppPaths>()),
           router(backend, backend, backend, backend), repository(paths->projectsDirectory(), types),
-          facade(
-              application::AppFacade::Deps{repository, router, types, behaviors, clock, keepAwake}),
+          settings(paths->settingsDirectory() / "settings.json"),
+          runtimeState(paths->stateDirectory()),
+          facade(application::AppFacade::Deps{repository, router, types, behaviors, clock,
+                                              keepAwake, settings, runtimeState, network}),
           theme(design::builtinDark()) {
         const auto opened = router.openVirtualPorts("MidiSurface");
         if (!opened.ok()) {
@@ -48,6 +53,9 @@ struct CompositionRoot::Impl {
     routing::Router router;
     storage::FileProjectRepository repository;
     ui_juce::JuceKeepAwake keepAwake;
+    storage::FileSettingsStore settings;
+    storage::FileRuntimeStateStore runtimeState;
+    application::UnavailableNetworkMidiSession network;  // R2-10: AppleNetworkMidiSession on Apple
     application::AppFacade facade;
     design::ResolvedTheme theme;
     presentation::PainterRegistry painters;

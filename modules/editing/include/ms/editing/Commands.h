@@ -1,10 +1,12 @@
 #pragma once
 
+#include "ms/editing/Clipboard.h"
 #include "ms/editing/EditCommand.h"
 #include "ms/foundation/Result.h"
 #include "ms/model/Project.h"
 #include "ms/registry/ControlTypeRegistry.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -125,6 +127,113 @@ public:
 private:
     model::ControlId control_;
     std::vector<model::Binding> bindings_;
+};
+
+// Round 2 (R2-03). Page and project commands; name rules: page 1-64, project 1-100 trimmed
+// characters (E_LENGTH); grid size range of DATA_MODEL.md §6.1.
+
+// Adds an empty page at the end with an empty PageLayout for every variant.
+class AddPageCommand final : public EditCommand {
+public:
+    AddPageCommand(model::PageId id, std::string name);
+    [[nodiscard]] foundation::Result<model::Project>
+    apply(const model::Project& project) const override;
+    [[nodiscard]] std::string_view name() const noexcept override { return "edit.addPage"; }
+
+private:
+    model::PageId id_;
+    std::string name_;
+};
+
+class RenamePageCommand final : public EditCommand {
+public:
+    RenamePageCommand(model::PageId page, std::string name);
+    [[nodiscard]] foundation::Result<model::Project>
+    apply(const model::Project& project) const override;
+    [[nodiscard]] std::string_view name() const noexcept override { return "edit.renamePage"; }
+
+private:
+    model::PageId page_;
+    std::string name_;
+};
+
+// Moves the page to `toIndex` (0-based, in the list after removal).
+class MovePageCommand final : public EditCommand {
+public:
+    MovePageCommand(model::PageId page, std::size_t toIndex);
+    [[nodiscard]] foundation::Result<model::Project>
+    apply(const model::Project& project) const override;
+    [[nodiscard]] std::string_view name() const noexcept override { return "edit.movePage"; }
+
+private:
+    model::PageId page_;
+    std::size_t toIndex_;
+};
+
+// Removes the page with its controls; the last page is refused (E_LAST_PAGE).
+class DeletePageCommand final : public EditCommand {
+public:
+    explicit DeletePageCommand(model::PageId page);
+    [[nodiscard]] foundation::Result<model::Project>
+    apply(const model::Project& project) const override;
+    [[nodiscard]] std::string_view name() const noexcept override { return "edit.deletePage"; }
+
+private:
+    model::PageId page_;
+};
+
+// Sets the variant's grid (size and snap).
+class SetGridCommand final : public EditCommand {
+public:
+    SetGridCommand(model::LayoutVariantId variant, model::GridSpec grid);
+    [[nodiscard]] foundation::Result<model::Project>
+    apply(const model::Project& project) const override;
+    [[nodiscard]] std::string_view name() const noexcept override { return "edit.setGrid"; }
+
+private:
+    model::LayoutVariantId variant_;
+    model::GridSpec grid_;
+};
+
+class SetFitCommand final : public EditCommand {
+public:
+    SetFitCommand(model::LayoutVariantId variant, model::FitMode fit);
+    [[nodiscard]] foundation::Result<model::Project>
+    apply(const model::Project& project) const override;
+    [[nodiscard]] std::string_view name() const noexcept override { return "edit.setFit"; }
+
+private:
+    model::LayoutVariantId variant_;
+    model::FitMode fit_;
+};
+
+// Sets meta.name.
+class RenameProjectCommand final : public EditCommand {
+public:
+    explicit RenameProjectCommand(std::string name);
+    [[nodiscard]] foundation::Result<model::Project>
+    apply(const model::Project& project) const override;
+    [[nodiscard]] std::string_view name() const noexcept override { return "edit.renameProject"; }
+
+private:
+    std::string name_;
+};
+
+// Adds the clipboard's controls to `page` (T-124): new ids for every control and child, bindings
+// kept, placements in `variant` moved by (offset, offset) canvas pt and clamped into the canvas.
+class PasteControlsCommand final : public EditCommand {
+public:
+    PasteControlsCommand(Clipboard clipboard, model::PageId page, model::LayoutVariantId variant,
+                         std::int32_t offset);
+    [[nodiscard]] foundation::Result<model::Project>
+    apply(const model::Project& project) const override;
+    [[nodiscard]] std::string_view name() const noexcept override { return "edit.paste"; }
+
+private:
+    Clipboard clipboard_;
+    model::PageId page_;
+    model::LayoutVariantId variant_;
+    std::int32_t offset_;
 };
 
 // A new control of `type` for `project` (not yet added): unique id from the type id, name =

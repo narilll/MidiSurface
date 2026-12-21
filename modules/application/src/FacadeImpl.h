@@ -1,0 +1,130 @@
+#pragma once
+
+// AppFacade internals shared by AppFacade.cpp (R2-04), FacadeLibrary.cpp and FacadeFeatures.cpp
+// (R2-05). Thread: main.
+
+#include "FeatureState.h"
+
+#include "ms/application/AppFacade.h"
+#include "ms/editing/Clipboard.h"
+#include "ms/editing/DocumentHistory.h"
+
+#include <chrono>
+#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+namespace ms::application {
+
+inline constexpr std::chrono::seconds kAutosaveDelay{2};
+
+inline foundation::Error appError(std::string code, std::string message) {
+    return foundation::Error{
+        foundation::ErrorCategory::validation, std::move(code), std::move(message), "", {}};
+}
+
+struct AppFacade::Impl {
+    // The engine's MidiEventSink: every outgoing event goes to the monitor hook, then the Router
+    // (fast track: one output).
+    class RouterSink final : public control_engine::MidiEventSink {
+    public:
+        explicit RouterSink(Impl& impl) : impl_(impl) {}
+        void send(const control_engine::OutgoingMidi& message) noexcept override {
+            impl_.onOutbound(message);
+            impl_.deps.router.send(message.event);
+        }
+
+    private:
+        Impl& impl_;
+    };
+
+    explicit Impl(Deps d) : deps(d), sink(*this), engine(sink, d.behaviors, d.types, d.clock) {}
+
+    Deps deps;
+    RouterSink sink;
+    control_engine::Engine engine;
+    foundation::Connection routerChanged;
+
+    Mode mode = Mode::library;
+    std::optional<editing::DocumentHistory> history;
+    std::shared_ptr<const mapping::CompiledSurface> compiled =
+        std::make_shared<mapping::CompiledSurface>();
+    std::uint32_t generation = 0;
+    std::size_t page = 0;
+    bool dirty = false;
+    std::optional<foundation::TimePoint> dirtySince;  // first unsaved edit
+    bool seeded = false;
+    bool saveFailing = false;  // one notice per failure, not one per autosave retry
+    std::deque<Notice> notices;
+    std::optional<editing::Clipboard> clipboard;
+    FeatureState features;
+
+    // Feature hooks (R2-05, FacadeFeatures.cpp). onOutbound: every message the engine sends,
+    // before the Router; onInbound: every drained inbound event (frame(), with or without a
+    // project, and the drain when a project opens); featuresFrame: once at the end of every
+    // frame(); cancelLearnInternal: leaving Edit Mode, page switch, open, close.
+    void onOutbound(const control_engine::OutgoingMidi& message);
+    void onInbound(const midi::MidiEvent& event);
+    void featuresFrame();
+    void cancelLearnInternal();
+
+    void notice(Notice::Severity severity, std::string text, std::string code = {}) {
+        notices.push_back(Notice{severity, std::move(text), std::move(code)});
+    }
+
+    // Compiles the current document and hands it to the engine; values stay by control and channel.
+    foundation::Result<void> publish() {
+        auto project = std::make_shared<const model::Project>(history->current());
+        auto result = mapping::compile(*project, deps.types, ++generation);
+        if (!result.ok()) {
+            return std::move(result).error();
+        }
+        compiled = std::make_shared<const mapping::CompiledSurface>(std::move(result).value());
+        engine.publish(control_engine::EngineSnapshot{std::move(project), compiled});
+        return {};
+    }
+
+    // An empty surface: every value is dropped, so the next publish starts from the defaults.
+    void publishEmpty() {
+        compiled = std::make_shared<const mapping::CompiledSurface>();
+        engine.publish(
+            control_engine::EngineSnapshot{std::make_shared<const model::Project>(), compiled});
+    }
+
+    void markDirty() {
+        dirty = true;
+        if (!dirtySince) {
+            dirtySince = deps.clock.now();
+        }
+    }
+
+    foundation::Result<void> save() {
+        if (!history || !dirty) {
+            return {};
+        }
+        auto result = deps.projects.save(history->current());
+        if (!result.ok()) {
+            // Retry at the next autosave delay, not every frame.
+            dirtySince = deps.clock.now();
+            if (!saveFailing) {
+                notice(Notice::Severity::error,
+                       "Could not save the project: " + result.error().message);
+            }
+            saveFailing = true;
+            return result;
+        }
+        saveFailing = false;
+        dirty = false;
+        dirtySince.reset();
+        return {};
+    }
+
+    void setMode(Mode m) {
+        mode = m;
+        deps.keepAwake.setKeepAwake(m == Mode::performance);
+    }
+};
+
+}  // namespace ms::application

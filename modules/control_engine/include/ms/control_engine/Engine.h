@@ -72,6 +72,12 @@ public:
     [[nodiscard]] ControlLive live(const model::ControlId& control) const;
     // Origin preset; sends nothing. An unknown control or channel is ignored.
     void setPosition(const model::ControlId& control, std::string_view channel, double position);
+    // Wheel or trackpad scroll (UX-CTL-07, R2-02); `event` is control-local. Sets no touched flag;
+    // sends like a gesture. An unknown control is ignored.
+    void wheel(const model::ControlId& control, const WheelEvent& event);
+    // Forgets the last sent value (lastRaw) of every binding: the next value of each is sent even
+    // when equal (MIDI_SPEC §9.2, reconnect).
+    void resetSentState();
 
 private:
     struct Impl;
