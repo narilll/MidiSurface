@@ -8,10 +8,15 @@
 
 namespace ms::application {
 
-// Test double: the library in a vector, in save order. failSave makes every save fail.
+// Test double: the library in a vector, in save order. failSave, failList and failLoad make every
+// such call fail; loadWarnings is what every load reports next to the project.
 class InMemoryProjectRepository final : public storage::ProjectRepository {
 public:
     [[nodiscard]] foundation::Result<std::vector<storage::ProjectSummary>> list() override {
+        if (failList) {
+            return foundation::Error{
+                foundation::ErrorCategory::io, "fake.list_failed", "no library", "", {}};
+        }
         std::vector<storage::ProjectSummary> out;
         for (const auto& p : projects) {
             out.push_back({p.id, p.meta.name, p.meta.modifiedAt});
@@ -19,9 +24,13 @@ public:
         return out;
     }
     [[nodiscard]] foundation::Result<storage::LoadedProject> load(model::ProjectId id) override {
+        if (failLoad) {
+            return foundation::Error{
+                foundation::ErrorCategory::io, "fake.load_failed", "unreadable", "", {}};
+        }
         for (const auto& p : projects) {
             if (p.id == id) {
-                return storage::LoadedProject{p, {}};
+                return storage::LoadedProject{p, loadWarnings};
             }
         }
         return foundation::Error{foundation::ErrorCategory::io, "fake.not_found", "", "", {}};
@@ -49,6 +58,9 @@ public:
     std::vector<model::Project> projects;
     std::size_t saves = 0;
     bool failSave = false;
+    bool failList = false;
+    bool failLoad = false;
+    std::vector<foundation::ValidationIssue> loadWarnings;
 };
 
 }  // namespace ms::application
