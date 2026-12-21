@@ -22,7 +22,7 @@ std::string noteName(int note) {
     static constexpr std::array<const char*, 12> kNames{"C",  "C#", "D",  "D#", "E",  "F",
                                                         "F#", "G",  "G#", "A",  "A#", "B"};
     const auto n = std::clamp(note, 0, 127);
-    return std::string{kNames.at(static_cast<std::size_t>(n % 12))} + std::to_string(n / 12 - 2) +
+    return std::string{kNames.at(static_cast<std::size_t>(n % 12))} + std::to_string((n / 12) - 2) +
            " (" + std::to_string(n) + ")";
 }
 

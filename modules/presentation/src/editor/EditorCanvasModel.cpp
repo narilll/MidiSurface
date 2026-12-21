@@ -58,6 +58,7 @@ model::Placement boundsOf(const std::vector<model::Placement>& list) {
 
 std::vector<model::ControlId> topLevelIds(const model::Page& page) {
     std::vector<model::ControlId> out;
+    out.reserve(page.controls.size());
     for (const auto& c : page.controls) {
         out.push_back(c.id);
     }
@@ -68,9 +69,9 @@ std::vector<model::ControlId> topLevelIds(const model::Page& page) {
 
 struct EditorCanvasModel::Impl {
     Impl(ModelDeps d, foundation::Signal<>& selectionChanged)
-        : deps(d), changed(selectionChanged),
+        : deps(d), changed(selectionChanged), page(open() ? deps.facade.currentPage() : 0),
           nextKey(static_cast<editing::CoalesceKey>(d.clock.now().nanoseconds())) {
-        page = open() ? deps.facade.currentPage() : 0;
+
         // ponytail: pruned lazily, not inside the signal: AppFacade::closeProject can emit
         // `changed` (router rematch) after the history is gone but before Mode::library, when
         // project() is invalid. Prune in the slot once the facade emits only consistent states.
@@ -735,8 +736,8 @@ void EditorCanvasModel::addControlAt(std::string_view type, foundation::Point vi
               }
               const auto at = layout::toCanvas(l, viewportPoint);
               const model::Placement centred{
-                  static_cast<std::int32_t>(std::lround(at.x)) - size.width / 2,
-                  static_cast<std::int32_t>(std::lround(at.y)) - size.height / 2, size.width,
+                  static_cast<std::int32_t>(std::lround(at.x)) - (size.width / 2),
+                  static_cast<std::int32_t>(std::lround(at.y)) - (size.height / 2), size.width,
                   size.height};
               return editor::movedPlacement(centred, {}, m.grid(), m.canvas());
           });

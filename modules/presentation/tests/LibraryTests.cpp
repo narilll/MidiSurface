@@ -37,7 +37,7 @@ TEST_CASE("library: out-of-range index is an error and is shown", "[unit][presen
 
 TEST_CASE("library: lists the projects of the library", "[unit][presentation]") {
     Lib f;
-    LibraryModel model{f.facade};
+    LibraryModel const model{f.facade};
     REQUIRE(model.items().size() == 2);
     CHECK(model.items()[0].name == "Alpha");
     CHECK(model.items()[0].modified == "Edited 5 Mar 2020, 09:07");
@@ -80,7 +80,7 @@ TEST_CASE("library: sorted newest first, undated last by name", "[unit][presenta
     c.meta.modifiedAt = "2021-01-02T08:00:00Z";
     f.repository.projects["c"] = c;
     f.repository.projects["a0"] = testing::makeProject("a0", "Aardvark");
-    LibraryModel model{f.facade};
+    LibraryModel const model{f.facade};
     REQUIRE(model.items().size() == 4);
     CHECK(model.items()[0].name == "Charlie");
     CHECK(model.items()[1].name == "Alpha");
@@ -106,7 +106,7 @@ TEST_CASE("library: edited text is today, yesterday or a date", "[unit][presenta
     auto o = testing::makeProject("o", "O");
     o.meta.modifiedAt = "2020-03-05T09:07:00Z";
     f.repository.projects = {{"t", t}, {"y", y}, {"o", o}};
-    LibraryModel model{f.facade};
+    LibraryModel const model{f.facade};
     for (const auto& item : model.items()) {
         if (item.name == "T") {
             CHECK(item.modified.starts_with("Edited today, "));
@@ -152,7 +152,7 @@ TEST_CASE("library: rename validates 1-100 characters and trims", "[unit][presen
 TEST_CASE("library: export file name replaces forbidden characters", "[unit][presentation]") {
     Fixture f;
     f.repository.projects["x"] = testing::makeProject("x", "a/b\\c:d*e?f\"g<h>i|j");
-    LibraryModel model{f.facade};
+    LibraryModel const model{f.facade};
     CHECK(model.exportFileName(0) == "a-b-c-d-e-f-g-h-i-j.midisurface");
     CHECK(model.exportFileName(5).empty());
 }
@@ -215,7 +215,7 @@ TEST_CASE("library: the edit time is shown as text whatever the file says",
     Lib f;
     const auto shown = [&](const std::string& iso) {
         f.repository.projects["a"].meta.modifiedAt = iso;
-        LibraryModel model{f.facade};
+        LibraryModel const model{f.facade};
         return model.items()[0].modified;
     };
     CHECK(shown("garbage") == "garbage");

@@ -74,7 +74,7 @@ TEST_CASE("performance: a second exitDown while holding is ignored", "[unit][pre
 
 TEST_CASE("performance: connectionSummary and connectionProblem", "[unit][presentation]") {
     Fixture f;
-    PerformanceSurfaceModel model{f.deps()};
+    PerformanceSurfaceModel const model{f.deps()};
     CHECK(model.connectionSummary() == "No MIDI port");
     CHECK_FALSE(model.connectionProblem());
 }
@@ -152,7 +152,7 @@ TEST_CASE("performance: a down outside every control is ignored", "[unit][presen
 
 TEST_CASE("performance: tabs appear with two pages and selectTab switches the page",
           "[unit][presentation]") {
-    Perf single;
+    Perf const single;
     CHECK(single.model.tabs().empty());
 
     Perf p{2};

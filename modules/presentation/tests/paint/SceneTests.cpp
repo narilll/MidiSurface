@@ -113,7 +113,7 @@ TEST_CASE("paint: buildScene frames a two-control page", "[unit][presentation]")
     button.style.color = "palette.green";
     const Project p = project({knob, button}, {{ControlId{"knob-1"}, {100, 100, 88, 106}},
                                                {ControlId{"button-1"}, {300, 100, 88, 56}}});
-    Fixture f;
+    Fixture const f;
     auto req = f.request(p);
     req.live = [](const ControlId& id) {
         LiveInput in;
@@ -145,9 +145,9 @@ TEST_CASE("paint: buildScene frames a two-control page", "[unit][presentation]")
 
 TEST_CASE("paint: buildScene draws the XY readout and falls back to defaults",
           "[unit][presentation]") {
-    Control xy = control("xy-1", "xyPad", "Filter");
+    Control const xy = control("xy-1", "xyPad", "Filter");
     const Project p = project({xy}, {{ControlId{"xy-1"}, {0, 0, 240, 258}}});
-    Fixture f;
+    Fixture const f;
     auto scene = buildScene(f.request(p));  // empty live: defaults 0.5 / 0.5
     REQUIRE(scene.controls.size() == 1);
     CHECK(toText(scene.controls[0].drawList).find("\"X64 Y64\"") != std::string::npos);
@@ -173,7 +173,7 @@ TEST_CASE("paint: buildScene draws a group's children over its fill", "[unit][pr
     group.children.push_back(control("knob-1", "knob", "Gain"));
     const Project p = project({group}, {{ControlId{"group-1"}, {0, 0, 320, 240}},
                                         {ControlId{"knob-1"}, {16, 32, 88, 106}}});
-    Fixture f;
+    Fixture const f;
     auto req = f.request(p);
     req.types = &types;
     const auto scene = buildScene(req);

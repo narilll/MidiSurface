@@ -158,7 +158,7 @@ TEST_CASE("paint: what the scene cannot draw is left out", "[unit][presentation]
 
     Fix g;
     g.add(control("k", "knob"));
-    PainterRegistry none;
+    PainterRegistry const none;
     auto noPainters = g.request();
     noPainters.painters = &none;
     CHECK(buildScene(noPainters).controls.empty());

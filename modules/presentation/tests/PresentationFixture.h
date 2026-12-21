@@ -30,6 +30,7 @@ public:
 
     foundation::Result<std::vector<storage::ProjectSummary>> list() override {
         std::vector<storage::ProjectSummary> out;
+        out.reserve(projects.size());
         for (const auto& [id, p] : projects) {
             out.push_back({p.id, p.meta.name, p.meta.modifiedAt});
         }
@@ -69,29 +70,30 @@ class NoPorts final : public routing::EndpointDirectory,
 public:
     std::vector<routing::EndpointInfo> list() const override { return {}; }
     void setListener(routing::EndpointListener* /*listener*/) override {}
-    foundation::Result<routing::OutputHandle> open(const routing::EndpointRef&) override {
+    foundation::Result<routing::OutputHandle>
+    open(const routing::EndpointRef& /*unused*/) override {
         return routing::OutputHandle{1};
     }
-    void close(routing::OutputHandle) noexcept override {}
-    routing::SendStatus send(routing::OutputHandle,
-                             std::span<const std::uint8_t>) noexcept override {
+    void close(routing::OutputHandle /*unused*/) noexcept override {}
+    routing::SendStatus send(routing::OutputHandle /*unused*/,
+                             std::span<const std::uint8_t> /*unused*/) noexcept override {
         return routing::SendStatus::ok;
     }
-    foundation::Result<routing::InputHandle> open(const routing::EndpointRef&,
-                                                  routing::RawMidiHandler&) override {
+    foundation::Result<routing::InputHandle> open(const routing::EndpointRef& /*unused*/,
+                                                  routing::RawMidiHandler& /*unused*/) override {
         return routing::InputHandle{1};
     }
-    void close(routing::InputHandle) noexcept override {}
-    foundation::Result<routing::OutputHandle> createSource(std::string_view) override {
+    void close(routing::InputHandle /*unused*/) noexcept override {}
+    foundation::Result<routing::OutputHandle> createSource(std::string_view /*name*/) override {
         return routing::OutputHandle{2};
     }
-    foundation::Result<routing::InputHandle> createDestination(std::string_view,
-                                                               routing::RawMidiHandler&) override {
+    foundation::Result<routing::InputHandle>
+    createDestination(std::string_view /*name*/, routing::RawMidiHandler& /*unused*/) override {
         return routing::InputHandle{2};
     }
 };
 
-inline model::Control makeControl(std::string id, std::string type) {
+inline model::Control makeControl(const std::string& id, std::string type) {
     model::Control c;
     c.id = model::ControlId{id};
     c.type = std::move(type);
@@ -102,7 +104,7 @@ inline model::Control makeControl(std::string id, std::string type) {
 // Page "Main" 400x300 canvas: knob "k1" at (20,20,100,100), fader "f1" at (200,20,60,200).
 inline model::Project makeProject(std::string id, std::string name, std::size_t pages = 1) {
     model::Project p;
-    p.id = model::ProjectId{id};
+    p.id = model::ProjectId{std::move(id)};
     p.meta.name = std::move(name);
     p.ports = {{model::LogicalPortId{"main"}, "Main"}};
     p.defaults.port = model::LogicalPortId{"main"};

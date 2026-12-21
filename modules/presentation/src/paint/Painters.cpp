@@ -64,7 +64,7 @@ std::string truncate(const std::string& text, float maxWidth, float fontSize) {
     return out + "\xE2\x80\xA6";
 }
 
-void textRun(DrawList& out, Rect rect, std::string text, FontSpec font, Rgba colour,
+void textRun(DrawList& out, Rect rect, const std::string& text, FontSpec font, Rgba colour,
              TextAlign align) {
     out.commands.emplace_back(
         draw::Text{rect, truncate(text, rect.width, font.size), font, colour, align});

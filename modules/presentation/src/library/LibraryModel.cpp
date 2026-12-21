@@ -245,6 +245,7 @@ std::optional<std::size_t> LibraryModel::indexOf(const model::ProjectId& id) con
 
 std::vector<std::string> LibraryModel::issueLines(const foundation::Error& error) {
     std::vector<std::string> lines;
+    lines.reserve(error.issues.size());
     for (const auto& issue : error.issues) {
         lines.push_back((issue.path.empty() ? "(file)" : issue.path) + ": " + issue.message);
     }

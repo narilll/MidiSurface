@@ -26,7 +26,7 @@ using Row = BindingEditorModel::Row;
 
 namespace {
 
-registry::PropertyDescriptor prop(std::string key, registry::PropertyType type,
+registry::PropertyDescriptor prop(const std::string& key, registry::PropertyType type,
                                   model::PropertyValue def, double min = 0, double max = 0,
                                   std::vector<std::string> allowed = {}) {
     registry::PropertyDescriptor d;
@@ -182,7 +182,7 @@ TEST_CASE("editor: move table: snap, no snap, clamp into the container", "[unit]
     const registry::SizeRule canvas{1024, 768};
     struct Case {
         foundation::Point delta;
-        bool snap;
+        bool snap{};
         model::Placement expected;
     };
     const Case cases[] = {
@@ -517,6 +517,7 @@ struct MemoryRepository final : storage::ProjectRepository {
     std::vector<model::Project> projects;
     foundation::Result<std::vector<storage::ProjectSummary>> list() override {
         std::vector<storage::ProjectSummary> out;
+        out.reserve(projects.size());
         for (const auto& p : projects) {
             out.push_back({p.id, p.meta.name, p.meta.modifiedAt});
         }
