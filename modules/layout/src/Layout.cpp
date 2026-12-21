@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 
 namespace ms::layout {
 
@@ -85,9 +86,9 @@ ResolvedLayout resolvePage(const model::Project& project, std::size_t page,
 
 std::optional<model::ControlId> hitTest(const ResolvedLayout& layout,
                                         foundation::Point viewportPoint) {
-    for (auto it = layout.controls.rbegin(); it != layout.controls.rend(); ++it) {
-        if (it->frame.contains(viewportPoint)) {
-            return it->id;
+    for (const auto& control : std::views::reverse(layout.controls)) {
+        if (control.frame.contains(viewportPoint)) {
+            return control.id;
         }
     }
     return std::nullopt;

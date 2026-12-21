@@ -22,10 +22,10 @@ model::Project makeProject(model::FitMode fit) {
         {model::LayoutVariantId{"v"}, "V", 1000, 500, fit, model::GridSpec{}});
     model::Page page;
     page.controls = {ctl("a", {ctl("child")}), ctl("b"), ctl("unplaced")};
-    page.layouts.push_back({model::LayoutVariantId{"v"},
-                            model::PageLayout{{{model::ControlId{"a"}, {100, 100, 400, 300}},
-                                               {model::ControlId{"child"}, {10, 20, 50, 60}},
-                                               {model::ControlId{"b"}, {200, 150, 100, 100}}}}});
+    page.layouts.emplace_back(model::LayoutVariantId{"v"},
+                              model::PageLayout{{{model::ControlId{"a"}, {100, 100, 400, 300}},
+                                                 {model::ControlId{"child"}, {10, 20, 50, 60}},
+                                                 {model::ControlId{"b"}, {200, 150, 100, 100}}}});
     p.pages.push_back(std::move(page));
     return p;
 }
