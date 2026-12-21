@@ -186,7 +186,7 @@ TEST_CASE("routing: destruction closes everything and detaches the listener", "[
     CHECK(sender.closed.size() == 1);    // the virtual source
 }
 
-TEST_CASE("routing: the connection epoch counts selections and reconnects, not removals",
+TEST_CASE("routing: the connection epoch counts output selections and reconnects, not removals",
           "[unit][routing]") {
     Rig r;
     r.directory.add(kKeys);
@@ -195,27 +195,27 @@ TEST_CASE("routing: the connection epoch counts selections and reconnects, not r
     CHECK(r.router.connectionEpoch() == 0);
     REQUIRE(r.router.selectOutput(kSynth.ref).ok());
     CHECK(r.router.connectionEpoch() == 1);
-    REQUIRE(r.router.selectInput(kKeys.ref).ok());
-    CHECK(r.router.connectionEpoch() == 2);
+    REQUIRE(r.router.selectInput(kKeys.ref).ok());  // an input is not counted
+    CHECK(r.router.connectionEpoch() == 1);
     REQUIRE(r.router.selectOutput(kSynth.ref).ok());  // already connected: nothing changes
-    CHECK(r.router.connectionEpoch() == 2);
+    CHECK(r.router.connectionEpoch() == 1);
     REQUIRE(r.router.selectOutput(EndpointRef{"out-2", "Other"}).ok());  // reselect
-    CHECK(r.router.connectionEpoch() == 3);
+    CHECK(r.router.connectionEpoch() == 2);
 
     r.directory.remove("out-2");
     CHECK(r.router.outputStatus() == PortStatus::missing);
-    CHECK(r.router.connectionEpoch() == 3);
+    CHECK(r.router.connectionEpoch() == 2);
     r.directory.add({{"out-7", "Other"}, Direction::output, false});  // reconnect by name
     CHECK(r.router.outputStatus() == PortStatus::connected);
-    CHECK(r.router.connectionEpoch() == 4);
+    CHECK(r.router.connectionEpoch() == 3);
     CHECK(r.router.selectedOutput() == EndpointRef{"out-7", "Other"});
 
     REQUIRE(r.router.selectOutput(std::nullopt).ok());
-    CHECK(r.router.connectionEpoch() == 4);
+    CHECK(r.router.connectionEpoch() == 3);
     r.receiver.failOpen = true;
     r.directory.remove("in-1");
     r.directory.add(kKeys);  // listed again, but the open fails
-    CHECK(r.router.connectionEpoch() == 4);
+    CHECK(r.router.connectionEpoch() == 3);
 }
 
 TEST_CASE("routing: RT-01..RT-04 reconnection by identifier, else by one name", "[unit][routing]") {

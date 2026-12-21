@@ -21,6 +21,8 @@ constexpr int kNoteOffVelocity = 0x40;                   // MIDI_SPEC.md §8.4
 constexpr std::size_t kNoControl = static_cast<std::size_t>(-1);
 constexpr std::chrono::milliseconds kDoubleTapTime{300};  // kDoubleTap, UI_UX_SPEC.md §1.1
 constexpr double kDoubleTapDistance = 16;                 // kDoubleTap, pt
+constexpr double kTouchSlop = 8;    // UI_UX_SPEC.md §1.1, pt: a press that moves more is no tap
+constexpr double kPointerSlop = 4;  // UI_UX_SPEC.md §1.1, pt (mouse, pen)
 
 struct ControlEntry {
     const model::Control* control = nullptr;
@@ -31,7 +33,7 @@ struct ControlEntry {
     std::size_t pointers = 0;
     std::optional<foundation::TimePoint> lastInbound;
     std::optional<foundation::TimePoint> pulseUntil;
-    std::optional<foundation::TimePoint> lastTap;  // the last `down`, for double-tap
+    std::optional<foundation::TimePoint> lastTap;  // `down` of the last tap, for double-tap
     foundation::Point lastTapAt;
 };
 
@@ -44,7 +46,13 @@ struct Held {
     PointerId pointer = 0;
     std::size_t control = 0;
     PointerState state;
+    std::optional<foundation::TimePoint> tapDown;  // set while the press can still be a tap
+    foundation::Point tapAt;                       // where it went down
 };
+
+double distance(foundation::Point a, foundation::Point b) {
+    return std::hypot(static_cast<double>(a.x - b.x), static_cast<double>(a.y - b.y));
+}
 
 void collect(const std::vector<model::Control>& controls, std::vector<const model::Control*>& out) {
     for (const auto& c : controls) {
@@ -324,7 +332,7 @@ struct Engine::Impl {
             const auto id = controls[h.control].control->id;
             for (std::size_t i = 0; i < entries.size(); ++i) {
                 if (entries[i].control->id == id && entries[i].behavior != nullptr) {
-                    keep.push_back(Held{h.pointer, i, h.state});
+                    keep.push_back(Held{h.pointer, i, h.state, h.tapDown, h.tapAt});
                     ++entries[i].pointers;
                 }
             }
@@ -358,18 +366,18 @@ struct Engine::Impl {
                 (e.pointers > 0 && !e.behavior->multiTouch())) {
                 return;
             }
-            held.push_back(Held{ev.pointerId, index, PointerState{.last = ev.position}});
             if (e.pointers++ == 0) {
                 setTouched(index, true);
             }
             auto ctx = context(index, e.pointers - 1);
             ctx.doubleTap = e.lastTap && ev.timestamp - *e.lastTap <= kDoubleTapTime &&
-                            std::hypot(static_cast<double>(ev.position.x - e.lastTapAt.x),
-                                       static_cast<double>(ev.position.y - e.lastTapAt.y)) <=
-                                kDoubleTapDistance;
-            // A double-tap consumes both taps: a third tap starts a new pair.
-            e.lastTap = ctx.doubleTap ? std::nullopt : std::optional{ev.timestamp};
-            e.lastTapAt = ev.position;
+                            distance(ev.position, e.lastTapAt) <= kDoubleTapDistance;
+            // Only a finished tap pairs (recorded at `up`); a double-tap consumes both taps, so a
+            // third tap starts a new pair.
+            e.lastTap.reset();
+            held.push_back(Held{ev.pointerId, index, PointerState{.last = ev.position},
+                                ctx.doubleTap ? std::nullopt : std::optional{ev.timestamp},
+                                ev.position});
             const auto out = e.behavior->onPointer(ev, ctx, held.back().state);
             apply(index, out, ev.timestamp);
             return;
@@ -378,6 +386,14 @@ struct Engine::Impl {
             return;
         }
         const auto heldIndex = static_cast<std::size_t>(heldIt - held.begin());
+        const double slop = ev.kind == PointerKind::touch ? kTouchSlop : kPointerSlop;
+        if (ev.phase != PointerPhase::cancel && distance(ev.position, heldIt->tapAt) > slop) {
+            heldIt->tapDown.reset();  // a drag, not a tap
+        }
+        if (ev.phase == PointerPhase::up && heldIt->tapDown) {
+            e.lastTap = heldIt->tapDown;
+            e.lastTapAt = heldIt->tapAt;
+        }
         if (ev.phase == PointerPhase::move) {
             const auto out =
                 e.behavior->onPointer(ev, context(index, e.pointers - 1), heldIt->state);

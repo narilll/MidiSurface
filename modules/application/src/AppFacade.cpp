@@ -436,9 +436,12 @@ void AppFacade::frame() {
         return;
     }
     const auto port = d.history->current().defaults.port;
+    const bool learning = d.features.learn.has_value();  // events go to learn only (FB-10)
     static_cast<void>(d.deps.router.drainInbound([&](const midi::MidiEvent& event) {
         d.onInbound(event);
-        d.engine.applyIncoming(control_engine::InboundEvent{event, port});
+        if (!learning) {
+            d.engine.applyIncoming(control_engine::InboundEvent{event, port});
+        }
     }));
     if (!d.engine.pullFrame().changed.empty() && !d.valuesChangedSince) {
         d.valuesChangedSince = d.deps.clock.now();

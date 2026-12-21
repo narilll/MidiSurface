@@ -53,7 +53,7 @@ struct Router::Impl {
     std::optional<OutputHandle> outputHandle;
     std::optional<EndpointRef> outputOpened;
 
-    std::uint32_t epoch = 0;  // +1 per handle opened on a selection
+    std::uint32_t epoch = 0;  // +1 per output handle opened on a selection
 
     std::optional<OutputHandle> virtualSource;
     std::optional<InputHandle> virtualDestination;
@@ -91,7 +91,6 @@ struct Router::Impl {
                     inputHandle = h.value();
                     inputPipeline = std::move(pipeline);
                     inputOpened = *found;
-                    ++epoch;
                 }
             }
             inputStatus = inputHandle ? PortStatus::connected : PortStatus::missing;

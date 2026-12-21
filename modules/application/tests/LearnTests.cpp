@@ -89,6 +89,23 @@ TEST_CASE("learn: LRN-01 a CC replaces the binding's message in one undo step",
     CHECK(std::get<model::CcSpec>(control(rig, kKnob).bindings[0].message).controller == 74);
 }
 
+TEST_CASE("learn: FB-10 an event while armed goes to learn only, no value changes",
+          "[unit][application][learn]") {
+    Rig rig;
+    rig.open(Mode::edit);
+    const model::ControlId fader{"fader-1"};  // cc 7 inout
+    const auto before = rig.app->live(fader).positions;
+    REQUIRE(rig.app->armLearn(LearnTarget{kKnob, 0}).ok());
+    feed(rig, {0xB0, 0x07, 0x64});
+    rig.app->frame();
+    CHECK_FALSE(rig.app->learnTarget().has_value());
+    CHECK(rig.app->live(fader).positions == before);
+
+    feed(rig, {0xB0, 0x07, 0x64});  // disarmed: the fader follows again
+    rig.app->frame();
+    CHECK(rig.app->live(fader).positions != before);
+}
+
 TEST_CASE("learn: LRN-02 a note on channel 2", "[unit][application][learn]") {
     Rig rig;
     rig.open(Mode::edit);

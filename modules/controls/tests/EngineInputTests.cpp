@@ -177,6 +177,36 @@ TEST_CASE("engine: two taps within the §1.1 limits are a double tap", "[unit][c
     }
 }
 
+TEST_CASE("engine: a drag is no tap: two quick drags do not reset", "[unit][controls]") {
+    SECTION("a drag, then a drag at once") {
+        Rig r;
+        knobAway(r);
+        pointer(r, "k", PointerPhase::down, 50, 50);
+        pointer(r, "k", PointerPhase::move, 50, 39);  // up 11 pt: past kTouchSlop
+        pointer(r, "k", PointerPhase::up, 50, 39);
+        const double after = r.value("k");
+        r.clock.advance(100ms);
+        pointer(r, "k", PointerPhase::down, 50, 50);
+        CHECK(r.value("k") == Approx(after));
+        pointer(r, "k", PointerPhase::up, 50, 50);
+    }
+    SECTION("a mouse press moved past kPointerSlop, then a click") {
+        Rig r;
+        knobAway(r);
+        pointer(r, "k", PointerPhase::down, 50, 50, PointerKind::mouse);
+        pointer(r, "k", PointerPhase::up, 55, 50, PointerKind::mouse);
+        pointer(r, "k", PointerPhase::down, 50, 50, PointerKind::mouse);
+        CHECK(r.value("k") == Approx(0.8));
+    }
+    SECTION("a drag, then two taps: the taps pair") {
+        Rig r;
+        knobAway(r);
+        tap(r, "k");
+        tap(r, "k");
+        CHECK(r.value("k") == Approx(0.25));
+    }
+}
+
 TEST_CASE("engine: taps on two controls are not a double tap", "[unit][controls]") {
     Rig r;
     knobAway(r);
