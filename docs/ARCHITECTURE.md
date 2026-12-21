@@ -601,6 +601,9 @@ public:
     [[nodiscard]] virtual foundation::Result<void> connect(const NetworkPeer&) = 0;   // a peer from state().peers
     virtual void disconnect(const NetworkPeer&) = 0;
     virtual void setListener(std::function<void()> stateChanged) = 0; // on main; also when peers change
+    // Fast track (UX-CONN-11): macOS "who may connect"; defaults: nullopt / unsupported.
+    [[nodiscard]] virtual std::optional<bool> acceptsEveryone() const;
+    [[nodiscard]] virtual foundation::Result<void> acceptEveryone();
 };   // Thread: main
 struct NetworkPeer {
     std::string name;          // display name

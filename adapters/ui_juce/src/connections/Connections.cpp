@@ -275,6 +275,33 @@ private:
                       px("component.chrome.rowHeight") + px("space.3"));
     }
 
+    // UX-CONN-11 (macOS): "Allowed", or an Allow button that opens the Mac's session to anyone.
+    void allowRow(bool allowed) {
+        Row::Content c;
+        c.main = "Let iPad connect to this Mac";
+        if (allowed) {
+            c.status = "Allowed";
+            c.statusColour = "color.state.success";
+        }
+        auto& r = row(std::move(c));
+        if (allowed) {
+            return;
+        }
+        auto b = std::make_unique<juce::TextButton>("Allow");
+        setLook(*b, "tinted");
+        const int bh = px("component.chrome.inputHeight");
+        const int bw = b->getBestWidthForHeight(bh) + px("space.2");
+        b->setBounds(r.getRight() - px("space.4") - bw, r.getY() + ((r.getHeight() - bh) / 2), bw,
+                     bh);
+        b->onClick = [this] {
+            const auto res = facade_.networkSession().acceptEveryone();
+            message_ = res.ok() ? juce::String() : text(res.error().message);
+            triggerAsyncUpdate();
+        };
+        content_.addAndMakeVisible(*b);
+        rows_.push_back(std::move(b));
+    }
+
     void endpointRow(bool input) {
         const auto selected = input ? facade_.selectedInput() : facade_.selectedOutput();
         const auto status = input ? facade_.inputStatus() : facade_.outputStatus();
@@ -351,6 +378,9 @@ private:
         }
 
         auto& net = facade_.networkSession();
+        if (const auto allowed = net.acceptsEveryone(); allowed && !net.available()) {
+            section(y, "Network (Wi-Fi or cable)", [&] { allowRow(*allowed); });
+        }
         if (net.available()) {  // UX-CONN-05
             const auto state = net.state();
             section(y, "Network (Wi-Fi or cable)", [&] {
@@ -362,6 +392,9 @@ private:
                                  << juce::String::fromUTF8("\xE2\x80\x9D");
                 }
                 auto& r = row(std::move(session));
+                if (const auto allowed = net.acceptsEveryone()) {
+                    allowRow(*allowed);
+                }
                 auto sw = std::make_unique<Switch>(theme_, state.enabled, [this](bool on) {
                     facade_.setNetworkSessionEnabled(on);  // saved (T-087)
                 });

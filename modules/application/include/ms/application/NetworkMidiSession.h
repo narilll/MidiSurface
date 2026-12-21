@@ -3,6 +3,7 @@
 #include "ms/foundation/Result.h"
 #include "ms/foundation/Signal.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +38,18 @@ public:
     [[nodiscard]] virtual NetworkSessionState state() const = 0;
     [[nodiscard]] virtual foundation::Result<void> connect(std::string_view peer) = 0;
     [[nodiscard]] virtual foundation::Result<void> disconnect(std::string_view peer) = 0;
+
+    // UX-CONN-11 (macOS): whether other computers may connect to this computer's session (on,
+    // "who may connect" anyone); nullopt where the platform offers no such setting.
+    [[nodiscard]] virtual std::optional<bool> acceptsEveryone() const { return std::nullopt; }
+    // Turns the session on and lets anyone connect; only on the user's request (C-02).
+    [[nodiscard]] virtual foundation::Result<void> acceptEveryone() {
+        return foundation::Error{foundation::ErrorCategory::unsupported,
+                                 "network.unavailable",
+                                 "this platform has no such setting",
+                                 "",
+                                 {}};
+    }
 
     foundation::Signal<> changed;  // enabled, peers or connections changed
 };

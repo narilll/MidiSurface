@@ -230,6 +230,18 @@ iPad fixes (fast/ipad-fixes, device findings of 2026-12-21)
   one opens nothing and reports Connected.
 - The Bonjour browse retries every 3 s after `didNotSearch` while the session is enabled.
 
+Plug-and-play round (fast/plug-and-play, owner-approved 2026-12-21)
+- "All devices" is the endpoint ref `{"identifier":"*","name":"All devices"}`; a null default
+  endpoint reads as All devices (no settings schema change). Router keeps the fan-out handle lists
+  on main (send runs on main), rebuilt by `reconcile`, not swapped through a `SnapshotSlot`.
+- Device notices use the new codes `deviceConnected` / `deviceDisconnected` (one per endpoint
+  name); in Performance only the capsule text, no queued toast. Other notices still wait there.
+- Activity dots: `Router::sentCount` / `receivedCount`, polled by the Connections sheet at 60 Hz.
+- Auto-connect and dead-path recovery live in `AppleNetworkMidiSession` (user defaults key
+  `ms.network.lastPeer`, `NWPathMonitor`); the step choice `autoConnectStep` is pure and tested,
+  the Objective-C part only on the device. Disconnect forgets the peer.
+- `NetworkMidiSession` gained `acceptsEveryone` / `acceptEveryone` with defaults (macOS only, via
+  the network driver's `apple.midirtp.session` property because `defaultSession` was nil here).
 
 ## Debts
 

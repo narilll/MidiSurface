@@ -50,3 +50,19 @@ TEST_CASE("platform_apple: connecting to or disconnecting from an unknown peer f
     REQUIRE_FALSE(disconnected.ok());
     CHECK(disconnected.error().code == "network.unknown_peer");
 }
+
+// MIDI_SPEC.md §12.7: browse first, then the remembered address (or the service name).
+TEST_CASE("platform_apple: auto-connect steps", "[unit][platform_apple]") {
+    using ms::platform_apple::AutoConnect;
+    using ms::platform_apple::autoConnectStep;
+    using ms::platform_apple::RememberedPeer;
+    const RememberedPeer mac{"Mac", "Mac", "192.168.0.10", 5004};
+    CHECK(autoConnectStep(std::nullopt, true, false, true, true) == AutoConnect::nothing);
+    CHECK(autoConnectStep(mac, false, false, true, true) == AutoConnect::nothing);  // session off
+    CHECK(autoConnectStep(mac, true, true, true, true) == AutoConnect::nothing);    // connected
+    CHECK(autoConnectStep(mac, true, false, true, false) == AutoConnect::service);
+    CHECK(autoConnectStep(mac, true, false, false, false) == AutoConnect::wait);
+    CHECK(autoConnectStep(mac, true, false, false, true) == AutoConnect::address);
+    CHECK(autoConnectStep(RememberedPeer{"Mac", "Mac", "", 0}, true, false, false, true) ==
+          AutoConnect::name);
+}
