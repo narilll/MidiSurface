@@ -6,7 +6,7 @@
 
 namespace ms::ui_juce {
 
-// userApplicationDataDirectory/MidiSurface/{Projects,State,Settings,Logs} on macOS,
+// ~/Library/Application Support/MidiSurface/{Projects,State,Settings,Logs} on macOS,
 // userDocumentsDirectory/... on iOS; the directories exist after construction (WP-11).
 class JuceAppPaths final : public application::AppPaths {
 public:

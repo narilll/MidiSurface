@@ -7,6 +7,11 @@ namespace ms::ui_juce {
 JuceAppPaths::JuceAppPaths() {
 #if JUCE_IOS
     const auto base = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+#elif JUCE_MAC
+    // JUCE's userApplicationDataDirectory is ~/Library on macOS; app data belongs in
+    // ~/Library/Application Support/MidiSurface (fast-plan §4 smoke step 10).
+    const auto base = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                          .getChildFile("Application Support");
 #else
     const auto base = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
 #endif
