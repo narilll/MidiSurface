@@ -107,6 +107,18 @@ TEST_CASE("AR-9 reports an implementation whose contract suite is not run",
     requireOnly("ar9_realnorun", "AR-9", "modules/foundation/src/RealClock.h", 4);
 }
 
+TEST_CASE("AR-9 recognises a qualified class name", "[architecture][AR-9]") {
+    requireOnly("ar9_qualified", "AR-9", "modules/foundation/src/Outer.h", 4);
+}
+
+TEST_CASE("AR-9 scans on after a raw string literal", "[architecture][AR-9]") {
+    requireOnly("ar9_rawstring", "AR-9", "modules/foundation/src/Real.h", 7);
+}
+
+TEST_CASE("AR-9 looks for the run in the module of the class", "[architecture][AR-9]") {
+    requireOnly("ar9_samename", "AR-9", "modules/midi/tests/doubles/FakeClock.h", 3);
+}
+
 TEST_CASE("AR-10 reports a module without tests", "[architecture][AR-10]") {
     requireOnly("ar10", "AR-10", "manifest.txt", 2);
     // only the composition layer is exempt (its tests are in tests/integration/)

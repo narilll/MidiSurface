@@ -102,6 +102,7 @@ struct ClassHead {
     std::string name;
     std::vector<std::string> bases;  // unqualified, without template arguments
     std::string file;
+    std::string module;  // name of the module that holds the class
     int line = 0;
     bool isDouble = false;
     bool hasBase(const std::string& port) const {
@@ -109,8 +110,28 @@ struct ClassHead {
     }
 };
 
-// The text with // and /* */ comments blanked, string and character literals kept, newlines kept
-// (so offsets map to the same lines). Raw string literals are not recognised.
+// Index one past the end of the raw string literal whose opening quote is at in[quote].
+std::size_t rawStringEnd(const std::string& in, std::size_t quote) {
+    const auto open = in.find('(', quote);
+    if (open == std::string::npos) {
+        return in.size();
+    }
+    const std::string terminator = ")" + in.substr(quote + 1, open - quote - 1) + "\"";
+    const auto close = in.find(terminator, open);
+    return close == std::string::npos ? in.size() : close + terminator.size();
+}
+
+// Index one past the end of the string or character literal opened at in[quote].
+std::size_t quotedEnd(const std::string& in, std::size_t quote) {
+    std::size_t i = quote + 1;
+    while (i < in.size() && in[i] != in[quote] && in[i] != '\n') {
+        i += in[i] == '\\' ? 2 : 1;
+    }
+    return std::min(i + 1, in.size());
+}
+
+// The text with // and /* */ comments blanked, string, character and raw string literals kept,
+// newlines kept (so offsets map to the same lines).
 std::string stripComments(const std::vector<std::string>& lines) {
     std::string in;
     for (const auto& l : lines) {
@@ -119,36 +140,30 @@ std::string stripComments(const std::vector<std::string>& lines) {
     }
     std::string out;
     out.reserve(in.size());
-    for (std::size_t i = 0; i < in.size(); ++i) {
+    std::size_t i = 0;
+    while (i < in.size()) {
         const char c = in[i];
         const char next = i + 1 < in.size() ? in[i + 1] : '\0';
+        std::size_t end = i + 1;
         if (c == '/' && next == '/') {
-            while (i < in.size() && in[i] != '\n') {
-                ++i;
-            }
-            out += '\n';
+            end = std::min(in.find('\n', i), in.size());
         } else if (c == '/' && next == '*') {
             const auto close = in.find("*/", i + 2);
-            const auto stop = close == std::string::npos ? in.size() : close + 1;
-            for (; i < stop; ++i) {
-                if (in[i] == '\n') {
-                    out += '\n';
-                }
-            }
+            end = close == std::string::npos ? in.size() : close + 2;
+            out.append(static_cast<std::size_t>(
+                           std::count(in.begin() + static_cast<std::ptrdiff_t>(i),
+                                      in.begin() + static_cast<std::ptrdiff_t>(end), '\n')),
+                       '\n');
+        } else if (c == '"' && i > 0 && in[i - 1] == 'R') {
+            end = rawStringEnd(in, i);
+            out.append(in, i, end - i);
         } else if (c == '"' || c == '\'') {
-            out += c;
-            for (++i; i < in.size() && in[i] != c && in[i] != '\n'; ++i) {
-                out += in[i];
-                if (in[i] == '\\' && i + 1 < in.size()) {
-                    out += in[++i];
-                }
-            }
-            if (i < in.size()) {
-                out += in[i];
-            }
+            end = quotedEnd(in, i);
+            out.append(in, i, end - i);
         } else {
             out += c;
         }
+        i = end;
     }
     return out;
 }
@@ -165,6 +180,13 @@ std::vector<std::string> parseBases(const std::string& list) {
         while (ss >> word) {
             if (word != "public" && word != "protected" && word != "private" && word != "virtual") {
                 last += word;
+            }
+        }
+        for (const char* ns : {"std::", "juce::", "Catch::", "nlohmann::", "::std::", "::juce::",
+                               "::Catch::", "::nlohmann::"}) {
+            if (last.starts_with(ns)) {  // third-party code is never one of our ports
+                cur.clear();
+                return;
             }
         }
         const auto colon = last.rfind(':');
@@ -191,12 +213,16 @@ std::vector<std::string> parseBases(const std::string& list) {
     return bases;
 }
 
-// ponytail: text scan of class heads ("class|struct Name [final] : bases {"); a base hidden
-// behind a macro or an alias is not recognised; use a real parser if that ever happens
-void findClassHeads(const std::string& code, const std::string& file, bool isDouble,
-                    std::vector<ClassHead>& out) {
+// ponytail: text scan of class heads ("class|struct [Outer::]Name [final] : bases {"). What it
+// does not recognise passes, and what it cannot tell apart is reported: a base named through a
+// type alias; a word between the class key and the name (alignas(..), an export macro); an
+// explicit specialisation; a '>' inside the template argument of an earlier base; derivation
+// through another implementation (only direct bases count); a run inside #if 0. A head inside a
+// string literal or a macro body is reported. Use a real parser if any of this ever matters.
+void findClassHeads(const std::string& code, const std::string& file, const std::string& module,
+                    bool isDouble, std::vector<ClassHead>& out) {
     static const std::regex head(
-        R"((\benum\s+)?\b(class|struct)\s+(\[\[[^\]]*\]\]\s*)?(\w+)\s*(final\s*)?:(?!:))");
+        R"((\benum\s+)?\b(class|struct)\s+(\[\[[^\]]*\]\]\s*)?((?:\w+\s*::\s*)*\w+)\s*(final\s*)?:(?!:))");
     for (auto it = std::sregex_iterator(code.begin(), code.end(), head);
          it != std::sregex_iterator(); ++it) {
         if ((*it)[1].matched) {  // enum class X : underlying
@@ -209,8 +235,10 @@ void findClassHeads(const std::string& code, const std::string& file, bool isDou
         }
         ClassHead h;
         h.name = (*it)[4].str();
+        h.name = h.name.substr(h.name.rfind(':') == std::string::npos ? 0 : h.name.rfind(':') + 1);
         h.bases = parseBases(code.substr(from, end - from));
         h.file = file;
+        h.module = module;
         h.line =
             1 + static_cast<int>(std::count(code.begin(), code.begin() + it->position(), '\n'));
         h.isDouble = isDouble;
@@ -582,9 +610,9 @@ private:
             return;
         }
         std::vector<ClassHead> heads;
-        std::string testText;  // comment-free text of every .cpp and .mm file of the modules
+        std::map<std::string, std::string> testText;  // per module: code of its .cpp and .mm files
         for (const auto& m : modules_) {
-            collectPortSources(m, heads, testText);
+            collectPortSources(m, heads, testText[m.name]);
         }
         const std::string portsFile = rel(cfg_.root, cfg_.ports);
         for (const auto& [port, line] : ports) {
@@ -602,7 +630,7 @@ private:
                     continue;
                 }
                 hasDouble = hasDouble || h.isDouble;
-                if (testText.find("\"contract." + port + ": " + h.name + "\"") ==
+                if (testText[h.module].find("\"contract." + port + ": " + h.name + "\"") ==
                     std::string::npos) {
                     add("AR-9", h.file, h.line,
                         "class " + h.name + " implements " + port +
@@ -637,7 +665,7 @@ private:
                 testText += '\n';
             }
             if (isDouble || !isTestCode(m, name)) {
-                findClassHeads(code, name, isDouble, heads);
+                findClassHeads(code, name, m.name, isDouble, heads);
             }
         }
     }

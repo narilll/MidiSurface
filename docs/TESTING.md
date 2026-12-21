@@ -38,13 +38,6 @@ Catch2 naming for every kind: the test case name is `<Subject> <behaviour>[ when
 ### 3.2 Contract
 - **Purpose:** prove that every implementation of a port, real or double, is substitutable (REQ-QUAL-005).
 - **Location:** suite `tests/contract/<Port>Contract.h` exposing `run<Port>Contract(Factory)`; its behaviours are `SECTION`s. Every implementation, real or double, proves its contracts in `<Implementation>ContractTests.cpp` of the implementer's test target (doubles in the owner module, real implementations in their module or adapter): one test case per port it implements, named `contract.<Port>: <Implementation>`, tags `[contract][<Port>]`. The test case of an adapter implementation adds the tag `[adapter]`. Cases a real implementation cannot run unattended (section 7) are a second function of the same header, `run<Port>InteractiveContract(Factory)`, instantiated in a test case named `contract.<Port>: <Implementation> (interactive)` with tags `[contract][<Port>][interactive]`. `ms_add_module` gives every test target the include path `tests/contract/`.
-- **May touch:** the module's public headers, its allowed dependencies, doubles of its own ports and of ports of modules it may depend on. **Must not:** do I/O (except `storage` tests on a per-test temporary directory), sleep, read the clock, start threads (stress tests excepted), include another module's `src/`.
-- **Example:** `TEST_CASE("MidiDecoder keeps running status across note ons", "[unit][midi][DEC-05]")`.
-- **Runs:** locally on every build; CI jobs macOS full, ASan/UBSan, TSan, coverage, Linux GCC, Windows MSVC.
-
-### 3.2 Contract
-- **Purpose:** prove that every implementation of a port, real or double, is substitutable (REQ-QUAL-005).
-- **Location:** suite `tests/contract/<Port>Contract.h` exposing `run<Port>Contract(Factory)`, which uses `SECTION`s and runs inside one `TEST_CASE` per implementation named `contract.<Port>: <Implementation>` with tags `[contract][<Port>]` (the owner's test target has `tests/contract` on its include path); instantiated in `<Implementation>ContractTests.cpp` of the implementer's test target (doubles in the owner module, real implementations in their module or adapter).
 - **May touch:** only the port interface. Real implementations of file-backed ports use a fresh temporary directory per case. **Must not:** depend on implementation details or on a specific implementation's timing.
 - **Example:** test case `"contract.MidiReceiver: JuceMidiBackend"`, tags `[contract][MidiReceiver][adapter]`, section `"no callback runs after close returns"`.
 - **Runs:** doubles and pure implementations on all CI jobs; adapter implementations on macOS only (label `adapter`).
