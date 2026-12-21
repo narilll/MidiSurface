@@ -11,6 +11,8 @@
 
 #include <filesystem>
 #include <memory>
+#include <random>
+#include <string>
 
 using namespace ms;
 
@@ -58,7 +60,10 @@ void raiseKnob(application::AppFacade& facade, const model::ControlId& knob) {
 
 TEST_CASE("endpoint mapping and values survive a second CompositionRoot", "[integration]") {
     const juce::ScopedJuceInitialiser_GUI juce;
-    const auto dir = std::filesystem::temp_directory_path() / "ms-persistence-test";
+    // Unique per run: concurrent test processes (other builds, other worktrees) share the temp
+    // directory, and a fixed name let one run delete another's projects mid-test.
+    const auto dir = std::filesystem::temp_directory_path() /
+                     ("ms-persistence-test-" + std::to_string(std::random_device{}()));
     std::filesystem::remove_all(dir);
     const model::ControlId knob{"knob-1"};
     // Not present on this machine: the selection is kept as a missing endpoint.

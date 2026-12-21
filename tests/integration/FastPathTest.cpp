@@ -24,6 +24,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <random>
 #include <sstream>
 #include <string>
 
@@ -100,7 +101,9 @@ TEST_CASE("fast path: the mixer example decodes with the real types and round tr
     const auto& project = decoded.value().project;
     REQUIRE(mapping::compile(project, t.types, 1).ok());
 
-    const auto dir = std::filesystem::temp_directory_path() / "ms-fast-path-test";
+    // Unique per run: concurrent test processes share the temp directory.
+    const auto dir = std::filesystem::temp_directory_path() /
+                     ("ms-fast-path-test-" + std::to_string(std::random_device{}()));
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
     storage::FileProjectRepository repo(dir, t.types);
