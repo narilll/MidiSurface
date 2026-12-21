@@ -1,0 +1,52 @@
+#pragma once
+
+#include "ms/design/Theme.h"
+#include "ms/ui_juce/render/Render.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+namespace ms::ui_juce::estyle {
+
+// Token lookups and widget styling shared by the editor files. Thread: main.
+
+inline juce::Colour col(const design::ResolvedTheme& t, const char* token) {
+    return toColour(t.colour(token));
+}
+inline float num(const design::ResolvedTheme& t, const char* token) { return t.number(token); }
+inline int px(const design::ResolvedTheme& t, const char* token) {
+    return juce::roundToInt(t.number(token));
+}
+inline juce::Font font(const design::ResolvedTheme& t, const char* sizeToken, bool bold = false) {
+    return juce::Font{
+        juce::FontOptions{num(t, sizeToken), bold ? juce::Font::bold : juce::Font::plain}};
+}
+
+inline void styleEditor(juce::TextEditor& e, const design::ResolvedTheme& t) {
+    e.setColour(juce::TextEditor::backgroundColourId, col(t, "color.surface.raised"));
+    e.setColour(juce::TextEditor::textColourId, col(t, "color.text.primary"));
+    e.setColour(juce::TextEditor::outlineColourId, col(t, "color.text.secondary").withAlpha(0.4F));
+    e.setColour(juce::TextEditor::focusedOutlineColourId, col(t, "palette.amber.base"));
+    e.setFont(font(t, "type.size.sm"));
+}
+
+inline void styleCombo(juce::ComboBox& c, const design::ResolvedTheme& t) {
+    c.setColour(juce::ComboBox::backgroundColourId, col(t, "color.surface.raised"));
+    c.setColour(juce::ComboBox::textColourId, col(t, "color.text.primary"));
+    c.setColour(juce::ComboBox::arrowColourId, col(t, "color.text.secondary"));
+    c.setColour(juce::ComboBox::outlineColourId, col(t, "color.text.secondary").withAlpha(0.4F));
+}
+
+inline void styleLabel(juce::Label& l, const design::ResolvedTheme& t, const char* colourToken,
+                       const char* sizeToken = "type.size.sm") {
+    l.setColour(juce::Label::textColourId, col(t, colourToken));
+    l.setFont(font(t, sizeToken));
+}
+
+inline void styleButton(juce::TextButton& b, const design::ResolvedTheme& t) {
+    b.setColour(juce::TextButton::buttonColourId, col(t, "color.surface.raised"));
+    b.setColour(juce::TextButton::buttonOnColourId, col(t, "palette.amber.dim"));
+    b.setColour(juce::TextButton::textColourOffId, col(t, "color.text.primary"));
+    b.setColour(juce::TextButton::textColourOnId, col(t, "color.text.primary"));
+}
+
+}  // namespace ms::ui_juce::estyle
