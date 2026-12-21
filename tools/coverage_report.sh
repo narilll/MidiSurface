@@ -10,7 +10,8 @@
 # The module's static library is handed to llvm-cov as a second object, so a source file that no test
 # references (the linker drops it from the executable) still shows up, at 0 %.
 # Branches of an assert(...) statement are not counted (TESTING.md §6); a statement whose end cannot
-# be found fails the report. A "total" row sums the pure modules and is never gated.
+# be found fails the report. Branch sides llvm-cov show marks "Folded" in every view are not counted
+# either (TESTING.md §6). A "total" row sums the pure modules and is never gated.
 # Needs python3 (JSON of llvm-cov export, which keeps every condition of a line apart).
 # HTML reports are written to <build-dir>/coverage/html/<module>.
 set -u
@@ -80,12 +81,41 @@ while read -r name layer _deps roots; do
             fail="no coverage data (llvm-cov export failed)"
     fi
     if [ -z "$fail" ]; then
-        res=$(python3 -I - "$abs" "$out/$name.lcov" "$out/$name.json" <<'PY'
+        # The text view is the only output that marks a branch side "Folded" (no counter: the
+        # compiler decided it, e.g. a constant condition or a defaulted operator==); export shows 0.
+        set --
+        for r in $(echo "$roots" | tr ',' ' '); do [ -e "$src/$r" ] && set -- "$@" "$src/$r"; done
+        "$llvm_cov" show -format=text -show-branches=count -output-dir="$out/$name.show" -instr-profile="$out/$name.profdata" "$bin" -object "$lib" "$@" >/dev/null 2>>"$out/$name.err" ||
+            fail="no coverage data (llvm-cov show failed)"
+    fi
+    if [ -z "$fail" ]; then
+        res=$(python3 -I - "$abs" "$out/$name.lcov" "$out/$name.json" "$out/$name.show" <<'PY'
 import bisect, json, re, sys
 def die(m):
     print("ERROR " + m)
     sys.exit(0)
 roots = [r for r in sys.argv[1].split(",") if r]
+folds = {}  # file -> ({(line, col): (true side folded, false side folded)}, branch lines seen)
+def folded(f):
+    # llvm-cov show prints a branch once per view (merged and per instantiation); a side counts as
+    # folded only if every view marks it so, so a side that is live in one instantiation stays.
+    if f not in folds:
+        res, n = {}, 0
+        try:
+            view = open(sys.argv[4] + "/coverage" + f + ".txt", encoding="utf-8", errors="replace")
+        except OSError:
+            die("%s: no llvm-cov show text, cannot tell folded branch sides" % f)
+        for l in view:
+            m = re.match(r"[ |]*Branch \((\d+):(\d+)\): \[(.*)\]\s*$", l)
+            if not m: continue
+            n += 1
+            sides = ["Folded", "Folded"] if m.group(3).startswith("Folded - Ignored") else m.group(3).split(", ")
+            if len(sides) != 2: die("%s: unexpected llvm-cov branch line: %s" % (f, l.strip()))
+            k = (int(m.group(1)), int(m.group(2)))
+            t, e = res.get(k, (True, True))
+            res[k] = (t and sides[0] == "Folded", e and sides[1] == "Folded")
+        folds[f] = (res, n)
+    return folds[f]
 def inroots(f): return any(f.startswith(r + "/") for r in roots)
 text = {}
 skip = {}    # file -> lines left out of the figures (coverage-exclude regions)
@@ -191,8 +221,13 @@ for fn in d["functions"]:
         k = c + (seen[c],)
         t, e = br.get(k, (0, 0))
         br[k] = (max(t, b[4]), max(e, b[5]))   # instantiations of one template count once
-bt = 2 * len(br)
-bc = sum((t > 0) + (e > 0) for t, e in br.values())
+bt = bc = 0
+for k, (t, e) in br.items():
+    res, n = folded(k[0])
+    if n == 0: die("%s: llvm-cov show printed no branch, cannot tell folded branch sides" % k[0])
+    ft, fe = res.get((k[1], k[2]), (False, False))
+    if not ft: bt += 1; bc += t > 0   # a folded side cannot run in this build: not counted
+    if not fe: bt += 1; bc += e > 0
 print(len(da), sum(1 for c in da.values() if c > 0), bt, bc)
 PY
 )

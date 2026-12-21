@@ -2,7 +2,9 @@ cmake_minimum_required(VERSION 3.25)
 project(fixture LANGUAGES CXX)
 include(${MS_REPO}/tests/cmake/fixture_prelude.cmake)
 # FIXTURE_CASE: 0 well covered, 1 untested lines, 2 untested branch side, 3 built without coverage flags
-# (no data), 6 only assert failure sides untested, 7 the same plus an untested if next to them, 4 untested branch side inside a coverage-exclude region, 5 the same with a marker without reason
+# (no data), 6 only assert failure sides untested, 7 the same plus an untested if next to them, 4 untested branch side inside a coverage-exclude region, 5 the same with a marker without reason,
+# 8 only folded branch sides untested (defaulted operator==), 9 the same plus an untested branch side, 10 a template
+# whose instantiations fold opposite sides, one instantiation never run
 set(FIXTURE_CASE 0 CACHE STRING "which coverage situation to build")
 add_compile_definitions(FIXTURE_CASE=${FIXTURE_CASE})
 set(FIXTURE_VARIANT "" CACHE STRING "directory under variants/ to build instead of module/ (scanner and layer cases)")
