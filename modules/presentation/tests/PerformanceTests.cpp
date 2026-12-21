@@ -193,8 +193,7 @@ TEST_CASE("performance: wheel outside every control does nothing", "[unit][prese
     CHECK(f.facade.live(model::ControlId{"k0"}).positions[0] == 0.0);
 }
 
-// pending: R2-02
-TEST_CASE("performance: wheel on a knob changes its value", "[unit][presentation][.pending]") {
+TEST_CASE("performance: wheel on a knob changes its value", "[unit][presentation]") {
     Perf f;
     const auto before = f.facade.live(model::ControlId{"k0"}).positions[0];
     control_engine::WheelEvent wheel;

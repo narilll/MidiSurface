@@ -234,9 +234,7 @@ TEST_CASE("application: the network session stays off on resume when disabled",
     CHECK(rig.network.enabledCalls.empty());
 }
 
-// pending: R2-02 (Router::connectionEpoch, Engine::resetSentState)
-TEST_CASE("application: after a reconnect the same value is sent again",
-          "[unit][application][.pending]") {
+TEST_CASE("application: after a reconnect the same value is sent again", "[unit][application]") {
     Rig rig;
     const routing::EndpointRef out{"301", "Synth"};
     plug(rig, out, routing::Direction::output);
@@ -257,6 +255,7 @@ TEST_CASE("application: after a reconnect the same value is sent again",
 
     rig.directory.remove(out.identifier);
     plug(rig, out, routing::Direction::output);  // reconnect
+    rig.clock.advance(1s);                       // not a double-tap (that resets the knob)
     drag();
     REQUIRE_FALSE(rig.sender.sent.empty());
     CHECK(rig.lastSent() == std::vector<std::uint8_t>{0xB0, 0x4A, 0x40});
