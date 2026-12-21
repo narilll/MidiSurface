@@ -203,7 +203,7 @@ public:
         g.drawFittedText(title_, getLocalBounds().reduced(px(theme_, "space.1")),
                          juce::Justification::centred, 2);
     }
-    void mouseDown(const juce::MouseEvent&) override { dragging_ = false; }
+    void mouseDown(const juce::MouseEvent& /*event*/) override { dragging_ = false; }
     void mouseDrag(const juce::MouseEvent& e) override {
         if (dragging_ || e.getDistanceFromDragStart() > kTileDragSlop) {
             dragging_ = true;
@@ -301,10 +301,10 @@ public:
             y += px(theme_, "component.chrome.rowHeight");
         }
         if (!c.error.empty()) {
-            auto& l = label(c.error, {m, y, width_ - 2 * m, sh + px(theme_, "space.2")},
+            auto& l = label(c.error, {m, y, width_ - (2 * m), sh + px(theme_, "space.2")},
                             "palette.amber.base");
             l.setMinimumHorizontalScale(1.F);
-            y += sh + 2 * m;
+            y += sh + (2 * m);
         }
         setSize(width_, y + m);
     }
@@ -331,7 +331,7 @@ public:
         for (const auto& [key, c] : focusables_) {
             if (key == f.key) {
                 if (auto* e = dynamic_cast<juce::TextEditor*>(c); e != nullptr && f.text) {
-                    e->setText(*f.text, juce::dontSendNotification);
+                    e->setText(*f.text, juce::dontSendNotification != 0u);
                 }
                 c->grabKeyboardFocus();
                 return;
@@ -340,7 +340,7 @@ public:
     }
 
 private:
-    void report(const foundation::Result<void>& r) {
+    void report(const foundation::Result<void>& r) const {
         if (dead_) {
             return;
         }
@@ -407,11 +407,11 @@ private:
             y += sh + px(theme_, "space.1");
             return;
         }
-        label(text, {m, y, width_ - 2 * m, sh}, "palette.amber.base");
+        label(text, {m, y, width_ - (2 * m), sh}, "palette.amber.base");
         y += sh + px(theme_, "space.1");
         if (armedHere) {
             learnControls(true, lv, std::nullopt,
-                          {m, y, width_ - 2 * m, px(theme_, "component.chrome.inputHeight")});
+                          {m, y, width_ - (2 * m), px(theme_, "component.chrome.inputHeight")});
             y += px(theme_, "component.chrome.rowHeight");
         }
     }
@@ -422,7 +422,7 @@ private:
         auto& e = *editors_.emplace_back(std::make_unique<juce::TextEditor>());
         focusables_.emplace_back(std::move(key), &e);
         estyle::styleEditor(e, theme_);
-        e.setText(text, juce::dontSendNotification);
+        e.setText(text, juce::dontSendNotification != 0u);
         e.setBounds(b);
         auto fire = [this, &e, original = text, commit = std::move(commit)] {
             if (!dead_ && e.getText() != original) {
@@ -464,7 +464,7 @@ private:
         const int ih = px(theme_, "component.chrome.inputHeight");
         const int labelW = width_ / 3;
         label(f.label, {m, y, labelW, ih}, "color.text.secondary");
-        const juce::Rectangle<int> b{m + labelW, y, width_ - 2 * m - labelW, ih};
+        const juce::Rectangle<int> b{m + labelW, y, width_ - (2 * m) - labelW, ih};
         const auto commit = [this, key = f.key](const juce::String& v) {
             report(hooks_.setField(key, v.toStdString()));
         };
@@ -543,8 +543,10 @@ private:
             return "row:" + std::to_string(index) + ":" + part;
         };
         // Line 1: source, direction, type, remove.
-        const int srcW = width_ * 3 / 10, dirW = width_ / 5, rmW = ih;
-        const int typeW = width_ - 2 * m - srcW - dirW - rmW - 3 * g;
+        const int srcW = width_ * 3 / 10;
+        const int dirW = width_ / 5;
+        const int rmW = ih;
+        const int typeW = width_ - (2 * m) - srcW - dirW - rmW - (3 * g);
         int x = m;
         w->source = &combo(key("source"), sources_, row.source, {x, y, srcW, ih}, onText);
         x += srcW + g;
@@ -558,7 +560,8 @@ private:
         button("x", {x, y, rmW, ih}, [this, index] { report(hooks_.removeRow(index)); });
         y += lineH;
         // Line 2: channel, number, range.
-        const int lw = width_ / 12, bw = (width_ - 2 * m - 4 * lw - 7 * g) / 4;
+        const int lw = width_ / 12;
+        const int bw = (width_ - 2 * m - 4 * lw - 7 * g) / 4;
         x = m;
         const auto pair = [&](const char* text, const char* part, const juce::String& value,
                               juce::TextEditor*& out) {
@@ -574,7 +577,7 @@ private:
         y += lineH;
         // Line 3: learn.
         learnControls(lv.armed && lv.row && *lv.row == index, lv, index,
-                      {m, y, width_ - 2 * m, ih});
+                      {m, y, width_ - (2 * m), ih});
         y += lineH;
         widgets_.push_back(std::move(w));
     }
@@ -611,12 +614,12 @@ public:
         const int cols = std::max(1, (width - gap) / (tile + gap));
         int i = 0;
         for (auto& t : tiles) {
-            t->setBounds(gap + (i % cols) * (tile + gap), gap + (i / cols) * (tile + gap), tile,
+            t->setBounds(gap + ((i % cols) * (tile + gap)), gap + ((i / cols) * (tile + gap)), tile,
                          tile);
             ++i;
         }
         const int rows = (i + cols - 1) / cols;
-        const int h = gap + rows * (tile + gap);
+        const int h = gap + (rows * (tile + gap));
         setSize(width, h);
         return h;
     }
@@ -644,7 +647,9 @@ struct EditorView::Impl final : juce::AsyncUpdater {
                    [this] { return canvasModel.pages(); },
                    [this](std::size_t i) { canvasModel.selectPage(i); },
                    [this] { static_cast<void>(canvasModel.addPage()); },
-                   [this](std::size_t i, std::string n) { return canvasModel.renamePage(i, n); },
+                   [this](std::size_t i, const std::string& n) {
+                       return canvasModel.renamePage(i, n);
+                   },
                    [this](std::size_t a, std::size_t b) { return canvasModel.movePage(a, b); },
                    [this](std::size_t i) { return canvasModel.deletePage(i); }}),
           palette(d.theme) {
@@ -885,8 +890,10 @@ struct EditorView::Impl final : juce::AsyncUpdater {
             return false;
         }
         const auto m = key.getModifiers();
-        const bool cmd = m.isCommandDown(), shift = m.isShiftDown(), alt = m.isAltDown(),
-                   ctrl = m.isCtrlDown();
+        const bool cmd = m.isCommandDown();
+        const bool shift = m.isShiftDown();
+        const bool alt = m.isAltDown();
+        const bool ctrl = m.isCtrlDown();
         const int k = key.getKeyCode();
         auto& f = deps.facade;
         if (cmd && alt) {
@@ -1054,8 +1061,8 @@ void EditorView::resized() {
     const auto& t = impl_->deps.theme;
     // Narrow windows (iPad portrait) start with the side panels hidden until toggled.
     if (!impl_->userToggled && getWidth() > 0) {
-        const bool wide = getWidth() >= 2 * (px(t, "component.chrome.paletteWidth") +
-                                             px(t, "component.chrome.inspectorWidth")) -
+        const bool wide = getWidth() >= (2 * (px(t, "component.chrome.paletteWidth") +
+                                              px(t, "component.chrome.inspectorWidth"))) -
                                             px(t, "component.chrome.paletteWidth");
         impl_->showPalette = impl_->showInspector = wide;
         impl_->paletteToggle.setToggleState(wide, juce::dontSendNotification);
@@ -1066,7 +1073,7 @@ void EditorView::resized() {
     auto bar = r.removeFromTop(px(t, "component.chrome.toolbarHeight")).reduced(gap, gap);
     const auto buttons = impl_->toolbar();
     const int n = static_cast<int>(buttons.size());
-    const int bw = std::clamp((bar.getWidth() - (n - 1) * gap) / n,
+    const int bw = std::clamp((bar.getWidth() - ((n - 1) * gap)) / n,
                               px(t, "component.chrome.toolbarButtonMinWidth"),
                               px(t, "component.chrome.toolbarButtonMaxWidth"));
     // Left group up to the toggles; the Monitor, Settings, Connect and Play group at the right.

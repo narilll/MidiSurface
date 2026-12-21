@@ -34,7 +34,8 @@ private:
         owner_ = nullptr;
         delete &panel_;  // the owner's views and the deps behind them are still alive here
     }
-    void componentMovedOrResized(juce::Component& c, bool, bool) override {
+    void componentMovedOrResized(juce::Component& c, bool /*wasMoved*/,
+                                 bool /*wasResized*/) override {
         if (panel_.getParentComponent() == &c) {
             panel_.setBounds(c.getLocalBounds());
         }

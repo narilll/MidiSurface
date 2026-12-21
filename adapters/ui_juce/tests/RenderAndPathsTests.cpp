@@ -30,7 +30,7 @@ TEST_CASE("adapter: renderScene draws a knob scene into an image", "[adapter][ui
         {0, 60, 80, 20}, "Cutoff", FontSpec{12.F, FontWeight::semibold}, amber, TextAlign::center});
     scene.controls.push_back(knob);
 
-    juce::Image image(juce::Image::ARGB, 100, 100, true);
+    juce::Image const image(juce::Image::ARGB, 100, 100, true);
     {
         juce::Graphics g(image);
         ui_juce::renderScene(g, scene);

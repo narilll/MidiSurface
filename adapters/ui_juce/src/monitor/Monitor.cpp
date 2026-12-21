@@ -49,7 +49,7 @@ public:
         addChildComponent(jump_);
         list_.setModel(this);
         list_.setRowHeight(
-            juce::roundToInt(theme_.number("type.size.sm") + 2 * theme_.number("space.1")));
+            juce::roundToInt(theme_.number("type.size.sm") + (2 * theme_.number("space.1"))));
         list_.setColour(juce::ListBox::backgroundColourId,
                         toColour(theme_.colour("color.surface.sunken")));
         list_.setColour(juce::ListBox::textColourId, text);
@@ -92,15 +92,16 @@ private:
     // juce::ListBoxModel
     int getNumRows() override { return static_cast<int>(model_.rows().size()); }
 
-    void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool) override {
+    void paintListBoxItem(int row, juce::Graphics& g, int width, int height,
+                          bool /*rowIsSelected*/) override {
         const auto& rows = model_.rows();
         if (row < 0 || static_cast<std::size_t>(row) >= rows.size()) {
             return;
         }
         const auto& r = rows[static_cast<std::size_t>(row)];
         // Column shares of the width: time, direction, endpoint, control, channel, type, data, hex.
-        constexpr std::array<float, 8> shares{0.08f, 0.05f, 0.17f, 0.13f,
-                                              0.04f, 0.11f, 0.2f,  0.22f};
+        constexpr std::array<float, 8> shares{0.08F, 0.05F, 0.17F, 0.13F,
+                                              0.04F, 0.11F, 0.2F,  0.22F};
         const std::array<const std::string*, 8> cells{
             &r.time, &r.direction, &r.endpoint, &r.control, &r.channel, &r.type, &r.data, &r.hex};
         g.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(),

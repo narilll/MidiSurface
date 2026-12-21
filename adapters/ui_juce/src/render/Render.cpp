@@ -2,9 +2,7 @@
 
 namespace ms::ui_juce {
 
-juce::Colour toColour(design::Rgba colour) {
-    return juce::Colour(colour.r, colour.g, colour.b, colour.a);
-}
+juce::Colour toColour(design::Rgba colour) { return {colour.r, colour.g, colour.b, colour.a}; }
 
 namespace {
 
@@ -43,7 +41,7 @@ juce::Justification toJustification(presentation::TextAlign align) {
 
 juce::Font toFont(const presentation::FontSpec& spec) {
     const bool bold = spec.weight == presentation::FontWeight::semibold;
-    return juce::Font(juce::FontOptions(spec.size).withStyle(bold ? "Bold" : "Regular"));
+    return {juce::FontOptions(spec.size).withStyle(bold ? "Bold" : "Regular")};
 }
 
 struct Visitor {

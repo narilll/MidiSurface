@@ -42,7 +42,7 @@ struct PerformanceView::Impl {
     }
     juce::Rectangle<int> tabRect(std::size_t i) const {
         return strip()
-            .withTrimmedLeft(kMargin + static_cast<int>(i) * kTabWidth)
+            .withTrimmedLeft(kMargin + (static_cast<int>(i) * kTabWidth))
             .withWidth(kTabWidth);
     }
 
@@ -114,7 +114,7 @@ void PerformanceView::paint(juce::Graphics& g) {
     }
 
     // Connection summary between the tabs and the lock control.
-    const int tabsEnd = impl_->kMargin + static_cast<int>(tabs.size()) * kTabWidth;
+    const int tabsEnd = impl_->kMargin + (static_cast<int>(tabs.size()) * kTabWidth);
     auto textArea =
         strip.withTrimmedLeft(tabsEnd).withTrimmedRight(impl_->kStripHeight + impl_->kMargin);
     const auto problem = impl_->model.connectionProblem();

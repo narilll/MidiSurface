@@ -351,11 +351,11 @@ struct LibraryView::Impl final : juce::ListBoxModel {
                    true);
         g.setColour(toColour(deps.theme.colour("color.text.secondary")));
         g.setFont(juce::FontOptions(deps.theme.number("type.size.sm")));
-        g.drawText(text(item.modified), width / 2, 0, width / 2 - margin, height,
+        g.drawText(text(item.modified), width / 2, 0, (width / 2) - margin, height,
                    juce::Justification::centredRight, true);
     }
 
-    void listBoxItemDoubleClicked(int row, const juce::MouseEvent&) override {
+    void listBoxItemDoubleClicked(int row, const juce::MouseEvent& /*unused*/) override {
         list.selectRow(row);
         openSelected(application::Mode::edit);
     }
@@ -392,11 +392,11 @@ void LibraryView::paint(juce::Graphics& g) {
         const auto w = static_cast<int>(theme.number("component.chrome.emptyStateWidth"));
         g.setColour(toColour(theme.colour("color.text.primary")));
         g.setFont(juce::FontOptions(theme.number("type.size.lg")));
-        g.drawText("No projects yet", c.x - w / 2, c.y - 2 * row, w, row,
+        g.drawText("No projects yet", c.x - (w / 2), c.y - (2 * row), w, row,
                    juce::Justification::centred);
         g.setColour(toColour(theme.colour("color.text.secondary")));
         g.setFont(juce::FontOptions(theme.number("type.size.md")));
-        g.drawText("Create a surface or import a .midisurface file.", c.x - w / 2, c.y - row, w,
+        g.drawText("Create a surface or import a .midisurface file.", c.x - (w / 2), c.y - row, w,
                    row, juce::Justification::centred);
     }
 }
@@ -429,8 +429,8 @@ void LibraryView::resized() {
     impl_->list.setBounds(area);
 
     const auto c = getLocalBounds().getCentre();
-    impl_->emptyNewButton.setBounds(c.x - bw - margin / 2, c.y + margin, bw + margin, h);
-    impl_->emptyImportButton.setBounds(c.x + margin / 2, c.y + margin, bw + margin, h);
+    impl_->emptyNewButton.setBounds(c.x - bw - (margin / 2), c.y + margin, bw + margin, h);
+    impl_->emptyImportButton.setBounds(c.x + (margin / 2), c.y + margin, bw + margin, h);
 }
 
 }  // namespace ms::ui_juce

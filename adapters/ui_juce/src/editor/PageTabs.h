@@ -10,6 +10,7 @@
 #include <memory>
 #include <numeric>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ms::ui_juce {
@@ -59,7 +60,7 @@ public:
         const auto order = displayOrder();
         for (const auto i : order) {
             auto r = rects_[i].translated(-scrollX_, 0);
-            const bool dragged = dragging_ && static_cast<int>(i) == dragFrom_;
+            const bool dragged = dragging_ && std::cmp_equal(i, dragFrom_);
             if (dragged) {
                 r = r.withX(dragX_ - dragOffset_);
                 g.setColour(col(theme_, "color.surface.raised"));
@@ -67,7 +68,7 @@ public:
             } else if (dragging_) {
                 r = shifted(i, r);
             }
-            if (renaming_ == static_cast<int>(i)) {
+            if (std::cmp_equal(renaming_, i)) {
                 continue;
             }
             g.setColour(
@@ -129,10 +130,10 @@ public:
         }
         dragX_ = e.x;
         const auto cx = e.x + scrollX_ - dragOffset_ +
-                        rects_[static_cast<std::size_t>(dragFrom_)].getWidth() / 2;
+                        (rects_[static_cast<std::size_t>(dragFrom_)].getWidth() / 2);
         int to = 0;
         for (std::size_t i = 0; i < rects_.size(); ++i) {
-            if (static_cast<int>(i) != dragFrom_ && rects_[i].getCentreX() < cx) {
+            if (std::cmp_not_equal(i, dragFrom_) && rects_[i].getCentreX() < cx) {
                 ++to;
             }
         }
@@ -161,7 +162,8 @@ public:
         }
     }
 
-    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& w) override {
+    void mouseWheelMove(const juce::MouseEvent& /*event*/,
+                        const juce::MouseWheelDetails& w) override {
         const auto max = std::max(0, totalWidth() - (getWidth() - addWidth()));
         scrollX_ =
             std::clamp(scrollX_ - juce::roundToInt((w.deltaX != 0 ? w.deltaX : w.deltaY) *
@@ -194,7 +196,7 @@ private:
     static constexpr int kPointerSlop = 4;  // UX-PAGE-04
 
     int px(const char* token) const { return estyle::px(theme_, token); }
-    int px(const design::ResolvedTheme&, const char* token) const { return px(token); }
+    int px(const design::ResolvedTheme& /*unused*/, const char* token) const { return px(token); }
     int addWidth() const { return px("component.chrome.tabHeight"); }
     juce::Rectangle<int> addRect() const {
         return {getWidth() - addWidth(), 0, addWidth(), getHeight()};
@@ -209,7 +211,7 @@ private:
             const auto w =
                 std::max(px("component.chrome.tabMinWidth"),
                          juce::roundToInt(juce::GlyphArrangement::getStringWidth(font, t.name)) +
-                             2 * px("space.3"));
+                             (2 * px("space.3")));
             rects_.emplace_back(x, 0, w, getHeight());
             x += w;
         }

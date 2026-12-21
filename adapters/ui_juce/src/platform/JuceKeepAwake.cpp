@@ -4,8 +4,6 @@
 
 namespace ms::ui_juce {
 
-void JuceKeepAwake::setKeepAwake(bool on) {
-    juce::Desktop::getInstance().setScreenSaverEnabled(!on);
-}
+void JuceKeepAwake::setKeepAwake(bool on) { juce::Desktop::setScreenSaverEnabled(!on); }
 
 }  // namespace ms::ui_juce

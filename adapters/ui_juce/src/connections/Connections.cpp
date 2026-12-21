@@ -211,7 +211,7 @@ private:
               area.removeFromTop(row), "color.text.secondary");
 
         message_ = &label({}, area.removeFromTop(row), "color.state.error", "type.size.sm");
-        setSize(width, area.getY() - top + 2 * pad);
+        setSize(width, area.getY() - top + (2 * pad));
     }
 
     void peerAction(const std::string& name, bool connected) {

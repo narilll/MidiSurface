@@ -37,7 +37,7 @@ struct NoticeOverlay::Impl {
             y += h;
         }
         int bottom = area.getBottom() - edge;
-        const auto w = std::min(maxW, area.getWidth() - 2 * edge);
+        const auto w = std::min(maxW, area.getWidth() - (2 * edge));
         for (std::size_t i = model.toasts().size(); i-- > 0;) {
             out.push_back({{(area.getWidth() - w) / 2, bottom - h, w, h}, i, false});
             bottom -= h + gap;
