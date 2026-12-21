@@ -14,7 +14,15 @@ set(MS_APP_VERSION "0.0.1")
 # JUCE comes through ms_juce (matrix row); nothing here compiles a JUCE module.
 ms_add_module(NAME app)
 
+# App icon (owner's pick, option B "Faders"): iOS masks the corners itself and wants a full-bleed
+# opaque square; macOS shows the file as drawn, so it gets the rounded tile. Sources: resources/*.svg.
+if(IOS)
+    set(MS_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/AppIcon-ios.png")
+else()
+    set(MS_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/AppIcon-macos.png")
+endif()
 juce_add_gui_app(MidiSurface
+    ICON_BIG "${MS_APP_ICON}"
     PRODUCT_NAME "MidiSurface"
     VERSION ${MS_APP_VERSION}
     BUNDLE_ID "${MS_BUNDLE_ID}"
