@@ -1,30 +1,485 @@
 #include "ms/control_engine/Engine.h"
 
-// ponytail: contract stub, WP-05 replaces it
+#include "ms/control_engine/ControlBehavior.h"
+#include "ms/control_engine/ValueStore.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace ms::control_engine {
 
-struct Engine::Impl {};
+namespace {
 
-Engine::Engine(MidiEventSink& /*sink*/, const BehaviorRegistry& /*behaviors*/,
-               const registry::ControlTypeRegistry& /*types*/, const foundation::Clock& /*clock*/)
-    : impl_(std::make_unique<Impl>()) {}
+constexpr std::chrono::milliseconds kTriggerPulse{100};  // MIDI_SPEC.md §15.3
+constexpr int kNoteOffVelocity = 0x40;                   // MIDI_SPEC.md §8.4
+constexpr std::size_t kNoControl = static_cast<std::size_t>(-1);
+
+struct ControlEntry {
+    const model::Control* control = nullptr;
+    const registry::ControlTypeDefinition* type = nullptr;
+    const ControlBehavior* behavior = nullptr;
+    std::size_t first = 0;  // first channel index
+    std::size_t count = 0;  // channels, at most 2
+    std::size_t pointers = 0;
+    std::optional<foundation::TimePoint> lastInbound;
+    std::optional<foundation::TimePoint> pulseUntil;
+};
+
+struct BindingState {
+    std::int32_t lastRaw = -1;  // -1: unknown
+    bool noteOn = false;
+};
+
+struct Held {
+    PointerId pointer = 0;
+    std::size_t control = 0;
+    PointerState state;
+};
+
+void collect(const std::vector<model::Control>& controls, std::vector<const model::Control*>& out) {
+    for (const auto& c : controls) {
+        out.push_back(&c);
+        collect(c.children, out);
+    }
+}
+
+// The receiving binding's kind for an inbound event; nullopt for kinds no MVP binding receives.
+std::optional<mapping::TargetKind> targetKindOf(midi::MessageKind kind) {
+    switch (kind) {
+    case midi::MessageKind::noteOn:
+    case midi::MessageKind::noteOff:
+        return mapping::TargetKind::note;
+    case midi::MessageKind::controlChange:
+        return mapping::TargetKind::cc;
+    case midi::MessageKind::programChange:
+        return mapping::TargetKind::programValue;
+    case midi::MessageKind::pitchBend:
+        return mapping::TargetKind::pitchBend;
+    case midi::MessageKind::channelPressure:
+        return mapping::TargetKind::channelPressure;
+    case midi::MessageKind::polyPressure:
+    case midi::MessageKind::controlChange14:
+    case midi::MessageKind::nrpn:
+    case midi::MessageKind::rpn:
+    case midi::MessageKind::sysEx:
+    case midi::MessageKind::realtime:
+        break;
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+struct Engine::Impl {
+    MidiEventSink& sink;
+    const BehaviorRegistry& behaviors;
+    const registry::ControlTypeRegistry& types;
+    const foundation::Clock& clock;
+
+    EngineSnapshot snapshot;
+    std::unique_ptr<ValueStore> values = std::make_unique<ValueStore>(0);
+    std::vector<ControlEntry> controls;
+    std::vector<std::size_t> owner;  // channel → control entry
+    std::vector<BindingState> bindings;
+    std::vector<Held> held;
+    std::vector<bool> touchChanged;  // by control entry, until the next pullFrame
+
+    Impl(MidiEventSink& s, const BehaviorRegistry& b, const registry::ControlTypeRegistry& t,
+         const foundation::Clock& c)
+        : sink(s), behaviors(b), types(t), clock(c) {}
+
+    [[nodiscard]] const mapping::CompiledSurface* compiled() const {
+        return snapshot.compiled.get();
+    }
+
+    // ponytail: linear scans over controls and bindings; a map when projects reach thousands.
+    [[nodiscard]] std::size_t find(const model::ControlId& id) const {
+        for (std::size_t i = 0; i < controls.size(); ++i) {
+            if (controls[i].control->id == id) {
+                return i;
+            }
+        }
+        return kNoControl;
+    }
+
+    [[nodiscard]] BehaviorContext context(std::size_t index, std::size_t otherPointers) const {
+        const auto& e = controls[index];
+        BehaviorContext ctx{*e.type, *e.control, {}, otherPointers};
+        for (std::size_t c = 0; c < e.count; ++c) {
+            ctx.positions[c] = values->value(e.first + c);
+        }
+        return ctx;
+    }
+
+    void send(const mapping::OutgoingBinding& b, const midi::MidiEvent::Made& made,
+              foundation::TimePoint cause) {
+        if (made.ok()) {
+            sink.send(OutgoingMidi{b.port, made.value(), cause, b.binding, compiled()->generation});
+        }
+    }
+
+    void sendNoteOff(const mapping::OutgoingBinding& b, foundation::TimePoint cause) {
+        send(b, midi::MidiEvent::noteOff(midi::Channel{b.midiChannel}, b.number, kNoteOffVelocity),
+             cause);
+    }
+
+    // The outgoing pipeline of one channel (MIDI_SPEC.md §6.1): every out binding in array order.
+    void runOutgoing(std::size_t channel, double previous, double position,
+                     foundation::TimePoint cause) {
+        const auto& info = compiled()->channels[channel];
+        const double v = mapping::forward(info, position);
+        const double before = mapping::forward(info, previous);
+        for (const auto& b : compiled()->outgoing) {
+            if (b.channel != channel) {
+                continue;
+            }
+            auto& state = bindings[b.binding];
+            const midi::Channel ch{b.midiChannel};
+            if (b.kind == mapping::TargetKind::note) {
+                if (v > 0 && !state.noteOn) {
+                    state.noteOn = true;
+                    send(b, midi::MidiEvent::noteOn(ch, b.number, b.range.noteVelocity(v)), cause);
+                } else if (v <= 0 && state.noteOn) {
+                    state.noteOn = false;
+                    sendNoteOff(b, cause);
+                }
+                continue;
+            }
+            if (b.kind == mapping::TargetKind::programEvent) {
+                if (before <= 0 && v > 0) {
+                    send(b, midi::MidiEvent::programChange(ch, b.number), cause);
+                }
+                continue;
+            }
+            const auto raw = b.range.toRaw(v);
+            if (raw == state.lastRaw) {
+                continue;  // dedup (MIDI_SPEC.md §10.1)
+            }
+            state.lastRaw = raw;
+            if (b.kind == mapping::TargetKind::cc) {
+                send(b, midi::MidiEvent::controlChange(ch, b.number, raw), cause);
+            } else if (b.kind == mapping::TargetKind::programValue) {
+                send(b, midi::MidiEvent::programChange(ch, raw), cause);
+            } else if (b.kind == mapping::TargetKind::pitchBend) {
+                send(b, midi::MidiEvent::pitchBend(ch, raw), cause);
+            } else {
+                send(b, midi::MidiEvent::channelPressure(ch, raw), cause);
+            }
+        }
+    }
+
+    void setGesture(std::size_t channel, double position, foundation::TimePoint cause) {
+        const double previous = values->value(channel);
+        values->set(channel, position, ValueOrigin::gesture());
+        runOutgoing(channel, previous, values->value(channel), cause);
+    }
+
+    void endPulse(ControlEntry& e, foundation::TimePoint cause) {
+        if (e.pulseUntil && e.count > 0) {
+            e.pulseUntil.reset();
+            setGesture(e.first, 0, cause);
+        }
+    }
+
+    void apply(std::size_t index, const BehaviorOutput& out, foundation::TimePoint cause) {
+        auto& e = controls[index];
+        if (out.endPulse || out.pulse) {
+            endPulse(e, cause);
+        }
+        if (out.pulse) {
+            e.pulseUntil = clock.now() + kTriggerPulse;
+        }
+        for (std::size_t c = 0; c < e.count; ++c) {
+            if (out.positions[c]) {
+                setGesture(e.first + c, *out.positions[c], cause);
+            }
+        }
+    }
+
+    void setTouched(std::size_t index, bool touched) {
+        const auto& e = controls[index];
+        for (std::size_t c = 0; c < e.count; ++c) {
+            values->setTouched(e.first + c, touched);
+        }
+        touchChanged[index] = true;
+    }
+
+    // Ends one held pointer: up or cancel. `heldIndex` is into `held`.
+    void release(std::size_t heldIndex, const PointerEvent* up, foundation::TimePoint cause) {
+        Held h = held[heldIndex];
+        held.erase(held.begin() + static_cast<std::ptrdiff_t>(heldIndex));
+        auto& e = controls[h.control];
+        const auto ctx = context(h.control, e.pointers - 1);
+        const auto out = up != nullptr ? e.behavior->onPointer(*up, ctx, h.state)
+                                       : e.behavior->onCancel(ctx, h.state);
+        apply(h.control, out, cause);
+        if (--e.pointers == 0) {
+            setTouched(h.control, false);
+        }
+    }
+
+    void publish(EngineSnapshot next) {
+        const bool sameProject =
+            snapshot.project && next.project && snapshot.project->id == next.project->id;
+        const auto* oldCompiled = compiled();
+
+        // Project close or switch: note off for every note left on (MIDI_SPEC.md §13).
+        if (!sameProject && oldCompiled != nullptr) {
+            const auto now = clock.now();
+            for (const auto& b : oldCompiled->outgoing) {
+                if (b.kind == mapping::TargetKind::note && bindings[b.binding].noteOn) {
+                    bindings[b.binding].noteOn = false;
+                    sendNoteOff(b, now);
+                }
+            }
+        }
+
+        std::vector<const model::Control*> all;
+        if (next.project) {
+            for (const auto& page : next.project->pages) {
+                collect(page.controls, all);
+            }
+        }
+        const std::size_t channelCount = next.compiled ? next.compiled->channels.size() : 0;
+
+        std::vector<ControlEntry> entries;
+        std::vector<std::size_t> owners(channelCount, kNoControl);
+        for (const auto* c : all) {
+            ControlEntry e;
+            e.control = c;
+            e.type = types.find(c->type);
+            if (e.type == nullptr) {
+                continue;
+            }
+            e.behavior = e.type->touch ? behaviors.find(c->type) : nullptr;
+            for (std::size_t i = 0; i < channelCount; ++i) {
+                if (next.compiled->channels[i].control == c->id) {
+                    if (e.count == 0) {
+                        e.first = i;
+                    }
+                    if (e.count < 2) {
+                        owners[i] = entries.size();
+                        ++e.count;
+                    }
+                }
+            }
+            if (const auto old = find(c->id); old != kNoControl) {
+                e.lastInbound = controls[old].lastInbound;
+                e.pulseUntil = controls[old].pulseUntil;
+            }
+            entries.push_back(e);
+        }
+
+        auto store = std::make_unique<ValueStore>(channelCount);
+        for (std::size_t i = 0; i < channelCount; ++i) {
+            const auto& info = next.compiled->channels[i];
+            std::optional<mapping::ChannelIndex> old;
+            if (oldCompiled != nullptr) {
+                old = oldCompiled->channelOf(info.control, info.channel);
+            }
+            if (old) {
+                store->set(i, values->value(*old), values->origin(*old));
+            } else {
+                store->set(i, info.defaultValue, ValueOrigin::preset());
+            }
+        }
+
+        std::vector<BindingState> states(next.compiled ? next.compiled->bindings.size() : 0);
+        if (sameProject && oldCompiled != nullptr) {
+            for (std::size_t i = 0; i < states.size(); ++i) {
+                const auto& id = next.compiled->bindings[i];
+                const auto& ob = oldCompiled->bindings;
+                const auto it = std::find(ob.begin(), ob.end(), id);
+                if (it != ob.end()) {
+                    states[i] = bindings[static_cast<std::size_t>(it - ob.begin())];
+                }
+            }
+        }
+
+        // Held pointers stay with their control if it still exists.
+        std::vector<Held> keep;
+        for (const auto& h : held) {
+            const auto id = controls[h.control].control->id;
+            for (std::size_t i = 0; i < entries.size(); ++i) {
+                if (entries[i].control->id == id && entries[i].behavior != nullptr) {
+                    keep.push_back(Held{h.pointer, i, h.state});
+                    ++entries[i].pointers;
+                }
+            }
+        }
+
+        snapshot = std::move(next);
+        values = std::move(store);
+        controls = std::move(entries);
+        owner = std::move(owners);
+        bindings = std::move(states);
+        held = std::move(keep);
+        touchChanged.assign(controls.size(), false);
+        for (std::size_t i = 0; i < controls.size(); ++i) {
+            if (controls[i].pointers > 0) {
+                setTouched(i, true);
+            }
+        }
+    }
+
+    void pointer(const model::ControlId& id, const PointerEvent& ev) {
+        const auto index = find(id);
+        if (index == kNoControl) {
+            return;
+        }
+        auto& e = controls[index];
+        const auto heldIt = std::find_if(held.begin(), held.end(), [&](const Held& h) {
+            return h.pointer == ev.pointerId && h.control == index;
+        });
+        if (ev.phase == PointerPhase::down) {
+            if (e.behavior == nullptr || heldIt != held.end() ||
+                (e.pointers > 0 && !e.behavior->multiTouch())) {
+                return;
+            }
+            held.push_back(Held{ev.pointerId, index, PointerState{ev.position}});
+            if (e.pointers++ == 0) {
+                setTouched(index, true);
+            }
+            const auto out =
+                e.behavior->onPointer(ev, context(index, e.pointers - 1), held.back().state);
+            apply(index, out, ev.timestamp);
+            return;
+        }
+        if (heldIt == held.end()) {
+            return;
+        }
+        const auto heldIndex = static_cast<std::size_t>(heldIt - held.begin());
+        if (ev.phase == PointerPhase::move) {
+            const auto out =
+                e.behavior->onPointer(ev, context(index, e.pointers - 1), heldIt->state);
+            heldIt->state.last = ev.position;
+            apply(index, out, ev.timestamp);
+        } else {
+            release(heldIndex, ev.phase == PointerPhase::up ? &ev : nullptr, ev.timestamp);
+        }
+    }
+
+    void cancelAll() {
+        const auto now = clock.now();
+        while (!held.empty()) {
+            release(held.size() - 1, nullptr, now);
+        }
+        for (auto& e : controls) {
+            endPulse(e, now);
+        }
+    }
+
+    void applyIncoming(const InboundEvent& in) {
+        const auto* surface = compiled();
+        const auto kind = targetKindOf(in.event.kind);
+        if (surface == nullptr || !kind) {
+            return;
+        }
+        const bool numbered =
+            *kind == mapping::TargetKind::note || *kind == mapping::TargetKind::cc;
+        const auto raw = static_cast<std::int32_t>(
+            *kind == mapping::TargetKind::programValue ? in.event.index : in.event.value);
+        for (const auto& m : surface->incoming) {
+            if (m.kind != *kind || m.midiChannel != in.event.channel.number ||
+                !(m.port == in.port) || (numbered && m.number != in.event.index)) {
+                continue;
+            }
+            if (values->touched(m.channel)) {
+                continue;  // touch priority: dropped and discarded (MIDI_SPEC.md §9.1 rule 3)
+            }
+            const auto& info = surface->channels[m.channel];
+            double v = 0;
+            if (*kind == mapping::TargetKind::note) {
+                if (in.event.kind == midi::MessageKind::noteOn && raw > 0) {
+                    v = m.range.toNormalised(static_cast<std::uint16_t>(raw));
+                }
+            } else {
+                v = m.range.toNormalised(static_cast<std::uint16_t>(raw));
+                bindings[m.binding].lastRaw = raw;
+            }
+            if (info.kind == registry::ChannelKind::binary) {
+                v = v > 0 ? 1 : 0;
+            }
+            values->set(m.channel, mapping::inverse(info, v), ValueOrigin::inbound(m.binding));
+            if (owner[m.channel] != kNoControl) {
+                controls[owner[m.channel]].lastInbound = clock.now();
+            }
+        }
+    }
+
+    FrameChanges pullFrame() {
+        const auto now = clock.now();
+        for (auto& e : controls) {
+            if (e.pulseUntil && now >= *e.pulseUntil) {
+                endPulse(e, now);
+            }
+        }
+        std::vector<bool> changed = touchChanged;
+        changed.resize(controls.size(), false);
+        values->drainDirty([&](std::size_t channel, double, ValueOrigin) {
+            if (owner[channel] != kNoControl) {
+                changed[owner[channel]] = true;
+            }
+        });
+        touchChanged.assign(controls.size(), false);
+        FrameChanges frame;
+        for (std::size_t i = 0; i < controls.size(); ++i) {
+            if (changed[i]) {
+                frame.changed.push_back(controls[i].control->id);
+            }
+        }
+        return frame;
+    }
+};
+
+Engine::Engine(MidiEventSink& sink, const BehaviorRegistry& behaviors,
+               const registry::ControlTypeRegistry& types, const foundation::Clock& clock)
+    : impl_(std::make_unique<Impl>(sink, behaviors, types, clock)) {}
 
 Engine::~Engine() = default;
 
-void Engine::publish(EngineSnapshot /*snapshot*/) {}
+void Engine::publish(EngineSnapshot snapshot) { impl_->publish(std::move(snapshot)); }
 
-void Engine::pointer(const model::ControlId& /*control*/, const PointerEvent& /*event*/) {}
+void Engine::pointer(const model::ControlId& control, const PointerEvent& event) {
+    impl_->pointer(control, event);
+}
 
-void Engine::cancelAllPointers() {}
+void Engine::cancelAllPointers() { impl_->cancelAll(); }
 
-void Engine::applyIncoming(const InboundEvent& /*event*/) {}
+void Engine::applyIncoming(const InboundEvent& event) { impl_->applyIncoming(event); }
 
-FrameChanges Engine::pullFrame() { return {}; }
+FrameChanges Engine::pullFrame() { return impl_->pullFrame(); }
 
-ControlLive Engine::live(const model::ControlId& /*control*/) const { return {}; }
+ControlLive Engine::live(const model::ControlId& control) const {
+    const auto index = impl_->find(control);
+    if (index == kNoControl) {
+        return {};
+    }
+    const auto& e = impl_->controls[index];
+    ControlLive live;
+    live.channelCount = static_cast<std::uint8_t>(e.count);
+    for (std::size_t c = 0; c < e.count; ++c) {
+        live.positions[c] = impl_->values->value(e.first + c);
+    }
+    live.touched = e.pointers > 0;
+    live.lastInbound = e.lastInbound;
+    return live;
+}
 
-void Engine::setPosition(const model::ControlId& /*control*/, std::string_view /*channel*/,
-                         double /*position*/) {}
+void Engine::setPosition(const model::ControlId& control, std::string_view channel,
+                         double position) {
+    const auto* surface = impl_->compiled();
+    if (surface == nullptr) {
+        return;
+    }
+    if (const auto index = surface->channelOf(control, channel)) {
+        impl_->values->set(*index, position, ValueOrigin::preset());
+    }
+}
 
 }  // namespace ms::control_engine
