@@ -11,6 +11,7 @@
 #include "ms/registry/ControlTypeRegistry.h"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -28,6 +29,10 @@ inline constexpr float kPointerSlop = 4.F;
 inline constexpr float kHandleHitTouch = 44.F;
 inline constexpr float kHandleHitPointer = 16.F;
 inline constexpr float kHandleInsideLimit = 8.F;  // UX-HIT-02
+// Nudges within this time of the previous one are one undo step (UX-EDIT-07).
+inline constexpr std::chrono::milliseconds kNudgeCoalesce{1000};
+inline constexpr std::int32_t kPasteOffset = 16;  // canvas pt per paste count (UX-EDIT-12)
+inline constexpr std::size_t kMaxPages = 100;     // UX-PAGE-02
 
 // Clockwise from top-left: TL, T, TR, R, BR, B, BL, L.
 enum class Handle : std::uint8_t {
@@ -83,6 +88,15 @@ inspectorFields(const model::Project& project, const model::ControlId& control,
 inspectorCommand(const model::Project& project, const model::ControlId& control,
                  const registry::ControlTypeRegistry& types, std::string_view key,
                  std::string_view value);
+
+// Inspector fields of the project (empty selection, UX-SEL-09): "project.name", "grid.size",
+// "grid.snap", "fit" (choices "contain", "stretch") of the first layout variant.
+[[nodiscard]] std::vector<InspectorModel::Field> projectFields(const model::Project& project);
+// The command that sets project field `key` to the text `value`.
+[[nodiscard]] foundation::Result<std::unique_ptr<editing::EditCommand>>
+projectCommand(const model::Project& project, std::string_view key, std::string_view value);
+// "Page n" with the smallest n >= 1 no page is named.
+[[nodiscard]] std::string newPageName(const model::Project& project);
 
 [[nodiscard]] BindingEditorModel::Row toRow(const model::Binding& binding);
 // A binding row's integer field as typed (`field`: "channel", "number", "rangeMin", "rangeMax").

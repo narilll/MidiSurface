@@ -182,3 +182,24 @@ TEST_CASE("performance: onFrame reports a scene change once", "[unit][presentati
     CHECK(p.model.onFrame());
     CHECK_FALSE(p.model.onFrame());
 }
+
+// ---- R2-07: wheel ----
+
+TEST_CASE("performance: wheel outside every control does nothing", "[unit][presentation]") {
+    Perf f;
+    control_engine::WheelEvent wheel;
+    wheel.deltaY = -10;
+    f.model.wheel({380, 280}, wheel);
+    CHECK(f.facade.live(model::ControlId{"k0"}).positions[0] == 0.0);
+}
+
+// pending: R2-02
+TEST_CASE("performance: wheel on a knob changes its value", "[unit][presentation][.pending]") {
+    Perf f;
+    const auto before = f.facade.live(model::ControlId{"k0"}).positions[0];
+    control_engine::WheelEvent wheel;
+    wheel.deltaY = -20;  // up
+    wheel.timestamp = f.clock.now();
+    f.model.wheel({70, 70}, wheel);
+    CHECK(f.facade.live(model::ControlId{"k0"}).positions[0] > before);
+}

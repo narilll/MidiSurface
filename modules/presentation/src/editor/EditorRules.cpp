@@ -389,6 +389,71 @@ inspectorCommand(const model::Project& project, const model::ControlId& control,
         std::make_unique<editing::SetPropertyCommand>(control, std::string{key}, std::move(v))};
 }
 
+std::vector<Field> projectFields(const model::Project& project) {
+    std::vector<Field> out{{"project.name", "Name", Field::Kind::text, project.meta.name, {}}};
+    if (project.layoutVariants.empty()) {
+        return out;
+    }
+    const auto& v = project.layoutVariants.front();
+    out.push_back(
+        {"grid.size", "Grid size", Field::Kind::integer, std::to_string(v.grid.size), {}});
+    out.push_back(
+        {"grid.snap", "Snap to grid", Field::Kind::toggle, v.grid.snap ? "true" : "false", {}});
+    out.push_back({"fit",
+                   "Fit",
+                   Field::Kind::choice,
+                   v.fit == model::FitMode::contain ? "contain" : "stretch",
+                   {"contain", "stretch"}});
+    return out;
+}
+
+foundation::Result<std::unique_ptr<editing::EditCommand>>
+projectCommand(const model::Project& project, std::string_view key, std::string_view value) {
+    if (key == "project.name") {
+        return std::unique_ptr<editing::EditCommand>(
+            std::make_unique<editing::RenameProjectCommand>(trimmed(value)));
+    }
+    if (project.layoutVariants.empty()) {
+        return invalid("E_UNKNOWN_KEY", "project has no layout variant", std::string{key});
+    }
+    const auto& v = project.layoutVariants.front();
+    auto grid = v.grid;
+    if (key == "grid.size") {
+        const auto size = parseRowInteger(value, key);
+        if (!size.ok()) {
+            return size.error();
+        }
+        grid.size = size.value();
+    } else if (key == "grid.snap") {
+        const auto text = trimmed(value);
+        if (text != "true" && text != "false") {
+            return invalid("E_TYPE", "Must be true or false", std::string{key});
+        }
+        grid.snap = text == "true";
+    } else if (key == "fit") {
+        const auto text = trimmed(value);
+        if (text != "contain" && text != "stretch") {
+            return invalid("E_ENUM", "Must be contain or stretch", std::string{key});
+        }
+        return std::unique_ptr<editing::EditCommand>(std::make_unique<editing::SetFitCommand>(
+            v.id, text == "contain" ? model::FitMode::contain : model::FitMode::stretch));
+    } else {
+        return invalid("E_UNKNOWN_KEY", "unknown project field", std::string{key});
+    }
+    return std::unique_ptr<editing::EditCommand>(
+        std::make_unique<editing::SetGridCommand>(v.id, grid));
+}
+
+std::string newPageName(const model::Project& project) {
+    for (std::size_t n = 1;; ++n) {
+        auto name = "Page " + std::to_string(n);
+        if (std::none_of(project.pages.begin(), project.pages.end(),
+                         [&](const model::Page& p) { return p.name == name; })) {
+            return name;
+        }
+    }
+}
+
 Row toRow(const model::Binding& binding) {
     Row row;
     row.source = binding.source;

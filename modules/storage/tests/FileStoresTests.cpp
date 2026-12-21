@@ -1,0 +1,158 @@
+#include "ms/storage/RuntimeStateStore.h"
+#include "ms/storage/SettingsStore.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+using namespace ms;
+using namespace ms::storage;
+namespace fs = std::filesystem;
+
+namespace {
+
+struct TempDir {
+    fs::path path;
+    TempDir() {
+        static int n = 0;
+        path = fs::temp_directory_path() /
+               ("ms_stores_" + std::to_string(std::time(nullptr)) + "_" + std::to_string(n++));
+        fs::remove_all(path);
+        fs::create_directories(path);
+    }
+    ~TempDir() {
+        std::error_code ignore;
+        fs::remove_all(path, ignore);
+    }
+};
+
+void writeText(const fs::path& p, const std::string& text) {
+    std::ofstream(p, std::ios::binary) << text;
+}
+
+std::size_t countInvalid(const fs::path& dir) {
+    std::size_t n = 0;
+    for (const auto& e : fs::directory_iterator(dir))
+        n += e.path().filename().string().rfind("settings.invalid-", 0) == 0;
+    return n;
+}
+
+DeviceSettings sample() {
+    DeviceSettings s;
+    s.defaultInput = EndpointRef{"1", "IAC Driver Bus 1"};
+    s.projects["p1"]["main"].input = EndpointRef{"-9", "USB"};
+    s.projects["p1"]["aux"].output = EndpointRef{"7", "Synth"};
+    s.networkSessionEnabled = true;
+    return s;
+}
+
+}  // namespace
+
+TEST_CASE("storage: settings round trip", "[unit][storage]") {
+    TempDir d;
+    FileSettingsStore store(d.path / "settings.json");
+    CHECK(store.load().settings == DeviceSettings{});  // missing file: defaults
+    CHECK_FALSE(store.load().reset);
+    REQUIRE(store.save(sample()).ok());
+    const auto loaded = FileSettingsStore(d.path / "settings.json").load();
+    CHECK(loaded.settings == sample());
+    CHECK_FALSE(loaded.reset);
+    CHECK_FALSE(fs::exists(d.path / "settings.json.tmp"));
+}
+
+TEST_CASE("storage: settings accept a BOM and absent optional keys", "[unit][storage]") {
+    TempDir d;
+    writeText(d.path / "settings.json",
+              "\xEF\xBB\xBF{\"format\":\"midisurface.settings\",\"schemaVersion\":1}");
+    const auto l = FileSettingsStore(d.path / "settings.json").load();
+    CHECK_FALSE(l.reset);
+    CHECK(l.settings == DeviceSettings{});
+}
+
+TEST_CASE("storage: invalid settings are renamed aside and defaults returned", "[unit][storage]") {
+    const std::string head = "{\"format\":\"midisurface.settings\",\"schemaVersion\":1,";
+    for (const std::string& text : std::vector<std::string>{
+             "{ not json",
+             "{\"format\":\"other\",\"schemaVersion\":1}",
+             "{\"format\":\"midisurface.settings\",\"schemaVersion\":2}",
+             head + "\"extra\":1}",
+             head + "\"preferences\":{\"networkSessionEnabled\":\"yes\"}}",
+             head + "\"preferences\":{\"other\":true}}",
+             head + "\"defaultEndpoints\":{\"input\":{\"identifier\":\"1\"}}}",
+             head + "\"projects\":{\"a\":{\"ports\":{}},\"a\":{\"ports\":{}}}}",
+         }) {
+        TempDir d;
+        writeText(d.path / "settings.json", text);
+        const auto l = FileSettingsStore(d.path / "settings.json").load();
+        CHECK(l.reset);
+        CHECK(l.settings == DeviceSettings{});
+        CHECK_FALSE(fs::exists(d.path / "settings.json"));
+        CHECK(countInvalid(d.path) == 1);
+        CHECK_FALSE(FileSettingsStore(d.path / "settings.json").load().reset);  // once only
+    }
+}
+
+TEST_CASE("storage: runtime state round trip, remove, and isolation per project",
+          "[unit][storage]") {
+    TempDir d;
+    FileRuntimeStateStore store(d.path);
+    const model::ProjectId id("proj-1");
+    CHECK(store.load(id) == RuntimeState{});
+    RuntimeState s;
+    s.currentPage = "page-2";
+    s.values["vol-1"]["value"] = 0.787;
+    s.values["xy"]["x"] = 0.25;
+    s.values["xy"]["y"] = 0.9;
+    REQUIRE(store.save(id, s).ok());
+    CHECK(fs::exists(d.path / "proj-1.state.json"));
+    CHECK(store.load(id) == s);
+    CHECK(store.load(model::ProjectId("other")) == RuntimeState{});
+    store.remove(id);
+    CHECK_FALSE(fs::exists(d.path / "proj-1.state.json"));
+    store.remove(id);  // missing: nothing happens
+}
+
+TEST_CASE("storage: runtime state with any problem is ignored", "[unit][storage]") {
+    const std::string ok = "\"format\":\"midisurface.state\",\"schemaVersion\":1,"
+                           "\"savedAt\":\"2026-12-21T10:00:00Z\",\"values\":{}";
+    TempDir d;
+    FileRuntimeStateStore store(d.path);
+    const model::ProjectId id("p");
+    RuntimeState want;
+    want.currentPage = "x";
+    for (const std::string& text : std::vector<std::string>{
+             "garbage",
+             "{" + ok + ",\"projectId\":\"other\",\"currentPage\":\"x\"}",  // wrong project
+             "{\"format\":\"nope\",\"schemaVersion\":1,\"projectId\":\"p\",\"savedAt\":\"t\","
+             "\"values\":{},\"currentPage\":\"x\"}",
+             "{" + ok + ",\"projectId\":\"p\",\"currentPage\":\"x\",\"extra\":1}",
+             "{\"format\":\"midisurface.state\",\"schemaVersion\":2,\"projectId\":\"p\","
+             "\"savedAt\":\"t\",\"values\":{},\"currentPage\":\"x\"}",
+         }) {
+        writeText(d.path / "p.state.json", text);
+        CHECK(store.load(id) == RuntimeState{});
+    }
+    writeText(d.path / "p.state.json", "{" + ok + ",\"projectId\":\"p\",\"currentPage\":\"x\"}");
+    CHECK(store.load(id) == want);  // the fixture itself is valid
+}
+
+TEST_CASE("storage: runtime state clamps values to 0..1", "[unit][storage]") {
+    TempDir d;
+    writeText(d.path / "p.state.json",
+              "{\"format\":\"midisurface.state\",\"schemaVersion\":1,\"projectId\":\"p\","
+              "\"savedAt\":\"t\",\"values\":{\"a\":{\"value\":1.5},\"b\":{\"value\":-2}}}");
+    const auto s = FileRuntimeStateStore(d.path).load(model::ProjectId("p"));
+    CHECK(s.values.at("a").at("value") == 1.0);
+    CHECK(s.values.at("b").at("value") == 0.0);
+}
+
+TEST_CASE("storage: runtime state refuses an id that is not a file name", "[unit][storage]") {
+    TempDir d;
+    FileRuntimeStateStore store(d.path);
+    CHECK_FALSE(store.save(model::ProjectId("../evil"), {}).ok());
+    CHECK(store.load(model::ProjectId("../evil")) == RuntimeState{});
+}

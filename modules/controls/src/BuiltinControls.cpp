@@ -4,9 +4,11 @@
 #include "ms/foundation/Numeric.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,14 +24,19 @@ using control_engine::PointerEvent;
 using control_engine::PointerKind;
 using control_engine::PointerPhase;
 using control_engine::PointerState;
+using control_engine::WheelEvent;
 using registry::ChannelKind;
 using registry::PropertyDescriptor;
 using registry::PropertyType;
 
-constexpr double kKnobDragDistance = 200;  // UI_UX_SPEC.md §1.1, pt
-constexpr double kKnobSweep = 270;         // component.knob.sweepDegrees
-constexpr double kKnobDeadRadius = 8;      // UI_UX_SPEC.md §7.2, pt
-constexpr double kLabelRow = 18;           // component.control.labelRowHeight, pt
+constexpr double kKnobDragDistance = 200;            // UI_UX_SPEC.md §1.1, pt
+constexpr double kKnobSweep = 270;                   // component.knob.sweepDegrees
+constexpr double kKnobDeadRadius = 8;                // UI_UX_SPEC.md §7.2, pt
+constexpr double kLabelRow = 18;                     // component.control.labelRowHeight, pt
+constexpr double kWheelStep = 0.01;                  // UI_UX_SPEC.md §1.1, of range per wheel line
+constexpr double kFineFactor = 0.1;                  // UI_UX_SPEC.md §1.1
+constexpr std::chrono::milliseconds kFineHold{500};  // UI_UX_SPEC.md §1.1
+constexpr double kFineSlop = 4;                      // kFineHold movement limit, pt
 
 // ---- descriptors (DATA_MODEL.md §4) ----
 
@@ -203,20 +210,66 @@ BehaviorOutput one(double p) {
     return out;
 }
 
+// Factor of a relative movement (UX-CTL-04): Shift is fine; a touch that stays within kFineSlop
+// for kFineHold before it moves is fine for the rest of the gesture.
+double fineFactor(const PointerEvent& ev, PointerState& st) {
+    if (ev.phase == PointerPhase::down) {
+        st.start = ev.position;
+        st.downTime = ev.timestamp;
+        return 1;
+    }
+    if (ev.kind != PointerKind::mouse && !st.decided) {
+        st.fine = ev.timestamp - st.downTime >= kFineHold;
+        st.decided = std::hypot(static_cast<double>(ev.position.x - st.start.x),
+                                static_cast<double>(ev.position.y - st.start.y)) > kFineSlop;
+    }
+    return ev.modifiers.shift || st.fine ? kFineFactor : 1;
+}
+
+// Reset to default (UX-CTL-08) on a `down` that is ⌥-click or, where allowed, a double-tap; the
+// rest of that gesture does nothing.
+std::optional<BehaviorOutput> reset(const PointerEvent& ev, const BehaviorContext& ctx,
+                                    PointerState& st, std::size_t channels, bool onDoubleTap) {
+    if (ev.phase != PointerPhase::down || !(ev.modifiers.alt || (onDoubleTap && ctx.doubleTap))) {
+        return std::nullopt;
+    }
+    st.ignore = true;
+    BehaviorOutput out;
+    for (std::size_t c = 0; c < channels; ++c) {
+        out.positions[c] = ctx.defaults[c];
+    }
+    return out;
+}
+
+// Wheel change of p (UX-CTL-07): `delta` in lines, or in points when precise.
+double wheelDelta(const WheelEvent& ev, const BehaviorContext& ctx, double delta) {
+    const double fine = ev.modifiers.shift ? kFineFactor : 1;
+    return delta * sens(ctx) * fine * (ev.precise ? 1 / kKnobDragDistance : kWheelStep);
+}
+// Up and right increase.
+double wheelBoth(const WheelEvent& ev) {
+    return static_cast<double>(ev.deltaX) - static_cast<double>(ev.deltaY);
+}
+
 class KnobBehavior final : public ControlBehavior {
 public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
-        if (ev.phase == PointerPhase::up) {
+        if (auto r = reset(ev, ctx, st, 1, true)) {
+            return *r;
+        }
+        if (ev.phase == PointerPhase::up || st.ignore) {
             return {};
         }
         const auto g = geometry(ev, st);
-        // The mouse always drags relatively (UI_UX_SPEC.md §7.2).
-        if (ev.kind == PointerKind::mouse || prop(ctx, "touchMode") != "absolute") {
+        const double fine = fineFactor(ev, st);
+        // The mouse always drags relatively (UI_UX_SPEC.md §7.2); Shift too (UX-CTL-04).
+        if (ev.kind == PointerKind::mouse || ev.modifiers.shift ||
+            prop(ctx, "touchMode") != "absolute") {
             if (ev.phase == PointerPhase::down) {
                 return {};
             }
-            return one(ctx.positions[0] + ((g.dx - g.dy) * sens(ctx) / kKnobDragDistance));
+            return one(ctx.positions[0] + ((g.dx - g.dy) * sens(ctx) * fine / kKnobDragDistance));
         }
         // Absolute: the angle around the dial (dial = frame width, above the label row), 0° at
         // 12 o'clock, clockwise.
@@ -236,26 +289,36 @@ public:
         }
         return one(p);
     }
+    BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
+        return one(ctx.positions[0] + wheelDelta(ev, ctx, wheelBoth(ev)));
+    }
 };
 
 class FaderBehavior final : public ControlBehavior {
 public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
-        if (ev.phase == PointerPhase::up) {
+        if (auto r = reset(ev, ctx, st, 1, false)) {  // ⌥-click only (UX-CTL-08)
+            return *r;
+        }
+        if (ev.phase == PointerPhase::up || st.ignore) {
             return {};
         }
         const auto g = geometry(ev, st);
+        const double fine = fineFactor(ev, st);
         const bool vertical = prop(ctx, "orientation") != "horizontal";
         const double length = vertical ? g.height : g.width;  // track = frame length
-        if (prop(ctx, "touchMode") == "relative") {
+        if (ev.modifiers.shift || prop(ctx, "touchMode") == "relative") {
             if (ev.phase == PointerPhase::down) {
                 return {};
             }
             const double along = vertical ? -g.dy : g.dx;
-            return one(ctx.positions[0] + (along * sens(ctx) / length));
+            return one(ctx.positions[0] + (along * sens(ctx) * fine / length));
         }
         return one(vertical ? 1.0 - (g.y / length) : g.x / length);
+    }
+    BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
+        return one(ctx.positions[0] + wheelDelta(ev, ctx, wheelBoth(ev)));
     }
 };
 
@@ -263,23 +326,36 @@ class XyPadBehavior final : public ControlBehavior {
 public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
-        if (ev.phase == PointerPhase::up) {
+        if (auto r = reset(ev, ctx, st, 2, true)) {
+            return *r;
+        }
+        if (ev.phase == PointerPhase::up || st.ignore) {
             return {};
         }
         const auto g = geometry(ev, st);
+        const double fine = fineFactor(ev, st);
         const double h = bodyHeight(ctx, g);  // the field: frame minus the label row
         BehaviorOutput out;
-        if (prop(ctx, "touchMode") == "relative") {
+        if (ev.modifiers.shift || prop(ctx, "touchMode") == "relative") {
             if (ev.phase == PointerPhase::down) {
                 return {};
             }
-            const double s = sens(ctx);
+            const double s = sens(ctx) * fine;
             out.positions[0] = foundation::clamp01(ctx.positions[0] + (g.dx * s / g.width));
             out.positions[1] = foundation::clamp01(ctx.positions[1] - (g.dy * s / h));
             return out;
         }
         out.positions[0] = foundation::clamp01(g.x / g.width);
         out.positions[1] = foundation::clamp01((h - g.y) / h);  // y up
+        return out;
+    }
+    // Horizontal drives X, vertical drives Y.
+    BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
+        BehaviorOutput out;
+        out.positions[0] = foundation::clamp01(ctx.positions[0] +
+                                               wheelDelta(ev, ctx, static_cast<double>(ev.deltaX)));
+        out.positions[1] = foundation::clamp01(ctx.positions[1] -
+                                               wheelDelta(ev, ctx, static_cast<double>(ev.deltaY)));
         return out;
     }
 };

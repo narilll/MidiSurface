@@ -27,6 +27,15 @@ struct BindingEditorModel::Impl {
         return path ? model::controlAt(project, *path) : nullptr;
     }
 
+    // Learn is armed for the selected control.
+    [[nodiscard]] bool armed() const {
+        if (!selection || facade.mode() != application::Mode::edit) {
+            return false;
+        }
+        const auto target = facade.learnTarget();
+        return target && target->control == *selection;
+    }
+
     foundation::Result<void> replace(const model::Control& c, std::vector<model::Binding> list) {
         return facade.execute(editing::SetBindingsCommand(c.id, std::move(list)));
     }
@@ -39,6 +48,10 @@ BindingEditorModel::BindingEditorModel(application::AppFacade& facade,
 BindingEditorModel::~BindingEditorModel() = default;
 
 void BindingEditorModel::setSelection(std::optional<model::ControlId> control) {
+    if (control == impl_->selection) {
+        return;
+    }
+    cancelLearn();  // UX-LEARN-05: a selection change cancels
     impl_->selection = std::move(control);
 }
 
@@ -115,16 +128,37 @@ foundation::Result<void> BindingEditorModel::remove(std::size_t index) {
 
 // --- R2-06 ---
 
-// ponytail: contract stub, R2-06 replaces it
-foundation::Result<void> BindingEditorModel::learn(std::optional<std::size_t> /*row*/) {
-    return foundation::Error{
-        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+foundation::Result<void> BindingEditorModel::learn(std::optional<std::size_t> row) {
+    const auto* c = impl_->control();
+    if (c == nullptr) {
+        return noControl();
+    }
+    if (row && *row >= c->bindings.size()) {
+        return foundation::Error{
+            foundation::ErrorCategory::validation, "E_RANGE", "no such binding", "bindings", {}};
+    }
+    return impl_->facade.armLearn({c->id, row});
 }
 
-// ponytail: contract stub, R2-06 replaces it
-void BindingEditorModel::cancelLearn() {}
+void BindingEditorModel::cancelLearn() {
+    if (impl_->armed()) {
+        impl_->facade.cancelLearn();
+    }
+}
 
-// ponytail: contract stub, R2-06 replaces it
-BindingEditorModel::LearnView BindingEditorModel::learnView() const { return {}; }
+BindingEditorModel::LearnView BindingEditorModel::learnView() const {
+    const auto& m = *impl_;
+    if (!m.armed()) {
+        return {};
+    }
+    LearnView view{true, m.facade.learnTarget()->binding, m.facade.learnMessage()};
+    if (view.text.empty()) {
+        // UX-LEARN-02
+        view.text = m.facade.inputStatus() == routing::PortStatus::connected
+                        ? "Waiting for MIDI\u2026"
+                        : "No MIDI input connected";
+    }
+    return view;
+}
 
 }  // namespace ms::presentation

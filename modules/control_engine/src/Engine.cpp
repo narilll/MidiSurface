@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -18,6 +19,8 @@ namespace {
 constexpr std::chrono::milliseconds kTriggerPulse{100};  // MIDI_SPEC.md §15.3
 constexpr int kNoteOffVelocity = 0x40;                   // MIDI_SPEC.md §8.4
 constexpr std::size_t kNoControl = static_cast<std::size_t>(-1);
+constexpr std::chrono::milliseconds kDoubleTapTime{300};  // kDoubleTap, UI_UX_SPEC.md §1.1
+constexpr double kDoubleTapDistance = 16;                 // kDoubleTap, pt
 
 struct ControlEntry {
     const model::Control* control = nullptr;
@@ -28,6 +31,8 @@ struct ControlEntry {
     std::size_t pointers = 0;
     std::optional<foundation::TimePoint> lastInbound;
     std::optional<foundation::TimePoint> pulseUntil;
+    std::optional<foundation::TimePoint> lastTap;  // the last `down`, for double-tap
+    foundation::Point lastTapAt;
 };
 
 struct BindingState {
@@ -112,6 +117,7 @@ struct Engine::Impl {
         BehaviorContext ctx{*e.type, *e.control, {}, otherPointers};
         for (std::size_t c = 0; c < e.count; ++c) {
             ctx.positions[c] = values->value(e.first + c);
+            ctx.defaults[c] = compiled()->channels[e.first + c].defaultValue;
         }
         return ctx;
     }
@@ -292,6 +298,8 @@ struct Engine::Impl {
             if (const auto old = find(c->id); old != kNoControl) {
                 e.lastInbound = controls[old].lastInbound;
                 e.pulseUntil = controls[old].pulseUntil;
+                e.lastTap = controls[old].lastTap;
+                e.lastTapAt = controls[old].lastTapAt;
             }
             entries.push_back(e);
         }
@@ -350,12 +358,19 @@ struct Engine::Impl {
                 (e.pointers > 0 && !e.behavior->multiTouch())) {
                 return;
             }
-            held.push_back(Held{ev.pointerId, index, PointerState{ev.position}});
+            held.push_back(Held{ev.pointerId, index, PointerState{.last = ev.position}});
             if (e.pointers++ == 0) {
                 setTouched(index, true);
             }
-            const auto out =
-                e.behavior->onPointer(ev, context(index, e.pointers - 1), held.back().state);
+            auto ctx = context(index, e.pointers - 1);
+            ctx.doubleTap = e.lastTap && ev.timestamp - *e.lastTap <= kDoubleTapTime &&
+                            std::hypot(static_cast<double>(ev.position.x - e.lastTapAt.x),
+                                       static_cast<double>(ev.position.y - e.lastTapAt.y)) <=
+                                kDoubleTapDistance;
+            // A double-tap consumes both taps: a third tap starts a new pair.
+            e.lastTap = ctx.doubleTap ? std::nullopt : std::optional{ev.timestamp};
+            e.lastTapAt = ev.position;
+            const auto out = e.behavior->onPointer(ev, ctx, held.back().state);
             apply(index, out, ev.timestamp);
             return;
         }
@@ -419,6 +434,22 @@ struct Engine::Impl {
             if (owner[m.channel] != kNoControl) {
                 controls[owner[m.channel]].lastInbound = clock.now();
             }
+        }
+    }
+
+    void wheel(const model::ControlId& id, const WheelEvent& ev) {
+        const auto index = find(id);
+        if (index == kNoControl || controls[index].behavior == nullptr) {
+            return;
+        }
+        const auto& e = controls[index];
+        apply(index, e.behavior->onWheel(ev, context(index, e.pointers)), ev.timestamp);
+    }
+
+    void resetSentState() {
+        // Note states go off without a note off (MIDI_SPEC.md §9.2, §13: the endpoint is new).
+        for (auto& b : bindings) {
+            b = BindingState{};
         }
     }
 
@@ -492,10 +523,10 @@ void Engine::setPosition(const model::ControlId& control, std::string_view chann
     }
 }
 
-// ponytail: contract stub, R2-02 replaces it
-void Engine::wheel(const model::ControlId& /*control*/, const WheelEvent& /*event*/) {}
+void Engine::wheel(const model::ControlId& control, const WheelEvent& event) {
+    impl_->wheel(control, event);
+}
 
-// ponytail: contract stub, R2-02 replaces it
-void Engine::resetSentState() {}
+void Engine::resetSentState() { impl_->resetSentState(); }
 
 }  // namespace ms::control_engine

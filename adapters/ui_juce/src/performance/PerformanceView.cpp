@@ -10,10 +10,9 @@ namespace ms::ui_juce {
 
 namespace {
 
-// UI_UX_SPEC §6.2: the strip is 44 pt high; the lock control is a square at its right end.
-constexpr int kStripHeight = 44;
-constexpr int kTabWidth = 96;
-constexpr int kMargin = 8;
+constexpr int kTabWidth = 96;  // ponytail: token missing, strip tab width
+// Logical points per JUCE wheel unit (one notch is about 0.1 units).
+constexpr float kWheelScale = 100.F;
 
 }  // namespace
 
@@ -21,7 +20,9 @@ struct PerformanceView::Impl {
     Impl(PerformanceView& o, UiDeps d)
         : owner(o), deps(d),
           model(presentation::ModelDeps{d.facade, d.types, d.theme, d.painters, d.clock}),
-          vblank(&o, [this] { onVBlank(); }) {}
+          vblank(&o, [this] { onVBlank(); }),
+          kStripHeight(static_cast<int>(d.theme.number("component.chrome.stripHeight"))),
+          kMargin(static_cast<int>(d.theme.number("space.2"))) {}
 
     PerformanceView& owner;
     UiDeps deps;
@@ -30,6 +31,8 @@ struct PerformanceView::Impl {
     std::set<int> surfacePointers;
     int lockPointer = -1;
     bool wasHeld = false;
+    const int kStripHeight;  // UI_UX_SPEC §6.2; the lock control is a square at its right end
+    const int kMargin;
 
     juce::Rectangle<int> strip() const {
         return owner.getLocalBounds().removeFromBottom(kStripHeight);
@@ -79,7 +82,7 @@ PerformanceView::PerformanceView(UiDeps deps) : impl_(std::make_unique<Impl>(*th
 PerformanceView::~PerformanceView() = default;
 
 void PerformanceView::resized() {
-    const auto area = getLocalBounds().withTrimmedBottom(kStripHeight);
+    const auto area = getLocalBounds().withTrimmedBottom(impl_->kStripHeight);
     impl_->model.setViewport(
         {static_cast<float>(area.getWidth()), static_cast<float>(area.getHeight())});
 }
@@ -88,7 +91,7 @@ void PerformanceView::paint(juce::Graphics& g) {
     const auto& theme = impl_->deps.theme;
     {
         const juce::Graphics::ScopedSaveState state(g);
-        g.reduceClipRegion(getLocalBounds().withTrimmedBottom(kStripHeight));
+        g.reduceClipRegion(getLocalBounds().withTrimmedBottom(impl_->kStripHeight));
         renderScene(g, impl_->model.scene());
     }
 
@@ -97,12 +100,12 @@ void PerformanceView::paint(juce::Graphics& g) {
     g.fillRect(strip);
 
     const auto tabs = impl_->model.tabs();
-    g.setFont(juce::FontOptions(14.F));
+    g.setFont(juce::FontOptions(theme.number("type.size.md")));
     for (std::size_t i = 0; i < tabs.size(); ++i) {
         const auto r = impl_->tabRect(i).reduced(2);
         if (tabs[i].active) {
             g.setColour(toColour(theme.colour("color.surface.raised")));
-            g.fillRoundedRectangle(r.toFloat(), 6.F);
+            g.fillRoundedRectangle(r.toFloat(), theme.number("radius.md"));
         }
         g.setColour(
             toColour(theme.colour(tabs[i].active ? "color.text.primary" : "color.text.secondary")));
@@ -111,8 +114,9 @@ void PerformanceView::paint(juce::Graphics& g) {
     }
 
     // Connection summary between the tabs and the lock control.
-    const int tabsEnd = kMargin + static_cast<int>(tabs.size()) * kTabWidth;
-    auto textArea = strip.withTrimmedLeft(tabsEnd).withTrimmedRight(kStripHeight + kMargin);
+    const int tabsEnd = impl_->kMargin + static_cast<int>(tabs.size()) * kTabWidth;
+    auto textArea =
+        strip.withTrimmedLeft(tabsEnd).withTrimmedRight(impl_->kStripHeight + impl_->kMargin);
     const auto problem = impl_->model.connectionProblem();
     g.setColour(toColour(theme.slot("amber").base));
     if (!problem) {
@@ -128,7 +132,7 @@ void PerformanceView::paint(juce::Graphics& g) {
     // Lock control with progress ring.
     const auto lock = impl_->lockRect().toFloat().reduced(4.F);
     g.setColour(toColour(theme.colour("color.text.secondary")));
-    g.drawEllipse(lock, 2.F);
+    g.drawEllipse(lock, theme.number("stroke.emphasis"));
     const auto progress = impl_->model.exitProgress();
     if (progress > 0.F) {
         juce::Path ring;
@@ -136,10 +140,10 @@ void PerformanceView::paint(juce::Graphics& g) {
                            lock.getHeight() / 2, 0.F, 0.F,
                            juce::MathConstants<float>::twoPi * progress, true);
         g.setColour(toColour(theme.slot("amber").base));
-        g.strokePath(ring, juce::PathStrokeType(3.F));
+        g.strokePath(ring, juce::PathStrokeType(theme.number("stroke.emphasis") * 1.5F));
     }
     g.setColour(toColour(theme.colour("color.text.primary")));
-    g.fillRoundedRectangle(lock.reduced(lock.getWidth() * 0.32F), 2.F);
+    g.fillRoundedRectangle(lock.reduced(lock.getWidth() * 0.32F), theme.number("radius.sm"));
 }
 
 void PerformanceView::mouseDown(const juce::MouseEvent& e) {
@@ -168,6 +172,21 @@ void PerformanceView::mouseDrag(const juce::MouseEvent& e) {
     if (impl_->surfacePointers.contains(e.source.getIndex())) {
         impl_->model.pointer(impl_->input(e, control_engine::PointerPhase::move));
     }
+}
+
+void PerformanceView::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) {
+    if (impl_->strip().contains(e.getPosition())) {
+        return;
+    }
+    const auto pos = e.getEventRelativeTo(this).position;
+    control_engine::WheelEvent event;
+    event.deltaX = w.deltaX * kWheelScale;
+    event.deltaY = -w.deltaY * kWheelScale;  // JUCE: positive = up; the engine: positive = down
+    event.precise = w.isSmooth;
+    event.modifiers = {e.mods.isShiftDown(), e.mods.isAltDown(), e.mods.isCommandDown(),
+                       e.mods.isCtrlDown()};
+    event.timestamp = impl_->deps.clock.now();
+    impl_->model.wheel({pos.x, pos.y}, event);
 }
 
 void PerformanceView::mouseUp(const juce::MouseEvent& e) {

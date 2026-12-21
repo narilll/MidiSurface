@@ -49,15 +49,14 @@ struct JuceMidiBackend::Impl {
     std::uint32_t next = 1;
     std::map<std::uint32_t, std::unique_ptr<OpenInput>> inputs;
     std::map<std::uint32_t, std::unique_ptr<juce::MidiOutput>> outputs;
-    // The app's own virtual endpoints, to flag them in list().
+    // The app's own virtual endpoints, to flag them in list(). By identifier only: a foreign
+    // endpoint with the same name is not ours (review 12).
     std::vector<routing::EndpointInfo> own;
-    std::vector<juce::String> ownIdentifiers;
-    std::vector<juce::String> ownNames;
 
     bool isOwn(const juce::MidiDeviceInfo& info) const {
-        return std::find(ownIdentifiers.begin(), ownIdentifiers.end(), info.identifier) !=
-                   ownIdentifiers.end() ||
-               std::find(ownNames.begin(), ownNames.end(), info.name) != ownNames.end();
+        return std::any_of(own.begin(), own.end(), [&](const routing::EndpointInfo& o) {
+            return o.ref.identifier == std_(info.identifier);
+        });
     }
 };
 
@@ -160,8 +159,6 @@ foundation::Result<routing::OutputHandle> JuceMidiBackend::createSource(std::str
     if (device == nullptr) {
         return failure("midi.virtual.create_failed", "cannot create the virtual source");
     }
-    impl_->ownIdentifiers.push_back(device->getIdentifier());
-    impl_->ownNames.push_back(device->getName());
     impl_->own.push_back({{std_(device->getIdentifier()), std_(device->getName())},
                           routing::Direction::output,
                           true});
@@ -179,8 +176,6 @@ JuceMidiBackend::createDestination(std::string_view name, routing::RawMidiHandle
     if (input->device == nullptr) {
         return failure("midi.virtual.create_failed", "cannot create the virtual destination");
     }
-    impl_->ownIdentifiers.push_back(input->device->getIdentifier());
-    impl_->ownNames.push_back(input->device->getName());
     impl_->own.push_back({{std_(input->device->getIdentifier()), std_(input->device->getName())},
                           routing::Direction::input,
                           true});
