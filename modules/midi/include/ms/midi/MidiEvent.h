@@ -73,7 +73,7 @@ struct MidiEvent {
     // value 0-16383, centre 8192.
     [[nodiscard]] static Made pitchBend(Channel ch, int value);
     // parameter 0-16383; value 0-127 if bits is 7, 0-16383 if 14; flag none, dataIncrement or
-    // dataDecrement (received events only).
+    // dataDecrement (received events only, value 0), or lsbPending when bits is 14.
     [[nodiscard]] static Made nrpn(Channel ch, int parameter, int value, int bits,
                                    EventFlag flag = EventFlag::none);
     [[nodiscard]] static Made rpn(Channel ch, int parameter, int value, int bits,

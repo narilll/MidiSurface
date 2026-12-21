@@ -313,7 +313,7 @@ Always active, one state per `(endpoint, channel)`: `space` ∈ {none, nrpn, rpn
 | CC 6 = x, selection complete¹ | `dMsb := x`; emit `nrpn`/`rpn(c, pMsb << 7 | pLsb, x << 7)`, `bits` 14, `lsbPending` |
 | CC 38 = x, selection complete, `dMsb` set | emit value `dMsb << 7 | x`, `bits` 14 |
 | CC 38 = x, `dMsb` unset | drop (`dataWithoutMsb`+1) |
-| CC 96 / CC 97, selection complete | emit with `value` 0 and flag `dataIncrement` / `dataDecrement`; data byte ignored |
+| CC 96 / CC 97, selection complete | emit with `value` 0, `bits` 14 and flag `dataIncrement` / `dataDecrement`; data byte ignored |
 | CC 6, 38, 96, 97 without a complete selection | no assembled event (`dataWithoutParameter`+1) |
 | any other message | no effect |
 

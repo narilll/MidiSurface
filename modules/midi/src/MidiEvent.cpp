@@ -48,6 +48,14 @@ std::optional<Error> checkFlag(EventFlag flag, EventFlag allowed1, EventFlag all
     return rejected("midi.flags_invalid", "flags", "flag not allowed for this message kind");
 }
 
+// nrpn and rpn: the increment and decrement flags, and lsbPending on a 14-bit value (§5.2).
+std::optional<Error> checkParameterFlag(EventFlag flag, int bits) {
+    if (flag == EventFlag::lsbPending && bits == 14) {
+        return std::nullopt;
+    }
+    return checkFlag(flag, EventFlag::dataIncrement, EventFlag::dataDecrement);
+}
+
 // Parameters were range-checked by the caller, so the narrowing casts are exact.
 MidiEvent build(MessageKind kind, Channel ch, int index, int value, int bits,
                 EventFlag flag = EventFlag::none) {
@@ -79,10 +87,14 @@ MidiEvent::Made parameterMessage(MessageKind kind, Channel ch, int parameter, in
     if (auto err = firstError({checkChannel(ch), checkRange(parameter, 0, kMax14, "parameter")})) {
         return std::move(*err);
     }
-    if (auto err =
-            firstError({checkRange(value, 0, bits == 7 ? kMax7 : kMax14, "value"),
-                        checkFlag(flag, EventFlag::dataIncrement, EventFlag::dataDecrement)})) {
+    if (auto err = firstError({checkRange(value, 0, bits == 7 ? kMax7 : kMax14, "value"),
+                               checkParameterFlag(flag, bits)})) {
         return std::move(*err);
+    }
+    // an increment or decrement event carries no data value (MIDI_SPEC.md §5.2)
+    if ((flag == EventFlag::dataIncrement || flag == EventFlag::dataDecrement) && value != 0) {
+        return rejected("midi.value_out_of_range", "value",
+                        "an increment or decrement event carries value 0");
     }
     return build(kind, ch, parameter, value, bits, flag);
 }

@@ -15,16 +15,26 @@ namespace {
 constexpr Channel ch(int n) { return Channel{static_cast<std::uint8_t>(n)}; }
 constexpr std::uint8_t flag(EventFlag f) { return static_cast<std::uint8_t>(f); }
 
-// A rejected factory call: ErrorCategory::midi, a `midi.` code, and the offending field as path.
+// A rejected factory call: ErrorCategory::midi, its code, and the offending field as path.
 template <class R>
-void requireRejected(const R& r, const std::string& path) {
+void requireRejected(const R& r, const std::string& code, const std::string& path) {
     REQUIRE_FALSE(r.ok());
     CHECK(r.error().category == ErrorCategory::midi);
-    CHECK(r.error().code.rfind("midi.", 0) == 0);
+    CHECK(r.error().code == code);
     CHECK(r.error().path == path);
 }
 
 }  // namespace
+
+TEST_CASE("Channel 17 is rejected", "[unit][midi]") {
+    requireRejected(MidiEvent::noteOn(ch(17), 60, 100), "midi.channel_out_of_range", "channel");
+    requireRejected(MidiEvent::pitchBend(ch(17), 8192), "midi.channel_out_of_range", "channel");
+}
+
+TEST_CASE("cc number 128 is rejected", "[unit][midi]") {
+    requireRejected(MidiEvent::controlChange(ch(1), 128, 0), "midi.controller_out_of_range",
+                    "controller");
+}
 
 TEST_CASE("MidiEvent is trivially copyable", "[unit][midi]") {
     STATIC_REQUIRE(std::is_trivially_copyable_v<MidiEvent>);
@@ -47,12 +57,13 @@ TEST_CASE("noteOn builds an event and rejects invalid input", "[unit][midi]") {
 
     CHECK(MidiEvent::noteOn(ch(1), 0, 1).ok());
     CHECK(MidiEvent::noteOn(ch(16), 127, 1).ok());
-    requireRejected(MidiEvent::noteOn(ch(17), 60, 100), "channel");
-    requireRejected(MidiEvent::noteOn(ch(0), 60, 100), "channel");
-    requireRejected(MidiEvent::noteOn(ch(1), 128, 100), "note");
-    requireRejected(MidiEvent::noteOn(ch(1), -1, 100), "note");
-    requireRejected(MidiEvent::noteOn(ch(1), 60, 0), "velocity");  // velocity 0 is a noteOff
-    requireRejected(MidiEvent::noteOn(ch(1), 60, 128), "velocity");
+    requireRejected(MidiEvent::noteOn(ch(17), 60, 100), "midi.channel_out_of_range", "channel");
+    requireRejected(MidiEvent::noteOn(ch(0), 60, 100), "midi.channel_out_of_range", "channel");
+    requireRejected(MidiEvent::noteOn(ch(1), 128, 100), "midi.note_out_of_range", "note");
+    requireRejected(MidiEvent::noteOn(ch(1), -1, 100), "midi.note_out_of_range", "note");
+    requireRejected(MidiEvent::noteOn(ch(1), 60, 0), "midi.velocity_out_of_range",
+                    "velocity");  // velocity 0 is a noteOff
+    requireRejected(MidiEvent::noteOn(ch(1), 60, 128), "midi.velocity_out_of_range", "velocity");
 }
 
 TEST_CASE("noteOff builds an event and rejects invalid input", "[unit][midi]") {
@@ -65,10 +76,10 @@ TEST_CASE("noteOff builds an event and rejects invalid input", "[unit][midi]") {
     CHECK(r.value().bits == 7);
 
     CHECK(MidiEvent::noteOff(ch(1), 60, 0).ok());  // release velocity 0 is allowed
-    requireRejected(MidiEvent::noteOff(ch(17), 60, 64), "channel");
-    requireRejected(MidiEvent::noteOff(ch(1), 128, 64), "note");
-    requireRejected(MidiEvent::noteOff(ch(1), 60, 128), "velocity");
-    requireRejected(MidiEvent::noteOff(ch(1), 60, -1), "velocity");
+    requireRejected(MidiEvent::noteOff(ch(17), 60, 64), "midi.channel_out_of_range", "channel");
+    requireRejected(MidiEvent::noteOff(ch(1), 128, 64), "midi.note_out_of_range", "note");
+    requireRejected(MidiEvent::noteOff(ch(1), 60, 128), "midi.velocity_out_of_range", "velocity");
+    requireRejected(MidiEvent::noteOff(ch(1), 60, -1), "midi.velocity_out_of_range", "velocity");
 }
 
 TEST_CASE("polyPressure builds an event and rejects invalid input", "[unit][midi]") {
@@ -81,9 +92,10 @@ TEST_CASE("polyPressure builds an event and rejects invalid input", "[unit][midi
     CHECK(r.value().bits == 7);
 
     CHECK(MidiEvent::polyPressure(ch(3), 127, 127).ok());
-    requireRejected(MidiEvent::polyPressure(ch(0), 61, 1), "channel");
-    requireRejected(MidiEvent::polyPressure(ch(3), 128, 1), "note");
-    requireRejected(MidiEvent::polyPressure(ch(3), 61, 128), "pressure");
+    requireRejected(MidiEvent::polyPressure(ch(0), 61, 1), "midi.channel_out_of_range", "channel");
+    requireRejected(MidiEvent::polyPressure(ch(3), 128, 1), "midi.note_out_of_range", "note");
+    requireRejected(MidiEvent::polyPressure(ch(3), 61, 128), "midi.pressure_out_of_range",
+                    "pressure");
 }
 
 TEST_CASE("controlChange builds an event and rejects invalid input", "[unit][midi]") {
@@ -97,11 +109,14 @@ TEST_CASE("controlChange builds an event and rejects invalid input", "[unit][mid
 
     CHECK(MidiEvent::controlChange(ch(16), 127, 127).ok());
     CHECK(MidiEvent::controlChange(ch(1), 0, 0).ok());
-    requireRejected(MidiEvent::controlChange(ch(17), 7, 100), "channel");
-    requireRejected(MidiEvent::controlChange(ch(1), 128, 100), "controller");  // cc number 128
-    requireRejected(MidiEvent::controlChange(ch(1), -1, 100), "controller");
-    requireRejected(MidiEvent::controlChange(ch(1), 7, 128), "value");
-    requireRejected(MidiEvent::controlChange(ch(1), 7, -1), "value");
+    requireRejected(MidiEvent::controlChange(ch(17), 7, 100), "midi.channel_out_of_range",
+                    "channel");
+    requireRejected(MidiEvent::controlChange(ch(1), 128, 100), "midi.controller_out_of_range",
+                    "controller");  // cc number 128
+    requireRejected(MidiEvent::controlChange(ch(1), -1, 100), "midi.controller_out_of_range",
+                    "controller");
+    requireRejected(MidiEvent::controlChange(ch(1), 7, 128), "midi.value_out_of_range", "value");
+    requireRejected(MidiEvent::controlChange(ch(1), 7, -1), "midi.value_out_of_range", "value");
 }
 
 TEST_CASE("controlChange14 builds an event and rejects invalid input", "[unit][midi]") {
@@ -118,13 +133,19 @@ TEST_CASE("controlChange14 builds an event and rejects invalid input", "[unit][m
     REQUIRE(pending.ok());
     CHECK(pending.value().flags == flag(EventFlag::lsbPending));
 
-    requireRejected(MidiEvent::controlChange14(ch(17), 1, 0), "channel");
-    requireRejected(MidiEvent::controlChange14(ch(2), 32, 0), "controller");  // MSB is 0-31
-    requireRejected(MidiEvent::controlChange14(ch(2), -1, 0), "controller");
-    requireRejected(MidiEvent::controlChange14(ch(2), 1, 16384), "value");
-    requireRejected(MidiEvent::controlChange14(ch(2), 1, -1), "value");
-    requireRejected(MidiEvent::controlChange14(ch(2), 1, 0, EventFlag::dataIncrement), "flags");
-    requireRejected(MidiEvent::controlChange14(ch(2), 1, 0, EventFlag::truncated), "flags");
+    requireRejected(MidiEvent::controlChange14(ch(17), 1, 0), "midi.channel_out_of_range",
+                    "channel");
+    requireRejected(MidiEvent::controlChange14(ch(2), 32, 0), "midi.controller_out_of_range",
+                    "controller");  // MSB is 0-31
+    requireRejected(MidiEvent::controlChange14(ch(2), -1, 0), "midi.controller_out_of_range",
+                    "controller");
+    requireRejected(MidiEvent::controlChange14(ch(2), 1, 16384), "midi.value_out_of_range",
+                    "value");
+    requireRejected(MidiEvent::controlChange14(ch(2), 1, -1), "midi.value_out_of_range", "value");
+    requireRejected(MidiEvent::controlChange14(ch(2), 1, 0, EventFlag::dataIncrement),
+                    "midi.flags_invalid", "flags");
+    requireRejected(MidiEvent::controlChange14(ch(2), 1, 0, EventFlag::truncated),
+                    "midi.flags_invalid", "flags");
 }
 
 TEST_CASE("programChange builds an event and rejects invalid input", "[unit][midi]") {
@@ -137,9 +158,9 @@ TEST_CASE("programChange builds an event and rejects invalid input", "[unit][mid
     CHECK(r.value().bits == 7);
 
     CHECK(MidiEvent::programChange(ch(5), 0).ok());
-    requireRejected(MidiEvent::programChange(ch(0), 1), "channel");
-    requireRejected(MidiEvent::programChange(ch(5), 128), "program");
-    requireRejected(MidiEvent::programChange(ch(5), -1), "program");
+    requireRejected(MidiEvent::programChange(ch(0), 1), "midi.channel_out_of_range", "channel");
+    requireRejected(MidiEvent::programChange(ch(5), 128), "midi.program_out_of_range", "program");
+    requireRejected(MidiEvent::programChange(ch(5), -1), "midi.program_out_of_range", "program");
 }
 
 TEST_CASE("channelPressure builds an event and rejects invalid input", "[unit][midi]") {
@@ -151,9 +172,11 @@ TEST_CASE("channelPressure builds an event and rejects invalid input", "[unit][m
     CHECK(r.value().value == 99U);
     CHECK(r.value().bits == 7);
 
-    requireRejected(MidiEvent::channelPressure(ch(17), 1), "channel");
-    requireRejected(MidiEvent::channelPressure(ch(1), 128), "pressure");
-    requireRejected(MidiEvent::channelPressure(ch(1), -1), "pressure");
+    requireRejected(MidiEvent::channelPressure(ch(17), 1), "midi.channel_out_of_range", "channel");
+    requireRejected(MidiEvent::channelPressure(ch(1), 128), "midi.pressure_out_of_range",
+                    "pressure");
+    requireRejected(MidiEvent::channelPressure(ch(1), -1), "midi.pressure_out_of_range",
+                    "pressure");
 }
 
 TEST_CASE("pitch bend value keeps 14 bits", "[unit][midi]") {
@@ -170,9 +193,9 @@ TEST_CASE("pitch bend value keeps 14 bits", "[unit][midi]") {
     CHECK(top.value().channel.number == 16);
     CHECK(MidiEvent::pitchBend(ch(1), 0).ok());
 
-    requireRejected(MidiEvent::pitchBend(ch(17), 8192), "channel");
-    requireRejected(MidiEvent::pitchBend(ch(1), 16384), "value");
-    requireRejected(MidiEvent::pitchBend(ch(1), -1), "value");
+    requireRejected(MidiEvent::pitchBend(ch(17), 8192), "midi.channel_out_of_range", "channel");
+    requireRejected(MidiEvent::pitchBend(ch(1), 16384), "midi.value_out_of_range", "value");
+    requireRejected(MidiEvent::pitchBend(ch(1), -1), "midi.value_out_of_range", "value");
 }
 
 TEST_CASE("MidiEvent carries its bit depth", "[unit][midi]") {
@@ -207,39 +230,57 @@ void checkParameterFactoryBuilds(MessageKind kind, ParameterFactory make) {
     REQUIRE(fourteen.ok());
     CHECK(fourteen.value().value == 16383U);
 
-    const auto inc = make(ch(4), 5, 1, 7, EventFlag::dataIncrement);
+    const auto inc = make(ch(4), 5, 0, 14, EventFlag::dataIncrement);
     REQUIRE(inc.ok());
     CHECK(inc.value().flags == flag(EventFlag::dataIncrement));
-    CHECK(make(ch(4), 5, 1, 7, EventFlag::dataDecrement).ok());
+    CHECK(make(ch(4), 5, 0, 14, EventFlag::dataDecrement).ok());
+}
+
+// ASM-07: the event of CC 6 on a selected NRPN/RPN is 14-bit and carries lsbPending.
+void checkParameterFactoryLsbPending(ParameterFactory make) {
+    const auto pending = make(ch(1), 1029, 8960, 14, EventFlag::lsbPending);
+    REQUIRE(pending.ok());
+    CHECK(pending.value().flags == flag(EventFlag::lsbPending));
+    CHECK(pending.value().value == 8960U);
+    CHECK(pending.value().bits == 14);
 }
 
 void checkParameterFactoryRejects(ParameterFactory make) {
-    requireRejected(make(ch(0), 5, 1, 7, EventFlag::none), "channel");
-    requireRejected(make(ch(4), 16384, 1, 7, EventFlag::none), "parameter");
-    requireRejected(make(ch(4), -1, 1, 7, EventFlag::none), "parameter");
-    requireRejected(make(ch(4), 5, 128, 7, EventFlag::none), "value");  // 7-bit limit
-    requireRejected(make(ch(4), 5, 16384, 14, EventFlag::none), "value");
-    requireRejected(make(ch(4), 5, -1, 14, EventFlag::none), "value");
-    requireRejected(make(ch(4), 5, 1, 8, EventFlag::none), "bits");
-    requireRejected(make(ch(4), 5, 1, 32, EventFlag::none), "bits");
-    requireRejected(make(ch(4), 5, 1, 7, EventFlag::lsbPending), "flags");
-    requireRejected(make(ch(4), 5, 1, 7, EventFlag::truncated), "flags");
+    requireRejected(make(ch(0), 5, 1, 7, EventFlag::none), "midi.channel_out_of_range", "channel");
+    requireRejected(make(ch(4), 16384, 1, 7, EventFlag::none), "midi.parameter_out_of_range",
+                    "parameter");
+    requireRejected(make(ch(4), -1, 1, 7, EventFlag::none), "midi.parameter_out_of_range",
+                    "parameter");
+    requireRejected(make(ch(4), 5, 128, 7, EventFlag::none), "midi.value_out_of_range",
+                    "value");  // 7-bit limit
+    requireRejected(make(ch(4), 5, 16384, 14, EventFlag::none), "midi.value_out_of_range", "value");
+    requireRejected(make(ch(4), 5, -1, 14, EventFlag::none), "midi.value_out_of_range", "value");
+    requireRejected(make(ch(4), 5, 1, 8, EventFlag::none), "midi.bits_invalid", "bits");
+    requireRejected(make(ch(4), 5, 1, 32, EventFlag::none), "midi.bits_invalid", "bits");
+    requireRejected(make(ch(4), 5, 1, 7, EventFlag::lsbPending), "midi.flags_invalid", "flags");
+    requireRejected(make(ch(4), 5, 1, 14, EventFlag::dataIncrement), "midi.value_out_of_range",
+                    "value");
+    requireRejected(make(ch(4), 5, 1, 7, EventFlag::dataDecrement), "midi.value_out_of_range",
+                    "value");
+    requireRejected(make(ch(4), 5, 1, 7, EventFlag::truncated), "midi.flags_invalid", "flags");
 }
 
 }  // namespace
 
 TEST_CASE("nrpn builds an event and rejects invalid input", "[unit][midi]") {
     checkParameterFactoryBuilds(MessageKind::nrpn, &MidiEvent::nrpn);
+    checkParameterFactoryLsbPending(&MidiEvent::nrpn);
     checkParameterFactoryRejects(&MidiEvent::nrpn);
 }
 
 TEST_CASE("rpn builds an event and rejects invalid input", "[unit][midi]") {
     checkParameterFactoryBuilds(MessageKind::rpn, &MidiEvent::rpn);
+    checkParameterFactoryLsbPending(&MidiEvent::rpn);
     checkParameterFactoryRejects(&MidiEvent::rpn);
 }
 
 TEST_CASE("sysEx builds an event", "[unit][midi]") {
-    const std::vector<std::uint8_t> bytes{0x7E, 0x00, 0x09, 0x01};
+    const std::vector<std::uint8_t> bytes{0x7E, 0x00, 0x09, 0x7F};
 
     const auto r = MidiEvent::sysEx(bytes.data(), 4, 4);
     REQUIRE(r.ok());
@@ -274,14 +315,15 @@ TEST_CASE("sysEx marks a longer received message as truncated", "[unit][midi]") 
 TEST_CASE("sysEx rejects invalid input", "[unit][midi]") {
     const std::vector<std::uint8_t> bytes{0x7E, 0x00, 0x09, 0x01};
     const std::vector<std::uint8_t> over(kSysExMaxBytes + 1, 0x01);
-    requireRejected(MidiEvent::sysEx(over.data(), kSysExMaxBytes + 1, kSysExMaxBytes + 1), "size");
-    requireRejected(MidiEvent::sysEx(bytes.data(), 4, 3), "totalSize");
-    requireRejected(MidiEvent::sysEx(nullptr, 1, 1), "data");
+    requireRejected(MidiEvent::sysEx(over.data(), kSysExMaxBytes + 1, kSysExMaxBytes + 1),
+                    "midi.size_out_of_range", "size");
+    requireRejected(MidiEvent::sysEx(bytes.data(), 4, 3), "midi.total_size_invalid", "totalSize");
+    requireRejected(MidiEvent::sysEx(nullptr, 1, 1), "midi.data_missing", "data");
 
     const std::vector<std::uint8_t> bad{0x01, 0x80};
-    requireRejected(MidiEvent::sysEx(bad.data(), 2, 2), "data");
+    requireRejected(MidiEvent::sysEx(bad.data(), 2, 2), "midi.data_not_7bit", "data");
     const std::vector<std::uint8_t> eox{0x01, 0xF7};
-    requireRejected(MidiEvent::sysEx(eox.data(), 2, 2), "data");
+    requireRejected(MidiEvent::sysEx(eox.data(), 2, 2), "midi.data_not_7bit", "data");
 }
 
 TEST_CASE("realtime builds an event and rejects invalid input", "[unit][midi]") {
@@ -295,6 +337,6 @@ TEST_CASE("realtime builds an event and rejects invalid input", "[unit][midi]") 
         CHECK(r.value().bits == 7);
     }
     for (const int status : {0xF9, 0xFD, 0xF7, 0x90, 0x00, 0x100, -1}) {
-        requireRejected(MidiEvent::realtime(status), "status");
+        requireRejected(MidiEvent::realtime(status), "midi.status_invalid", "status");
     }
 }
