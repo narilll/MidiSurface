@@ -1,0 +1,326 @@
+#include "ms/storage/CodecStages.h"
+#include "ms/storage/FileProjectRepository.h"
+#include "ms/storage/ProjectCodec.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+using namespace ms;
+using namespace ms::storage;
+namespace fs = std::filesystem;
+
+namespace {
+
+std::string readAll(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+std::string example(const char* name) {
+    const fs::path docs =
+        fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path() / "docs" /
+        "examples" / name;
+    return readAll(docs);
+}
+
+// Hand-written definitions until the real registry (WP-05) is merged.
+registry::ControlTypeRegistry testRegistry() {
+    registry::ControlTypeRegistry r;
+    const auto add = [&](const char* id, std::vector<registry::ValueChannelDecl> ch,
+                         bool container) {
+        registry::ControlTypeDefinition d;
+        d.id = id;
+        d.channels = std::move(ch);
+        d.container = container;
+        d.touch = !ch.empty();
+        REQUIRE(r.add(std::move(d)).ok());
+    };
+    add("knob", {{"value", registry::ChannelKind::continuous}}, false);
+    add("fader", {{"value", registry::ChannelKind::continuous}}, false);
+    add("button", {{"value", registry::ChannelKind::binary}}, false);
+    add("xyPad",
+        {{"x", registry::ChannelKind::continuous}, {"y", registry::ChannelKind::continuous}},
+        false);
+    add("drumPad", {{"value", registry::ChannelKind::gate}}, false);
+    add("label", {}, false);
+    add("group", {}, true);
+    return r;
+}
+
+std::string replaced(std::string text, const std::string& from, const std::string& to) {
+    const auto pos = text.find(from);
+    REQUIRE(pos != std::string::npos);
+    text.replace(pos, from.size(), to);
+    return text;
+}
+
+// The first issue of a failed structural decode.
+foundation::ValidationIssue firstIssue(const std::string& json) {
+    auto r = decodeStructural(json);
+    REQUIRE_FALSE(r.ok());
+    REQUIRE_FALSE(r.error().issues.empty());
+    return r.error().issues.front();
+}
+
+struct TempDir {
+    fs::path path = fs::temp_directory_path() /
+                    ("ms-storage-test-" +
+                     std::to_string(std::hash<std::string>{}(__TIME__ + std::to_string(rand()))));
+    TempDir() { fs::create_directories(path); }
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("storage: decode structural reads both examples", "[unit][storage]") {
+    auto minimal = decodeStructural(example("minimal.midisurface"));
+    REQUIRE(minimal.ok());
+    CHECK(minimal.value().id.value() == "minimal");
+    CHECK(minimal.value().pages.at(0).controls.at(0).bindings.at(0).id.value() == "cc74");
+
+    auto mixer = decodeStructural(example("mixer.midisurface"));
+    REQUIRE(mixer.ok());
+    CHECK(mixer.value().meta.name == "Mixer");
+    CHECK_FALSE(mixer.value().pages.at(0).controls.empty());
+    CHECK(mixer.value().presets.size() == 1);
+}
+
+TEST_CASE("storage: encode round trip is byte for byte", "[unit][storage]") {
+    const auto types = testRegistry();
+    for (const char* name : {"minimal.midisurface", "mixer.midisurface"}) {
+        const auto text = example(name);
+        auto p = decodeStructural(text);
+        REQUIRE(p.ok());
+        CHECK(ProjectCodec::encode(p.value(), types) == text);
+    }
+}
+
+TEST_CASE("storage: props keep integers and doubles apart", "[unit][storage]") {
+    const auto types = testRegistry();
+    auto text = replaced(
+        example("minimal.midisurface"), "\"props\": {}",
+        "\"props\": {\n            \"steps\": 5,\n            \"ratio\": 1.0,\n            "
+        "\"small\": 0.5,\n            \"on\": true,\n            \"label\": \"Cut\"\n          }");
+    auto p = decodeStructural(text);
+    REQUIRE(p.ok());
+    const auto& props = p.value().pages.at(0).controls.at(0).props;
+    CHECK(std::holds_alternative<std::int64_t>(*props.find("steps")));
+    CHECK(std::holds_alternative<double>(*props.find("ratio")));
+    CHECK(ProjectCodec::encode(p.value(), types) == text);
+}
+
+TEST_CASE("storage: stage 0 codes", "[unit][storage]") {
+    CHECK(firstIssue("{ not json").code == "E_JSON_SYNTAX");
+    CHECK(firstIssue("[]").code == "E_NOT_A_PROJECT");
+    CHECK(firstIssue("{\"format\":\"other\",\"schemaVersion\":1}").code == "E_NOT_A_PROJECT");
+    CHECK(firstIssue("{\"format\":\"midisurface.project\"}").code == "E_VERSION_INVALID");
+    CHECK(firstIssue("{\"format\":\"midisurface.project\",\"schemaVersion\":0}").code ==
+          "E_VERSION_INVALID");
+    CHECK(firstIssue("{\"format\":\"midisurface.project\",\"schemaVersion\":2}").code ==
+          "E_VERSION_NEWER");
+
+    auto r = ProjectCodec::decode("{ nope", testRegistry());
+    REQUIRE_FALSE(r.ok());
+    CHECK(r.error().category == foundation::ErrorCategory::validation);
+    CHECK(r.error().code == "E_JSON_SYNTAX");
+}
+
+TEST_CASE("storage: stage 1 codes carry JSON pointers", "[unit][storage]") {
+    const auto base = example("minimal.midisurface");
+
+    auto i = firstIssue(replaced(base, "\"name\": \"Minimal\"", "\"nom\": \"Minimal\""));
+    CHECK((i.code == "E_UNKNOWN_KEY" || i.code == "E_REQUIRED"));
+    {
+        auto r = decodeStructural(replaced(base, "\"name\": \"Minimal\"", "\"nom\": \"Minimal\""));
+        REQUIRE_FALSE(r.ok());
+        bool unknown = false;
+        bool required = false;
+        for (const auto& is : r.error().issues) {
+            unknown |= is.code == "E_UNKNOWN_KEY" && is.path == "/meta/nom";
+            required |= is.code == "E_REQUIRED" && is.path == "/meta/name";
+        }
+        CHECK(unknown);
+        CHECK(required);
+    }
+
+    i = firstIssue(replaced(base, "\"channel\": 1", "\"channel\": \"1\""));
+    CHECK(i.code == "E_TYPE");
+    CHECK(i.path == "/defaults/channel");
+
+    i = firstIssue(replaced(base, "\"channel\": 1", "\"channel\": 17"));
+    CHECK(i.code == "E_RANGE");
+    CHECK(i.path == "/defaults/channel");
+
+    i = firstIssue(replaced(base, "\"channel\": 1", "\"channel\": 1.5"));
+    CHECK(i.code == "E_TYPE");
+
+    i = firstIssue(replaced(base, "\"controller\": 74", "\"controller\": 128"));
+    CHECK(i.code == "E_RANGE");
+    CHECK(i.path == "/pages/0/controls/0/bindings/0/message/controller");
+
+    i = firstIssue(replaced(base, "\"style\": {}", "\"style\": { \"glow\": true }"));
+    CHECK(i.code == "E_UNKNOWN_KEY");
+    CHECK(i.path == "/pages/0/controls/0/style/glow");
+
+    i = firstIssue(replaced(base, "\"direction\": \"out\"", "\"direction\": \"up\""));
+    CHECK(i.code == "E_ENUM");
+
+    i = firstIssue(replaced(base, "\"id\": \"minimal\"", "\"id\": \"has space\""));
+    CHECK(i.code == "E_PATTERN");
+
+    i = firstIssue(replaced(base, "\"type\": \"knob\"", "\"type\": \"Knob\""));
+    CHECK(i.code == "E_PATTERN");
+
+    i = firstIssue(replaced(base, "\"size\": 8", "\"size\": 7"));
+    CHECK(i.code == "E_ENUM");
+}
+
+TEST_CASE("storage: V1 messages and fields are refused", "[unit][storage]") {
+    const auto base = example("minimal.midisurface");
+    auto i = firstIssue(replaced(base, "\"type\": \"cc\",", "\"type\": \"cc14\","));
+    CHECK(i.code == "E_MESSAGE_NOT_SUPPORTED");
+    CHECK(i.path == "/pages/0/controls/0/bindings/0/message/type");
+
+    i = firstIssue(replaced(base, "\"type\": \"cc\",", "\"type\": \"wobble\","));
+    CHECK(i.code == "E_UNKNOWN_MESSAGE_TYPE");
+
+    i = firstIssue(replaced(base, "\"direction\": \"out\",",
+                            "\"direction\": \"out\",\n              \"maxRate\": 50,"));
+    CHECK(i.code == "E_FEATURE_NOT_SUPPORTED");
+    CHECK(i.path == "/pages/0/controls/0/bindings/0/maxRate");
+}
+
+TEST_CASE("storage: issues are capped at 100", "[unit][storage]") {
+    std::string controls;
+    for (int n = 0; n < 150; ++n) {
+        controls +=
+            std::string(n == 0 ? "" : ",") + "{\"type\":\"knob\",\"name\":\"k\"}";  // id missing
+    }
+    const std::string json = replaced(example("minimal.midisurface"), "\"controls\": [",
+                                      "\"controls\": [" + controls + ",");
+    auto r = decodeStructural(json);
+    REQUIRE_FALSE(r.ok());
+    CHECK(r.error().issues.size() == 100);
+}
+
+TEST_CASE("storage: group nesting beyond 8 is refused without recursing forever",
+          "[unit][storage]") {
+    std::string nested = "{\"id\":\"g\",\"type\":\"group\",\"name\":\"g\",\"children\":[";
+    std::string tail;
+    for (int d = 0; d < 20; ++d) {
+        nested += "{\"id\":\"g" + std::to_string(d) +
+                  "\",\"type\":\"group\",\"name\":\"g\",\"children\":[";
+        tail += "]}";
+    }
+    nested += tail + "]}";
+    auto r = decodeStructural(replaced(example("minimal.midisurface"), "\"controls\": [",
+                                       "\"controls\": [" + nested + ","));
+    REQUIRE_FALSE(r.ok());
+    CHECK(r.error().issues.front().code == "E_NESTING_TOO_DEEP");
+}
+
+TEST_CASE("storage: repository saves atomically and lists", "[unit][storage]") {
+    TempDir dir;
+    const auto types = testRegistry();
+    FileProjectRepository repo(dir.path, types);
+    auto p = decodeStructural(example("minimal.midisurface"));
+    REQUIRE(p.ok());
+
+    REQUIRE(repo.save(p.value()).ok());
+    CHECK(fs::exists(dir.path / "minimal.midisurface"));
+    CHECK_FALSE(fs::exists(dir.path / "minimal.midisurface.tmp"));
+
+    // unreadable and foreign files are skipped
+    std::ofstream(dir.path / "broken.midisurface") << "{ nope";
+    std::ofstream(dir.path / "notes.txt") << "hello";
+
+    auto list = repo.list();
+    REQUIRE(list.ok());
+    REQUIRE(list.value().size() == 1);
+    CHECK(list.value()[0].id.value() == "minimal");
+    CHECK(list.value()[0].name == "Minimal");
+    REQUIRE(list.value()[0].modifiedAt.has_value());  // stamped by save
+    CHECK(list.value()[0].modifiedAt->back() == 'Z');
+
+    REQUIRE(repo.remove(p.value().id).ok());
+    CHECK_FALSE(fs::exists(dir.path / "minimal.midisurface"));
+    CHECK_FALSE(repo.remove(p.value().id).ok());
+}
+
+TEST_CASE("storage: repository refuses ids that are not file names", "[unit][storage]") {
+    TempDir dir;
+    const auto types = testRegistry();
+    FileProjectRepository repo(dir.path, types);
+    auto p = decodeStructural(example("minimal.midisurface"));
+    REQUIRE(p.ok());
+    auto bad = p.value();
+    bad.id = model::ProjectId("../evil");
+    auto r = repo.save(bad);
+    REQUIRE_FALSE(r.ok());
+    CHECK(r.error().code == "storage.invalid_id");
+    CHECK_FALSE(repo.load(bad.id).ok());
+    CHECK_FALSE(repo.remove(bad.id).ok());
+}
+
+TEST_CASE("storage: load reports a missing file", "[unit][storage]") {
+    TempDir dir;
+    const auto types = testRegistry();
+    FileProjectRepository repo(dir.path, types);
+    auto r = repo.load(model::ProjectId("nope"));
+    REQUIRE_FALSE(r.ok());
+    CHECK(r.error().category == foundation::ErrorCategory::io);
+}
+
+// ---- the full pipeline needs model::validateProject and registry::validate (WP-03)
+
+TEST_CASE("storage: decode runs the full pipeline on both examples",
+          "[unit][storage][.pending][needs:WP-03]") {
+    const auto types = testRegistry();
+    for (const char* name : {"minimal.midisurface", "mixer.midisurface"}) {
+        auto r = ProjectCodec::decode(example(name), types);
+        INFO(name);
+        REQUIRE(r.ok());
+        CHECK(r.value().project.pages.size() >= 1);
+    }
+}
+
+TEST_CASE("storage: decode returns cross-reference issues from the model",
+          "[unit][storage][.pending][needs:WP-03]") {
+    const auto types = testRegistry();
+    auto r = ProjectCodec::decode(
+        replaced(example("minimal.midisurface"), "\"port\": \"main\"", "\"port\": \"gone\""),
+        types);
+    REQUIRE_FALSE(r.ok());
+    CHECK(r.error().issues.front().code == "E_REF_PORT");
+    CHECK(r.error().issues.front().path == "/defaults/port");
+}
+
+TEST_CASE("storage: decode rejects a control type that is not registered",
+          "[unit][storage][.pending][needs:WP-03]") {
+    registry::ControlTypeRegistry empty;
+    auto r = ProjectCodec::decode(example("minimal.midisurface"), empty);
+    REQUIRE_FALSE(r.ok());
+    CHECK(r.error().issues.front().code == "E_TYPE_NOT_SUPPORTED");
+}
+
+TEST_CASE("storage: repository save then load round trips",
+          "[unit][storage][.pending][needs:WP-03]") {
+    TempDir dir;
+    const auto types = testRegistry();
+    FileProjectRepository repo(dir.path, types);
+    auto p = decodeStructural(example("mixer.midisurface"));
+    REQUIRE(p.ok());
+    REQUIRE(repo.save(p.value()).ok());
+    auto loaded = repo.load(p.value().id);
+    REQUIRE(loaded.ok());
+    CHECK(loaded.value().project.pages.size() == p.value().pages.size());
+}
