@@ -62,6 +62,7 @@ FileProjectRepository::FileProjectRepository(std::filesystem::path directory,
 foundation::Result<std::vector<ProjectSummary>> FileProjectRepository::list() {
     std::error_code ec;
     std::vector<ProjectSummary> out;
+    std::vector<std::pair<fs::path, fs::path>> adopt;  // renamed after the iteration
     for (fs::directory_iterator it(directory_, ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file(ec) || it->path().extension() != ".midisurface")
             continue;
@@ -73,10 +74,23 @@ foundation::Result<std::vector<ProjectSummary>> FileProjectRepository::list() {
         if (!project.ok())
             continue;
         const auto& p = project.value();
+        if (it->path().stem() != p.id.value()) {
+            // A file copied in by hand under another name: load and save use <id>.midisurface
+            // (DATA_MODEL.md §1), so it is adopted under that name; one already there wins.
+            const auto target = directory_ / (p.id.value() + ".midisurface");
+            std::error_code probe;
+            if (!safeId(p.id.value()) || fs::exists(target, probe))
+                continue;
+            adopt.emplace_back(it->path(), target);
+        }
         out.push_back({p.id, p.meta.name, p.meta.modifiedAt});
     }
     if (ec)
         return ioError("storage.io.list_failed", "cannot list the projects directory", directory_);
+    for (const auto& [from, to] : adopt) {
+        std::error_code ignore;  // ponytail: a failed rename only makes that item fail to open
+        fs::rename(from, to, ignore);
+    }
     std::sort(out.begin(), out.end(), [](const ProjectSummary& a, const ProjectSummary& b) {
         return a.name != b.name ? a.name < b.name : a.id < b.id;
     });

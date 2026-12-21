@@ -256,6 +256,28 @@ TEST_CASE("storage: repository saves atomically and lists", "[unit][storage]") {
     CHECK_FALSE(repo.remove(p.value().id).ok());
 }
 
+TEST_CASE("storage: a file copied in under another name is listed, opened and adopted",
+          "[unit][storage]") {
+    TempDir dir;
+    const auto types = testRegistry();
+    FileProjectRepository repo(dir.path, types);
+    std::ofstream(dir.path / "copied.midisurface") << example("minimal.midisurface");
+
+    auto list = repo.list();
+    REQUIRE(list.ok());
+    REQUIRE(list.value().size() == 1);
+    CHECK(list.value()[0].id.value() == "minimal");
+    CHECK(fs::exists(dir.path / "minimal.midisurface"));
+    CHECK_FALSE(fs::exists(dir.path / "copied.midisurface"));
+    CHECK(repo.load(list.value()[0].id).ok());
+
+    // a second copy of an id already in the library is not listed twice
+    std::ofstream(dir.path / "again.midisurface") << example("minimal.midisurface");
+    auto again = repo.list();
+    REQUIRE(again.ok());
+    CHECK(again.value().size() == 1);
+}
+
 TEST_CASE("storage: repository refuses ids that are not file names", "[unit][storage]") {
     TempDir dir;
     const auto types = testRegistry();
