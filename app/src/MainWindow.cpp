@@ -49,6 +49,7 @@ MainWindow::~MainWindow() {
 // Screenshot hook for the simulator, which has no input tool here (debug builds only):
 // MS_DEBUG_START=edit|performance opens the first project in that mode, MS_DEBUG_SELECT=1 then
 // selects all, MS_DEBUG_PAGE=n shows page n (0-based, with MS_DEBUG_START),
+// MS_DEBUG_TAP=x,y taps the window at that point (e.g. selects one control),
 // MS_DEBUG_PANEL=connections opens Connections, MS_DEBUG_SIZE=WxH sizes the macOS window,
 // MS_DEBUG_SNAPSHOT=<file.png> writes the window content 3 s after start (the window may be off
 // screen). Pass them with SIMCTL_CHILD_ on `xcrun simctl launch`.
@@ -73,12 +74,16 @@ void MainWindow::debugStart() {
     }
     juce::Timer::callAfterDelay(1500, [safe = juce::Component::SafePointer<MainWindow>(this),
                                        select = env("MS_DEBUG_SELECT"),
-                                       panel = env("MS_DEBUG_PANEL")] {
+                                       panel = env("MS_DEBUG_PANEL"), tap = env("MS_DEBUG_TAP")] {
         if (safe == nullptr || safe->root_ == nullptr) {
             return;
         }
         if (select.isNotEmpty()) {
             safe->root_->debugKey(juce::KeyPress('A', juce::ModifierKeys::commandModifier, 0));
+        }
+        if (tap.isNotEmpty()) {
+            safe->root_->debugTap({tap.upToFirstOccurrenceOf(",", false, false).getFloatValue(),
+                                   tap.fromFirstOccurrenceOf(",", false, false).getFloatValue()});
         }
         if (panel == "connections") {
             safe->root_->debugKey(juce::KeyPress(
@@ -165,6 +170,32 @@ void MainWindow::Root::debugKey(const juce::KeyPress& key) {
     if (view_ != nullptr) {
         view_->keyPressed(key);
     }
+}
+
+void MainWindow::Root::debugTap(juce::Point<float> p) {
+    auto* target = getComponentAt(p.toInt());
+    if (target == nullptr) {
+        return;
+    }
+    const auto local = target->getLocalPoint(this, p);
+    const auto now = juce::Time::getCurrentTime();
+    const juce::MouseEvent e{juce::Desktop::getInstance().getMainMouseSource(),
+                             local,
+                             {},
+                             juce::MouseInputSource::defaultPressure,
+                             juce::MouseInputSource::defaultOrientation,
+                             juce::MouseInputSource::defaultRotation,
+                             juce::MouseInputSource::defaultTiltX,
+                             juce::MouseInputSource::defaultTiltY,
+                             target,
+                             target,
+                             now,
+                             local,
+                             now,
+                             1,
+                             false};
+    target->mouseDown(e);
+    target->mouseUp(e);
 }
 
 void MainWindow::Root::resized() {

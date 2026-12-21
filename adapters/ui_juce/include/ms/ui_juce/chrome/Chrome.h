@@ -54,6 +54,23 @@ void paintStripTab(juce::Graphics& g, const design::ResolvedTheme& theme, juce::
 void paintLinkStatus(juce::Graphics& g, const design::ResolvedTheme& theme, juce::Rectangle<int> r,
                      const char* dotToken, const juce::String& text, const char* textToken,
                      bool outActive, bool inActive);
+// The connection status as a button (library header, editor strip): paintLinkStatus, a pressed
+// body while down; a tap opens Connections (the owner's onClick).
+class LinkStatusButton final : public juce::Button {
+public:
+    explicit LinkStatusButton(const design::ResolvedTheme& theme);
+    // Repaints only on a change.
+    void set(const char* dotToken, juce::String text, bool outActive, bool inActive);
+    [[nodiscard]] int bestWidth() const;
+    void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
+
+private:
+    const design::ResolvedTheme& theme_;
+    const char* dot_ = "color.text.tertiary";
+    juce::String text_;
+    bool out_ = false, in_ = false;
+};
+
 // Recent MIDI activity of the facade's counters, for the ▲▼ marks: lit for
 // motion.duration.activity after a counter moved. Thread: main.
 class ActivityLamps {

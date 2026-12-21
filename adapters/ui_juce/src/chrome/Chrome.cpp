@@ -145,6 +145,33 @@ void paintLinkStatus(juce::Graphics& g, const design::ResolvedTheme& theme, juce
     g.drawText(down, marks.removeFromRight(mark), juce::Justification::centred, false);
 }
 
+LinkStatusButton::LinkStatusButton(const design::ResolvedTheme& theme)
+    : juce::Button("Connections"), theme_(theme) {}
+
+void LinkStatusButton::set(const char* dotToken, juce::String text, bool outActive, bool inActive) {
+    if (dotToken != dot_ || text != text_ || outActive != out_ || inActive != in_) {
+        dot_ = dotToken;
+        text_ = std::move(text);
+        out_ = outActive;
+        in_ = inActive;
+        repaint();
+    }
+}
+
+int LinkStatusButton::bestWidth() const {
+    return linkStatusWidth(theme_, text_) + juce::roundToInt(2 * theme_.number("space.1"));
+}
+
+void LinkStatusButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
+    if (highlighted || down) {
+        g.setColour(toColour(theme_.colour("color.surface.pressed")));
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), theme_.number("radius.sm"));
+    }
+    paintLinkStatus(g, theme_,
+                    getLocalBounds().reduced(juce::roundToInt(theme_.number("space.1")), 0), dot_,
+                    text_, "color.text.secondary", out_, in_);
+}
+
 bool ActivityLamps::update(std::uint64_t out, std::uint64_t in, double nowMs, double holdMs) {
     if (out != lastOut_) {
         lastOut_ = out;

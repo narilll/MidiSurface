@@ -26,10 +26,12 @@ struct PaletteItem {
     std::string icon;   // "ctl.*" icon id (DESIGN_SYSTEM.md §10.2)
     model::PropertyBag props;
     model::Style style;
+    std::string section;  // palette group legend: "CONTINUOUS", "TRIGGERS", "NOTES", "LAYOUT"
     friend bool operator==(const PaletteItem&, const PaletteItem&) = default;
 };
 
-// The fixed tile order; a tile whose type is not registered is skipped. Thread: main.
+// The fixed tile order, grouped by section; a tile whose type is not registered is skipped.
+// Thread: main.
 [[nodiscard]] std::vector<PaletteItem> paletteItems(const registry::ControlTypeRegistry& types);
 
 // Selection overlay in viewport pt.

@@ -43,7 +43,8 @@ private:
         explicit Root(ui_juce::UiDeps deps);
         void setView(std::unique_ptr<juce::Component> view);
         void resized() override;
-        void debugKey(const juce::KeyPress& key);  // the debug screenshot hook
+        void debugKey(const juce::KeyPress& key);  // the debug screenshot hooks
+        void debugTap(juce::Point<float> p);
 
     private:
         std::unique_ptr<juce::Component> view_;

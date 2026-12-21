@@ -55,7 +55,9 @@ TEST_CASE("design: component, type, space, radius, stroke and motion tokens", "[
     CHECK(t.hasNumber("component.knob.capDotExtra") == false);
     CHECK(t.number("component.xyPad.puckDiameter") == 28.F);
     CHECK(t.number("component.group.titleRowHeight") == 24.F);
-    CHECK(t.number("component.chrome.inspectorWidth") == 320.F);
+    CHECK(t.number("component.chrome.inspectorWidth") == 300.F);  // the Night Desk side panel
+    CHECK(t.number("component.chrome.stripHeight") == 56.F);
+    CHECK(t.number("motion.duration.scribbleHold") == 1500.F);
     CHECK(t.number("component.chrome.endpointLabelWidth") == 72.F);
     CHECK(t.number("component.editor.gridDotAlpha") == 0.35F);
     CHECK(t.number("motion.duration.longPress") == 500.F);

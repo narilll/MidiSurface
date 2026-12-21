@@ -5,6 +5,7 @@
 #include "PaletteIcons.h"
 #include "library/ExportFile.h"
 
+#include "ms/model/Operations.h"
 #include "ms/presentation/chrome/Chrome.h"
 #include "ms/presentation/editor/BindingEditorModel.h"
 #include "ms/presentation/editor/EditorCanvasModel.h"
@@ -203,38 +204,41 @@ public:
         std::function<void()> tap;
     };
     PaletteTile(const design::ResolvedTheme& theme, std::string title, std::string icon,
-                Hooks hooks)
+                std::string section, Hooks hooks)
         : theme_(theme), title_(std::move(title)), icon_(std::move(icon)),
-          hooks_(std::move(hooks)) {}
+          section_(std::move(section)), hooks_(std::move(hooks)) {}
 
+    [[nodiscard]] const std::string& section() const { return section_; }
+
+    // A cell of the ruled matrix (the list draws the rules): the miniature control above its
+    // caps caption (§12.2); pressed while held.
     void paint(juce::Graphics& g) override {
-        const auto r = getLocalBounds().toFloat().reduced(0.5F);
-        g.setColour(col(theme_, "color.surface.raised"));
-        g.fillRoundedRectangle(r, estyle::num(theme_, "radius.lg"));
-        g.setColour(col(theme_, "color.border.subtle"));
-        g.drawRoundedRectangle(r, estyle::num(theme_, "radius.lg"),
-                               estyle::num(theme_, "stroke.hairline"));
-        // §12.2: the icon centred above its caption, the pair centred in the tile.
+        if (isMouseButtonDown()) {
+            g.setColour(col(theme_, "color.surface.pressed"));
+            g.fillRect(getLocalBounds());
+        }
         const auto icon = estyle::num(theme_, "component.chrome.paletteIcon");
-        const auto captionSize = estyle::num(theme_, "type.size.2xs");
-        const auto captionH = std::ceil(captionSize * 2.4F);  // room for two lines
-        const auto gap = estyle::num(theme_, "space.1");
+        const auto caption = legendFont(theme_, "type.size.2xs");
+        const auto captionH = std::ceil(caption.getHeight());
+        const auto gap = estyle::num(theme_, "space.2");
         const auto top =
             std::max(gap, (static_cast<float>(getHeight()) - icon - gap - captionH) / 2);
-        const auto secondary = col(theme_, "color.text.secondary");
-        estyle::drawPaletteIcon(g, icon_,
-                                {(static_cast<float>(getWidth()) - icon) / 2, top, icon, icon},
-                                secondary, estyle::num(theme_, "stroke.regular"));
-        g.setColour(secondary);
-        g.setFont(estyle::font(theme_, "type.size.2xs"));
+        estyle::drawPaletteIcon(
+            g, icon_, {(static_cast<float>(getWidth()) - icon) / 2, top, icon, icon},
+            col(theme_, "color.text.secondary"), estyle::num(theme_, "stroke.regular"));
+        g.setColour(col(theme_, "color.text.primary"));
+        g.setFont(caption);
         g.drawFittedText(
-            title_,
+            juce::String::fromUTF8(title_.c_str()).toUpperCase(),
             juce::Rectangle<float>{0, top + icon + gap, static_cast<float>(getWidth()), captionH}
-                .reduced(gap, 0)
+                .reduced(estyle::num(theme_, "space.1"), 0)
                 .toNearestInt(),
-            juce::Justification::centredTop, 2);
+            juce::Justification::centredTop, 1, 0.8F);
     }
-    void mouseDown(const juce::MouseEvent& /*event*/) override { dragging_ = false; }
+    void mouseDown(const juce::MouseEvent& /*event*/) override {
+        dragging_ = false;
+        repaint();
+    }
     void mouseDrag(const juce::MouseEvent& e) override {
         if (dragging_ || e.getDistanceFromDragStart() > kTileDragSlop) {
             dragging_ = true;
@@ -248,12 +252,14 @@ public:
             hooks_.tap();
         }
         dragging_ = false;
+        repaint();
     }
 
 private:
     const design::ResolvedTheme& theme_;
     std::string title_;
     std::string icon_;
+    std::string section_;
     Hooks hooks_;
     bool dragging_ = false;
 };
@@ -301,6 +307,60 @@ public:
     }
 };
 
+// MIDI LEARN (§12.3): a dashed outline and caps legend in color.state.learnArmed.
+class LearnButton : public juce::TextButton {
+public:
+    LearnButton(const design::ResolvedTheme& theme, const juce::String& text)
+        : juce::TextButton(text), theme_(theme) {}
+    void paintButton(juce::Graphics& g, bool highlighted, bool down) override {
+        const auto violet = col(theme_, "color.state.learnArmed");
+        if (highlighted || down) {
+            g.setColour(col(theme_, "color.surface.pressed"));
+            g.fillRect(getLocalBounds());
+        }
+        juce::Path outline;
+        outline.addRectangle(getLocalBounds().toFloat().reduced(0.5F));
+        juce::Path dashed;
+        const std::array<float, 2> dash{estyle::num(theme_, "space.1"),
+                                        estyle::num(theme_, "space.half") + 1};
+        juce::PathStrokeType{estyle::num(theme_, "stroke.hairline")}.createDashedStroke(
+            dashed, outline, dash.data(), static_cast<int>(dash.size()));
+        g.setColour(violet);
+        g.fillPath(dashed);
+        g.setFont(legendFont(theme_, "type.size.xs"));
+        g.drawText(getButtonText(), getLocalBounds(), juce::Justification::centred, false);
+    }
+
+private:
+    const design::ResolvedTheme& theme_;
+};
+
+// A colour swatch of the inspector: the slot's base colour; chosen = an ivory ring outside a
+// graphite gap.
+class Swatch : public juce::TextButton {
+public:
+    Swatch(const design::ResolvedTheme& theme, const std::string& slot, bool chosen)
+        : theme_(theme), token_("palette." + slot + ".base"), chosen_(chosen) {
+        setTitle(juce::String::fromUTF8(slot.c_str()));
+    }
+    void paintButton(juce::Graphics& g, bool /*highlighted*/, bool /*down*/) override {
+        auto r = getLocalBounds().toFloat();
+        const float ring = estyle::num(theme_, "stroke.emphasis");
+        if (chosen_) {
+            g.setColour(col(theme_, "color.text.primary"));
+            g.drawRoundedRectangle(r.reduced(ring / 2), estyle::num(theme_, "radius.sm"), ring);
+            r = r.reduced(ring * 2);
+        }
+        g.setColour(col(theme_, token_.c_str()));
+        g.fillRoundedRectangle(r, estyle::num(theme_, "radius.sm"));
+    }
+
+private:
+    const design::ResolvedTheme& theme_;
+    std::string token_;
+    bool chosen_;
+};
+
 // Inspector fields and binding rows of the selection, rebuilt as a whole by the owner.
 class RightPanel final : public juce::Component {
 public:
@@ -318,6 +378,7 @@ public:
     };
     struct Content {
         std::string title;
+        std::string subtitle;  // "KNOB · ID macro-3"; "" for the project or several controls
         std::vector<Field> fields;
         std::vector<pres::BindingEditorModel::Row> rows;
         std::vector<std::string> sources;
@@ -331,24 +392,57 @@ public:
         const int m = px(theme_, "space.2");
         const int sh = px(theme_, "component.chrome.sectionHeaderHeight");
         int y = m;
-        header(c.title, y);
-        for (const auto& f : c.fields) {
+        title(c.title, c.subtitle, y);
+        // Sections (§12.3): the name, then position, properties, style, MIDI.
+        const char* current = c.subtitle.empty() && !c.hasControl ? "PROJECT" : nullptr;
+        if (current != nullptr) {
+            section(current, y);
+        }
+        for (std::size_t k = 0; k < c.fields.size(); ++k) {
+            const auto& f = c.fields[k];
+            const char* want = current;
+            if (c.hasControl) {
+                want = f.key == "name" ? "CONTROL"
+                       : f.key == "x" || f.key == "y" || f.key == "width" || f.key == "height"
+                           ? "POSITION"
+                       : f.key == "style.color" ? "STYLE"
+                                                : "PROPERTIES";
+            }
+            if (want != current) {
+                current = want;
+                section(current, y);
+            }
+            // X with Y, W with H: two to a row.
+            if ((f.key == "x" || f.key == "width") && k + 1 < c.fields.size()) {
+                addFieldPair(f, c.fields[k + 1], y);
+                ++k;
+                continue;
+            }
+            if (f.key == "style.color") {
+                addSwatches(f, y);
+                continue;
+            }
             addField(f, y);
         }
         if (c.hasControl) {
-            y += m;
-            header("Bindings", y, true, c.learn);
+            section("MIDI", y);
             for (std::size_t i = 0; i < c.rows.size(); ++i) {
                 addBindingRow(i, c.rows[i], c.learn, y);
             }
-            auto& add = *buttons_.emplace_back(
-                std::make_unique<ScrollSafe<juce::TextButton>>("Add binding"));
-            estyle::styleButton(add, theme_);
-            add.setBounds(m, y, px(theme_, "component.chrome.addButtonWidth"),
-                          px(theme_, "component.chrome.inputHeight"));
-            add.onClick = [this] { report(hooks_.addRow()); };
-            addAndMakeVisible(add);
-            y += px(theme_, "component.chrome.rowHeight");
+            const int ih = px(theme_, "component.chrome.inputHeight");
+            button("ADD BINDING", {m, y, (width_ - (2 * m)) / 2 - px(theme_, "space.1"), ih},
+                   [this] { report(hooks_.addRow()); });
+            if (!(c.learn.armed && !c.learn.row)) {
+                learnButton("MIDI LEARN",
+                            {m + ((width_ - (2 * m)) / 2) + px(theme_, "space.1"), y,
+                             (width_ - (2 * m)) / 2 - px(theme_, "space.1"), ih},
+                            std::nullopt);
+                y += px(theme_, "component.chrome.rowHeight");
+            } else {
+                y += px(theme_, "component.chrome.rowHeight");
+                learnControls(true, c.learn, std::nullopt, {m, y, width_ - (2 * m), ih});
+                y += px(theme_, "component.chrome.rowHeight");
+            }
         }
         if (!c.error.empty()) {
             auto& l = label(c.error, {m, y, width_ - (2 * m), sh + px(theme_, "space.2")},
@@ -357,6 +451,24 @@ public:
             y += sh + (2 * m);
         }
         setSize(width_, y + m);
+    }
+
+    // Section legends with their rules (§12.3).
+    void paint(juce::Graphics& g) override {
+        const auto f = legendFont(theme_, "type.size.2xs");
+        g.setFont(f);
+        const int m = px(theme_, "space.2");
+        for (const auto& [y, text] : sections_) {
+            const int tw = textWidth(f, text);
+            const juce::Rectangle<int> r{m, y, width_ - (2 * m),
+                                         px(theme_, "component.chrome.sectionHeaderHeight")};
+            g.setColour(col(theme_, "color.text.secondary"));
+            g.drawText(text, r.withWidth(tw), juce::Justification::centredLeft, false);
+            g.setColour(col(theme_, "color.border.default"));
+            g.fillRect(r.getX() + tw + px(theme_, "space.3"), r.getCentreY(),
+                       std::max(0, r.getWidth() - tw - px(theme_, "space.3")),
+                       px(theme_, "stroke.hairline"));
+        }
     }
 
     ~RightPanel() override { dead_ = true; }
@@ -411,7 +523,7 @@ private:
     juce::TextButton& button(const juce::String& text, juce::Rectangle<int> b,
                              std::function<void()> onClick) {
         auto& t = *buttons_.emplace_back(std::make_unique<ScrollSafe<juce::TextButton>>(text));
-        estyle::styleButton(t, theme_);
+        setLook(t, "secondary");
         t.setBounds(b);
         t.onClick = [this, f = std::move(onClick)] {
             if (!dead_) {
@@ -427,51 +539,69 @@ private:
                        std::optional<std::size_t> row, juce::Rectangle<int> b) {
         const auto bw = px(theme_, "component.chrome.tabMinWidth");
         if (!armedHere) {
-            button("Learn", b.withWidth(bw), [this, row] { report(hooks_.learn(row)); });
+            learnButton("LEARN", b.withWidth(bw), row);
             return;
         }
         auto r = b;
-        button("Cancel", r.removeFromRight(bw), [this] {
+        button("CANCEL", r.removeFromRight(bw), [this] {
             hooks_.cancelLearn();
             hooks_.changed();
         });
         const bool noInput = lv.text == "No MIDI input connected";
         if (noInput) {
-            button(juce::String::fromUTF8("Connections…"),
+            button(juce::String::fromUTF8("CONNECTIONS…"),
                    r.removeFromRight(bw + px(theme_, "space.4")),
                    [this] { hooks_.connections(*this); });
         }
-        label(lv.text, r, "palette.amber.base", "type.size.xs");
+        label(lv.text, r, "color.state.learnArmed", "type.size.xs");
     }
 
-    void header(const juce::String& text, int& y, bool withLearn = false,
-                const pres::BindingEditorModel::LearnView& lv = {}) {
+    // MIDI LEARN (UX-LEARN-01): a dashed violet outline, violet caps.
+    void learnButton(const juce::String& text, juce::Rectangle<int> b,
+                     std::optional<std::size_t> row) {
+        auto& t = *buttons_.emplace_back(std::make_unique<ScrollSafe<LearnButton>>(theme_, text));
+        t.setBounds(b);
+        t.onClick = [this, row] {
+            if (!dead_) {
+                report(hooks_.learn(row));
+            }
+        };
+        addAndMakeVisible(t);
+    }
+
+    // Control name in the title face, type and id under it in mono.
+    void title(const std::string& text, const std::string& subtitle, int& y) {
         const int m = px(theme_, "space.2");
-        const int sh = px(theme_, "component.chrome.sectionHeaderHeight");
-        const bool armedHere = lv.armed && !lv.row;
-        if (withLearn && !armedHere) {
-            label(text, {m, y, width_ / 2, sh}, "color.text.secondary");
-            learnControls(false, lv, std::nullopt,
-                          {width_ - m - px(theme_, "component.chrome.tabMinWidth"), y,
-                           px(theme_, "component.chrome.tabMinWidth"), sh});
-            y += sh + px(theme_, "space.1");
-            return;
+        auto& l = label(juce::String::fromUTF8(text.c_str()),
+                        {m, y, width_ - (2 * m), px(theme_, "space.8")}, "color.text.primary");
+        l.setFont(toFont({theme_.number("type.size.xl"), presentation::FontWeight::semibold}));
+        l.setBorderSize({});
+        y += px(theme_, "space.8");
+        if (!subtitle.empty()) {
+            auto& sub =
+                label(juce::String::fromUTF8(subtitle.c_str()),
+                      {m, y, width_ - (2 * m), px(theme_, "space.4")}, "color.text.tertiary");
+            sub.setFont(valueFont(theme_, "type.size.2xs"));
+            sub.setBorderSize({});
+            y += px(theme_, "space.4");
         }
-        label(text, {m, y, width_ - (2 * m), sh}, "color.text.secondary");
-        y += sh + px(theme_, "space.1");
-        if (armedHere) {
-            learnControls(true, lv, std::nullopt,
-                          {m, y, width_ - (2 * m), px(theme_, "component.chrome.inputHeight")});
-            y += px(theme_, "component.chrome.rowHeight");
-        }
+        y += px(theme_, "space.2");
+    }
+
+    void section(const char* text, int& y) {
+        sections_.emplace_back(y, juce::String(text));
+        y += px(theme_, "component.chrome.sectionHeaderHeight") + px(theme_, "space.1");
     }
 
     // Text editor committing on return and focus loss when the text changed.
     juce::TextEditor& textBox(std::string key, const juce::String& text, juce::Rectangle<int> b,
-                              std::function<void(const juce::String&)> commit) {
+                              std::function<void(const juce::String&)> commit, bool mono = true) {
         auto& e = *editors_.emplace_back(std::make_unique<juce::TextEditor>());
         focusables_.emplace_back(std::move(key), &e);
         estyle::styleEditor(e, theme_);
+        if (mono) {
+            e.setFont(valueFont(theme_, "type.size.xs"));
+        }
         e.setText(text, juce::dontSendNotification != 0U);
         e.setBounds(b);
         auto fire = [this, &e, original = text, commit = std::move(commit)] {
@@ -512,7 +642,7 @@ private:
     void addField(const Field& f, int& y) {
         const int m = px(theme_, "space.2");
         const int ih = px(theme_, "component.chrome.inputHeight");
-        const int labelW = width_ / 3;
+        const int labelW = (width_ - (2 * m)) * 2 / 5;
         label(f.label, {m, y, labelW, ih}, "color.text.secondary");
         const juce::Rectangle<int> b{m + labelW, y, width_ - (2 * m) - labelW, ih};
         const auto commit = [this, key = f.key](const juce::String& v) {
@@ -523,9 +653,9 @@ private:
             auto& t = *toggles_.emplace_back(std::make_unique<ScrollSafe<juce::ToggleButton>>());
             focusables_.emplace_back("field:" + f.key, &t);
             t.setToggleState(f.value == "true", juce::dontSendNotification);
-            t.setColour(juce::ToggleButton::tickColourId, col(theme_, "palette.amber.base"));
+            t.setColour(juce::ToggleButton::tickColourId, col(theme_, "color.text.primary"));
             t.setColour(juce::ToggleButton::tickDisabledColourId,
-                        col(theme_, "color.text.secondary"));
+                        col(theme_, "color.border.control"));
             t.setBounds(b);
             t.onClick = [this, &t, commit] {
                 if (!dead_) {
@@ -536,15 +666,94 @@ private:
             break;
         }
         case Field::Kind::choice:
-            combo("field:" + f.key, f.choices, f.value, b, commit);
+            if (f.choices.size() <= 3) {  // the label above, the options across the panel
+                segmented(f.choices, f.value, {m, y + ih, width_ - (2 * m), ih}, commit);
+                y += ih;
+            } else {
+                combo("field:" + f.key, f.choices, f.value, b, commit);
+            }
             break;
         case Field::Kind::text:
+            textBox("field:" + f.key, f.value, b, commit, false);
+            break;
         case Field::Kind::number:
         case Field::Kind::integer:
             textBox("field:" + f.key, f.value, b, commit);
             break;
         }
         y += px(theme_, "component.chrome.rowHeight");
+    }
+
+    // Two short number fields on one row: "X [ ] Y [ ]".
+    void addFieldPair(const Field& a, const Field& b, int& y) {
+        const int m = px(theme_, "space.2");
+        const int g = px(theme_, "space.3");
+        const int ih = px(theme_, "component.chrome.inputHeight");
+        const int half = (width_ - (2 * m) - g) / 2;
+        const int lw = px(theme_, "space.6");
+        int x = m;
+        for (const auto* f : {&a, &b}) {
+            label(f->label, {x, y, lw, ih}, "color.text.secondary");
+            textBox("field:" + f->key, f->value, {x + lw, y, half - lw, ih},
+                    [this, key = f->key](const juce::String& v) {
+                        report(hooks_.setField(key, v.toStdString()));
+                    });
+            x += half + g;
+        }
+        y += px(theme_, "component.chrome.rowHeight");
+    }
+
+    // A segmented control (§12.3): one option lit ivory; a tap commits the option.
+    void segmented(const std::vector<std::string>& options, const std::string& current,
+                   juce::Rectangle<int> b, std::function<void(const juce::String&)> commit) {
+        const int n = static_cast<int>(options.size());
+        const int line = px(theme_, "stroke.hairline");
+        for (int k = 0; k < n; ++k) {
+            const auto& o = options[static_cast<std::size_t>(k)];
+            const int x0 = b.getX() + (b.getWidth() * k / n);
+            const int x1 = b.getX() + (b.getWidth() * (k + 1) / n);
+            auto& t = *buttons_.emplace_back(std::make_unique<ScrollSafe<juce::TextButton>>(
+                o == "inout" ? juce::String("IN+OUT")
+                             : juce::String::fromUTF8(o.c_str()).toUpperCase()));
+            setLook(t, o == current ? "primary" : "secondary");
+            t.setBounds(x0 - (k > 0 ? line : 0), b.getY(), x1 - x0 + (k > 0 ? line : 0),
+                        b.getHeight());
+            t.onClick = [this, o, commit] {
+                if (!dead_) {
+                    commit(juce::String::fromUTF8(o.c_str()));
+                }
+            };
+            addAndMakeVisible(t);
+        }
+    }
+
+    // The colour slots as swatches, seven to a row, the chosen one ringed; its name below.
+    void addSwatches(const Field& f, int& y) {
+        const int m = px(theme_, "space.2");
+        const int g = px(theme_, "space.2");
+        const int cols = 7;
+        const int size = (width_ - (2 * m) - ((cols - 1) * g)) / cols;
+        int k = 0;
+        for (const auto& slot : f.choices) {
+            if (slot == "default") {
+                continue;  // the default is amber; "default" stays when nothing is picked
+            }
+            auto& t = *buttons_.emplace_back(
+                std::make_unique<ScrollSafe<Swatch>>(theme_, slot, slot == f.value));
+            t.setBounds(m + ((k % cols) * (size + g)), y + ((k / cols) * (size + g)), size, size);
+            t.onClick = [this, slot, key = f.key] {
+                if (!dead_) {
+                    report(hooks_.setField(key, slot));
+                }
+            };
+            addAndMakeVisible(t);
+            ++k;
+        }
+        y += ((k + cols - 1) / cols) * (size + g);
+        const auto name = juce::String::fromUTF8(f.value.c_str());
+        label(name.substring(0, 1).toUpperCase() + name.substring(1),
+              {m, y, width_ - (2 * m), px(theme_, "space.6")}, "color.text.secondary");
+        y += px(theme_, "space.8");
     }
 
     void addBindingRow(std::size_t index, const pres::BindingEditorModel::Row& row,
@@ -561,7 +770,7 @@ private:
             pres::BindingEditorModel::Row r;
             r.notes = notes;
             r.source = w->source->getText().toStdString();
-            const auto d = w->direction->getText();
+            const auto d = w->direction;
             r.direction = d == "in"      ? model::Direction::in
                           : d == "inout" ? model::Direction::inout
                                          : model::Direction::out;
@@ -594,24 +803,22 @@ private:
         const auto key = [index](const char* part) {
             return "row:" + std::to_string(index) + ":" + part;
         };
-        // Line 1: source, direction, type, remove.
+        // Line 1: source, type, remove.
         const int srcW = width_ * 3 / 10;
-        const int dirW = width_ / 5;
         const int rmW = ih;
-        const int typeW = width_ - (2 * m) - srcW - dirW - rmW - (3 * g);
+        const int typeW = width_ - (2 * m) - srcW - rmW - (2 * g);
         int x = m;
         w->source = &combo(key("source"), sources_, row.source, {x, y, srcW, ih}, onText);
         x += srcW + g;
-        w->direction =
-            &combo(key("direction"), {"out", "in", "inout"}, dirName, {x, y, dirW, ih}, onText);
-        x += dirW + g;
+        w->direction = dirName;
         w->type = &combo(key("type"),
                          row.notes ? std::vector<std::string>{"note"}
                                    : std::vector<std::string>{"note", "cc", "programChange",
                                                               "pitchBend", "channelPressure"},
                          row.type, {x, y, typeW, ih}, onText);
         x += typeW + g;
-        button("x", {x, y, rmW, ih}, [this, index] { report(hooks_.removeRow(index)); });
+        button(juce::String::fromUTF8("\xC3\x97"), {x, y, rmW, ih},
+               [this, index] { report(hooks_.removeRow(index)); });
         y += lineH;
         // Line 2: channel, number, range.
         const int lw = width_ / 12;
@@ -634,15 +841,26 @@ private:
             pair("max", "max", juce::String(row.rangeMax), w->max);
         }
         y += lineH;
-        // Line 3: learn.
-        learnControls(lv.armed && lv.row && *lv.row == index, lv, index,
-                      {m, y, width_ - (2 * m), ih});
-        y += lineH;
+        // Line 3: direction, then learn (or the learn status across the row).
+        const bool armedHere = lv.armed && lv.row && *lv.row == index;
+        if (armedHere) {
+            learnControls(true, lv, index, {m, y, width_ - (2 * m), ih});
+        } else {
+            const int bwLearn = px(theme_, "component.chrome.tabMinWidth");
+            segmented({"in", "out", "inout"}, dirName, {m, y, width_ - (2 * m) - bwLearn - g, ih},
+                      [w, apply](const juce::String& d) {
+                          w->direction = d;
+                          apply();
+                      });
+            learnControls(false, lv, index, {width_ - m - bwLearn, y, bwLearn, ih});
+        }
+        y += lineH + px(theme_, "space.2");
         widgets_.push_back(std::move(w));
     }
 
     struct Widgets {
-        juce::ComboBox *source = nullptr, *direction = nullptr, *type = nullptr;
+        juce::ComboBox *source = nullptr, *type = nullptr;
+        juce::String direction;  // "in", "out", "inout": the segmented control below
         juce::TextEditor *channel = nullptr, *number = nullptr, *min = nullptr, *max = nullptr;
     };
 
@@ -658,9 +876,11 @@ private:
     std::vector<std::unique_ptr<juce::TextButton>> buttons_;
     std::vector<std::shared_ptr<Widgets>> widgets_;
     std::vector<std::pair<std::string, juce::Component*>> focusables_;
+    std::vector<std::pair<int, juce::String>> sections_;
 };
 
-// Palette tiles on a grid inside a viewport content component.
+// The palette (§12.2): per section a caps legend with a rule, then its tiles as a ruled matrix of
+// two columns; inside a viewport content component.
 class PaletteList final : public juce::Component {
 public:
     explicit PaletteList(const design::ResolvedTheme& theme) : theme_(theme) {}
@@ -668,74 +888,91 @@ public:
     // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
     std::vector<std::unique_ptr<PaletteTile>> tiles;
 
-    // Lays the tiles out in columns filling `width`; returns the height used.
+    // Lays the sections out filling `width`; returns the height used.
     int layoutFor(int width) {
-        const int tile = px(theme_, "component.chrome.paletteTile");
-        const int gap = px(theme_, "space.2");
-        const int cols = std::max(1, (width + gap) / (tile + gap));
-        const int tw = (width - ((cols - 1) * gap)) / cols;
-        int i = 0;
-        for (auto& t : tiles) {
-            t->setBounds((i % cols) * (tw + gap), (i / cols) * (tile + gap), tw, tile);
-            ++i;
+        const int cell = px(theme_, "component.chrome.paletteTile");
+        const int head = px(theme_, "space.8");
+        const int cols = 2;
+        const int cw = width / cols;
+        sections_.clear();
+        int y = 0;
+        for (std::size_t i = 0; i < tiles.size();) {
+            const auto& name = tiles[i]->section();
+            Section sec{juce::String(name), y, {}};
+            y += head;
+            int k = 0;
+            for (; i < tiles.size() && tiles[i]->section() == name; ++i, ++k) {
+                tiles[i]->setBounds((k % cols) * cw, y + ((k / cols) * cell), cw, cell);
+            }
+            const int rows = (k + cols - 1) / cols;
+            sec.grid = {0, y, cw * cols, rows * cell};
+            y += (rows * cell) + px(theme_, "space.2");
+            sections_.push_back(std::move(sec));
         }
-        const int rows = (i + cols - 1) / cols;
-        const int h = std::max(0, (rows * (tile + gap)) - gap);
-        setSize(width, h);
-        return h;
-    }
-
-private:
-    const design::ResolvedTheme& theme_;
-};
-
-// A floating rounded panel (palette, inspector) with an optional caps header and footnote; its
-// one content child is laid out by the owner inside contentArea().
-class FloatingPanel final : public juce::Component {
-public:
-    FloatingPanel(const design::ResolvedTheme& theme, juce::String header, juce::String footnote)
-        : theme_(theme), header_(std::move(header)), footnote_(std::move(footnote)) {}
-
-    [[nodiscard]] juce::Rectangle<int> contentArea() const {
-        auto r = getLocalBounds().reduced(px(theme_, "space.4"));
-        if (header_.isNotEmpty()) {
-            r.removeFromTop(px(theme_, "space.6") + px(theme_, "space.1"));
-        }
-        if (footnote_.isNotEmpty()) {
-            r.removeFromBottom(px(theme_, "space.12"));
-        }
-        return r;
+        setSize(width, y);
+        return y;
     }
 
     void paint(juce::Graphics& g) override {
-        const auto r = getLocalBounds().toFloat().reduced(0.5F);
-        const float radius = estyle::num(theme_, "component.chrome.panelRadius");
-        g.setColour(col(theme_, "color.surface.chrome"));
-        g.fillRoundedRectangle(r, radius);
-        g.setColour(col(theme_, "color.border.default"));
-        g.drawRoundedRectangle(r, radius, estyle::num(theme_, "stroke.hairline"));
-        auto inner = getLocalBounds().reduced(px(theme_, "space.4"));
-        if (header_.isNotEmpty()) {
+        const int head = px(theme_, "space.8");
+        const int line = px(theme_, "stroke.hairline");
+        g.setFont(legendFont(theme_, "type.size.2xs"));
+        for (const auto& sec : sections_) {
+            const juce::Rectangle<int> h{0, sec.y, getWidth(), head};
+            const int tw = textWidth(g.getCurrentFont(), sec.name);
             g.setColour(col(theme_, "color.text.secondary"));
-            g.setFont(estyle::font(theme_, "type.size.xs"));
-            g.drawText(header_, inner.removeFromTop(px(theme_, "space.6")),
-                       juce::Justification::centredLeft, true);
-        }
-        if (footnote_.isNotEmpty()) {
-            g.setColour(col(theme_, "color.text.tertiary"));
-            g.setFont(estyle::font(theme_, "type.size.sm"));
-            g.drawFittedText(footnote_, inner.removeFromBottom(px(theme_, "space.12")),
-                             juce::Justification::centredLeft, 3);
+            g.drawText(sec.name, h.withWidth(tw), juce::Justification::centredLeft, false);
+            g.setColour(col(theme_, "color.border.default"));
+            g.fillRect(tw + px(theme_, "space.3"), h.getCentreY(),
+                       std::max(0, getWidth() - tw - px(theme_, "space.3")), line);
+            // the ruled matrix: outer frame and inner lines, empty cells included
+            const auto r = sec.grid;
+            g.drawRect(r, line);
+            const int cw = r.getWidth() / 2;
+            g.fillRect(r.getX() + cw, r.getY(), line, r.getHeight());
+            const int cell = px(theme_, "component.chrome.paletteTile");
+            for (int y = r.getY() + cell; y < r.getBottom() - 1; y += cell) {
+                g.fillRect(r.getX(), y, r.getWidth(), line);
+            }
         }
     }
 
 private:
+    struct Section {
+        juce::String name;
+        int y = 0;
+        juce::Rectangle<int> grid;
+    };
     const design::ResolvedTheme& theme_;
-    juce::String header_, footnote_;
+    std::vector<Section> sections_;
 };
 
-// A rounded group of buttons: the centred toolbar group (chrome capsule) and the selection
-// action bar (overlay, UX-SEL-10). The owner adds the buttons and lays them out.
+// A side panel (palette, inspector): a flat chrome strip from the top strip to the bottom edge,
+// a printed rule along its inner edge (DESIGN_SYSTEM §12.2, §12.3); its one content child is laid
+// out by the owner inside contentArea().
+class SidePanel final : public juce::Component {
+public:
+    SidePanel(const design::ResolvedTheme& theme, bool ruleOnRight)
+        : theme_(theme), ruleOnRight_(ruleOnRight) {}
+
+    [[nodiscard]] juce::Rectangle<int> contentArea() const {
+        return getLocalBounds().reduced(px(theme_, "space.3"), px(theme_, "space.2"));
+    }
+
+    void paint(juce::Graphics& g) override {
+        g.fillAll(col(theme_, "color.surface.chrome"));
+        g.setColour(col(theme_, "color.border.default"));
+        const int line = px(theme_, "stroke.hairline");
+        g.fillRect(ruleOnRight_ ? getWidth() - line : 0, 0, line, getHeight());
+    }
+
+private:
+    const design::ResolvedTheme& theme_;
+    bool ruleOnRight_;
+};
+
+// A group of buttons: the centred toolbar group (flat, fill nullptr) and the selection action
+// bar (overlay, UX-SEL-10). The owner adds the buttons and lays them out.
 class ButtonGroup final : public juce::Component {
 public:
     ButtonGroup(const design::ResolvedTheme& theme, const char* fill, const char* border, bool pill)
@@ -745,7 +982,8 @@ public:
     // every button in `separatorsAfter`. Returns the width used.
     int layout(const std::vector<juce::TextButton*>& buttons,
                const std::vector<juce::TextButton*>& separatorsAfter) {
-        const int pad = px(theme_, "space.1");
+        const int pad = fill_ != nullptr ? px(theme_, "space.1") : 0;  // inside the capsule
+        const int sep = px(theme_, "space.2");                         // each side of a separator
         const int h = getHeight() - (2 * pad);
         int x = pad;
         separators_.clear();
@@ -753,18 +991,19 @@ public:
             if (!b->isVisible()) {
                 continue;
             }
-            const int w = std::max(h, b->getBestWidthForHeight(h));
+            const int w = fill_ != nullptr ? std::max(h, b->getBestWidthForHeight(h))
+                                           : b->getBestWidthForHeight(h) - h + (3 * sep);
             b->setBounds(x, pad, w, h);
             x += w;
             if (std::find(separatorsAfter.begin(), separatorsAfter.end(), b) !=
                 separatorsAfter.end()) {
-                separators_.push_back(x + pad);
-                x += 2 * pad;
+                separators_.push_back(x + sep);
+                x += 2 * sep;
             }
         }
-        if (!separators_.empty() && separators_.back() == x - pad) {  // nothing follows it
+        if (!separators_.empty() && separators_.back() == x - sep) {  // nothing follows it
             separators_.pop_back();
-            x -= 2 * pad;
+            x -= 2 * sep;
         }
         return x + pad;
     }
@@ -772,10 +1011,14 @@ public:
     void paint(juce::Graphics& g) override {
         const auto r = getLocalBounds().toFloat().reduced(0.5F);
         const float radius = pill_ ? r.getHeight() / 2 : estyle::num(theme_, "radius.lg");
-        g.setColour(col(theme_, fill_));
-        g.fillRoundedRectangle(r, radius);
+        if (fill_ != nullptr) {  // none: the strip's flat button row
+            g.setColour(col(theme_, fill_));
+            g.fillRoundedRectangle(r, radius);
+        }
         g.setColour(col(theme_, border_));
-        g.drawRoundedRectangle(r, radius, estyle::num(theme_, "stroke.hairline"));
+        if (fill_ != nullptr) {
+            g.drawRoundedRectangle(r, radius, estyle::num(theme_, "stroke.hairline"));
+        }
         const int inset = px(theme_, "space.2");
         for (const int x : separators_) {
             g.fillRect(x, inset, px(theme_, "stroke.hairline"), getHeight() - (2 * inset));
@@ -816,10 +1059,11 @@ struct EditorView::Impl final : juce::AsyncUpdater {
                    [this](std::size_t a, std::size_t b) { return canvasModel.movePage(a, b); },
                    [this](std::size_t i) { return canvasModel.deletePage(i); }}),
           palette(d.theme) {
-        for (auto* b : {&library, &connections, &more}) {
+        for (auto* b : {&library, &more}) {
             setLook(*b, "secondary");
             view.addAndMakeVisible(*b);
         }
+        view.addAndMakeVisible(connections);
         setLook(play, "primary");
         view.addAndMakeVisible(play);
         for (auto* b : groupButtons()) {
@@ -873,8 +1117,8 @@ struct EditorView::Impl final : juce::AsyncUpdater {
                 dragPreview(title, e);
             };
             h.drop = [this, item](const juce::MouseEvent& e) { drop(item, e); };
-            auto& t = *palette.tiles.emplace_back(
-                std::make_unique<PaletteTile>(d.theme, item.title, item.icon, std::move(h)));
+            auto& t = *palette.tiles.emplace_back(std::make_unique<PaletteTile>(
+                d.theme, item.title, item.icon, item.section, std::move(h)));
             palette.addAndMakeVisible(t);
         }
         paletteViewport.setViewedComponent(&palette, false);
@@ -905,11 +1149,43 @@ struct EditorView::Impl final : juce::AsyncUpdater {
     // Once per frame: the selection bar follows the selection; the autosave text its state.
     void onFrame() {
         updateSelectionBar();
+        updateStatus();
         const auto* saved =
             pres::saveState(deps.facade.hasUnsavedChanges(), deps.facade.saveFailing()).text;
         if (saved != shownSave) {
             shownSave = saved;
-            view.repaint(titleArea);
+            view.resized();  // the subtitle's width changes
+        }
+    }
+
+    // Under the title: "SAVED · PAGE 1 PERFORM" (UX-NOTE-09).
+    juce::String subtitle() const {
+        const auto save =
+            pres::saveState(deps.facade.hasUnsavedChanges(), deps.facade.saveFailing());
+        auto text = juce::String::fromUTF8(save.text).toUpperCase();
+        const auto pages = canvasModel.pages();
+        for (std::size_t k = 0; k < pages.size(); ++k) {
+            if (pages[k].active) {
+                text += juce::String::fromUTF8(" \xC2\xB7 PAGE ") + juce::String(k + 1) + " " +
+                        juce::String::fromUTF8(pages[k].name.c_str()).toUpperCase();
+            }
+        }
+        return text;
+    }
+
+    // The strip's connection status: dot, port text, activity marks.
+    void updateStatus() {
+        const auto& f = deps.facade;
+        lamps.update(f.outputActivity(), f.inputActivity(),
+                     juce::Time::getMillisecondCounterHiRes(),
+                     static_cast<double>(deps.theme.number("motion.duration.activity")));
+        const int before = connections.bestWidth();
+        connections.set(pres::linkColourToken(pres::linkState(f.inputStatus(), f.outputStatus())),
+                        juce::String::fromUTF8(
+                            pres::shortPortText(f.selectedInput(), f.selectedOutput()).c_str()),
+                        lamps.out(), lamps.in());
+        if (connections.bestWidth() != before) {
+            view.resized();
         }
     }
 
@@ -950,7 +1226,9 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         overflow(paletteToggle, "Controls");
         overflow(inspectorToggle, "Inspector");
         overflow(grid, "Snap");
-        overflow(connections, "Connections");
+        if (!connections.isVisible()) {
+            m.addItem("Connections", [this] { showConnections(deps.facade, deps.theme, more); });
+        }
         if (m.getNumItems() > 0) {
             m.addSeparator();
         }
@@ -1077,8 +1355,10 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         }
         undo.setEnabled(deps.facade.canUndo());
         redo.setEnabled(deps.facade.canRedo());
-        setDot(connections, pres::linkColourToken(pres::linkState(deps.facade.inputStatus(),
-                                                                  deps.facade.outputStatus())));
+        if (const auto sub = subtitle(); sub != shownSubtitle) {
+            shownSubtitle = sub;
+            view.resized();  // the title area fits the page's name
+        }
         view.repaint(titleArea);
         grid.setToggleState(canvasModel.gridSnap(), juce::dontSendNotification);
         select.setToggleState(canvasModel.selectMode(), juce::dontSendNotification);
@@ -1119,11 +1399,25 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         }
         auto* old = dynamic_cast<RightPanel*>(viewport.getViewedComponent());
         const auto focus = old != nullptr ? old->focus() : std::nullopt;
-        auto* panel = new RightPanel(
-            deps.theme, std::move(h),
-            {now.title, now.fields, now.rows, now.sources, now.error, sel.has_value(), now.learn},
-            px(deps.theme, "component.chrome.inspectorWidth") - (2 * px(deps.theme, "space.4")) -
-                viewport.getScrollBarThickness());
+        std::string subtitle;  // "KNOB · ID macro-3"
+        if (sel) {
+            if (const auto path = model::findControl(deps.facade.project(), *sel)) {
+                if (const auto* c = model::controlAt(deps.facade.project(), *path)) {
+                    const auto* type = deps.types.find(c->type);
+                    subtitle = juce::String::fromUTF8(
+                                   (type != nullptr ? type->displayName : c->type).c_str())
+                                   .toUpperCase()
+                                   .toStdString() +
+                               " \xC2\xB7 ID " + sel->value();
+                }
+            }
+        }
+        auto* panel =
+            new RightPanel(deps.theme, std::move(h),
+                           {now.title, subtitle, now.fields, now.rows, now.sources, now.error,
+                            sel.has_value(), now.learn},
+                           px(deps.theme, "component.chrome.inspectorWidth") -
+                               (2 * px(deps.theme, "space.3")) - viewport.getScrollBarThickness());
         shown = std::move(now);
         const auto scroll = viewport.getViewPositionY();
         viewport.setViewedComponent(panel, true);
@@ -1289,19 +1583,20 @@ struct EditorView::Impl final : juce::AsyncUpdater {
     PaletteList palette;
     juce::Viewport paletteViewport;
     juce::Viewport viewport;
-    juce::TextButton library{juce::String::fromUTF8("\xE2\x80\xB9  Projects")}, undo{"Undo"},
-        redo{"Redo"}, select{"Select"}, grid{"Snap"}, paletteToggle{"Controls"},
-        inspectorToggle{"Inspector"}, connections{"Connections"},
-        more{juce::String::fromUTF8("\xE2\x80\xA6")},
-        play{juce::String::fromUTF8("\xE2\x96\xBA  Play")}, dupAction{"Duplicate"},
-        learnAction{"Learn"}, deleteAction{"Delete"};
-    ButtonGroup group{deps.theme, "color.surface.chrome", "color.border.default", true};
+    juce::TextButton library{juce::String::fromUTF8("\xE2\x80\xB9  PROJECTS")}, undo{"UNDO"},
+        redo{"REDO"}, select{"SELECT"}, grid{"SNAP"}, paletteToggle{"CONTROLS"},
+        inspectorToggle{"INSPECTOR"}, more{juce::String::fromUTF8("\xC2\xB7\xC2\xB7\xC2\xB7")},
+        play{juce::String::fromUTF8("\xE2\x96\xB6  PLAY")}, dupAction{"DUPLICATE"},
+        learnAction{"LEARN"}, deleteAction{"DELETE"};
+    LinkStatusButton connections{deps.theme};
+    ActivityLamps lamps;
+    ButtonGroup group{deps.theme, nullptr, "color.border.default", false};
     ButtonGroup selectionBar{deps.theme, "color.surface.overlay", "color.border.strong", false};
-    FloatingPanel palettePanel{deps.theme, "CONTROLS",
-                               "Tap to add in the middle, or drag onto the surface."};
-    FloatingPanel inspectorPanel{deps.theme, "", ""};
+    SidePanel palettePanel{deps.theme, true};
+    SidePanel inspectorPanel{deps.theme, false};
     juce::Rectangle<int> titleArea;
     const char* shownSave = nullptr;
+    juce::String shownSubtitle;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<DragPreview> preview;
     std::string lastError;
@@ -1334,7 +1629,9 @@ void EditorView::paint(juce::Graphics& g) {
     }
     const auto& t = impl_->deps.theme;
     g.fillAll(col(t, "color.surface.sunken"));
-    // Title and autosave state (UX-NOTE-09) next to the Projects button.
+    const auto frame = screenFrameOf(*this, t);
+    paintStrip(g, t, getWidth(), juce::roundToInt(frame.strip.bottom()));
+    // Title, then the autosave state (UX-NOTE-09) and the page: "SAVED · PAGE 1 PERFORM".
     auto r = impl_->titleArea;
     if (r.isEmpty() || impl_->deps.facade.mode() == application::Mode::library) {
         return;
@@ -1342,18 +1639,23 @@ void EditorView::paint(juce::Graphics& g) {
     const auto save =
         pres::saveState(impl_->deps.facade.hasUnsavedChanges(), impl_->deps.facade.saveFailing());
     g.setColour(col(t, "color.text.primary"));
-    g.setFont(estyle::font(t, "type.size.lg", true));
+    g.setFont(toFont({t.number("type.size.lg"), presentation::FontWeight::semibold}));
     g.drawText(juce::String::fromUTF8(impl_->deps.facade.project().meta.name.c_str()),
                r.removeFromTop(r.getHeight() / 2 + px(t, "space.1")),
                juce::Justification::bottomLeft, true);
+    const auto mono = valueFont(t, "type.size.2xs");
+    g.setFont(mono);
+    const auto state = juce::String::fromUTF8(save.text).toUpperCase();
+    const int sw = std::min(r.getWidth(), textWidth(mono, state));
     g.setColour(col(t, save.colourToken));
-    g.setFont(estyle::font(t, "type.size.xs"));
-    g.drawText(juce::String::fromUTF8(save.text), r, juce::Justification::topLeft, true);
+    g.drawText(state, r.removeFromLeft(sw), juce::Justification::topLeft, true);
+    g.setColour(col(t, "color.text.tertiary"));
+    g.drawText(impl_->subtitle().substring(state.length()), r, juce::Justification::topLeft, true);
 }
 
-// Top bar (UI_UX_SPEC §4.1, §4.3): Projects, title, the centred group, Connections, "…", Play;
-// items that do not fit go into "…". Floating palette and inspector, the canvas between them,
-// page tabs in the bottom capsule.
+// Top strip (UI_UX_SPEC §4.1, §4.3): Projects, title, the centred group, connection status, "…",
+// Play; items that do not fit go into "…". Palette and inspector as full-height side panels, the
+// canvas between them, the numbered page tabs under it.
 void EditorView::resized() {
     if (!impl_) {
         return;  // Impl's constructor runs a first update before impl_ is set
@@ -1371,57 +1673,51 @@ void EditorView::resized() {
         i.inspectorToggle.setToggleState(wide, juce::dontSendNotification);
     }
 
-    const int h = px(t, "component.chrome.rowHeight");
+    const int h = px(t, "component.chrome.stripControlHeight");
     const int gap = px(t, "space.2");
-    const int groupPad = px(t, "space.1");
-    auto bar = toJuce(frame.topBar);
+    auto bar = toJuce(frame.strip);
     bar = bar.withSizeKeepingCentre(bar.getWidth(), h);
-    const auto best = [](juce::TextButton& b, int height) {
-        return std::max(height, b.getBestWidthForHeight(height));
+    // A strip button: its caps legend plus space.3 a side (JUCE's best width pads by the height).
+    const auto best = [&t](juce::TextButton& b, int height) {
+        return std::max(height, b.getBestWidthForHeight(height) - height + px(t, "space.6"));
     };
-    const int title =
-        std::clamp(juce::GlyphArrangement::getStringWidthInt(
-                       estyle::font(t, "type.size.lg", true),
-                       juce::String::fromUTF8(i.deps.facade.mode() == application::Mode::library
-                                                  ? ""
-                                                  : i.deps.facade.project().meta.name.c_str())) +
-                       1,
-                   px(t, "component.chrome.tabMinWidth"), px(t, "component.chrome.paletteWidth"));
-    // Items left to right with their UI_UX_SPEC §4.3 overflow priority; group items are
-    // measured at the group's inner height.
-    std::vector<juce::TextButton*> items{
+    const bool open = i.deps.facade.mode() != application::Mode::library;
+    const int title = std::clamp(
+        std::max(textWidth(
+                     toFont({t.number("type.size.lg"), pres::FontWeight::semibold}),
+                     juce::String::fromUTF8(open ? i.deps.facade.project().meta.name.c_str() : "")),
+                 textWidth(valueFont(t, "type.size.2xs"), open ? i.subtitle() : juce::String())),
+        px(t, "component.chrome.tabMinWidth"), px(t, "component.chrome.paletteWidth"));
+    // Items left to right with their UI_UX_SPEC §4.3 overflow priority.
+    std::vector<juce::Component*> items{
         &i.library,         nullptr, &i.undo,        &i.redo, &i.select, &i.paletteToggle,
         &i.inspectorToggle, &i.grid, &i.connections, &i.play};
     const std::vector<int> priorities{1, 1, 2, 2, 3, 2, 2, 4, 3, 1};
-    const int inner = h - (2 * groupPad);
     std::vector<float> widths;
-    for (auto* b : items) {
+    for (auto* c : items) {
         int w = title;
-        if (b == &i.connections) {
-            w = best(*b, h) + px(t, "component.chrome.statusDotDiameter") + gap;
-        } else if (b == &i.library || b == &i.play) {
-            w = best(*b, h) + gap;
-        } else if (b != nullptr) {
-            w = best(*b, inner);
+        if (c == &i.connections) {
+            w = i.connections.bestWidth();
+        } else if (auto* b = dynamic_cast<juce::TextButton*>(c); b != nullptr) {
+            w = best(*b, h);
         }
         widths.push_back(static_cast<float>(w));
     }
-    const auto shown =
-        pres::toolbarFit(widths, priorities, static_cast<float>(bar.getWidth()),
-                         static_cast<float>(gap), static_cast<float>(h + (4 * groupPad)));
+    const auto shown = pres::toolbarFit(widths, priorities, static_cast<float>(bar.getWidth()),
+                                        static_cast<float>(gap), static_cast<float>(h + gap));
     for (std::size_t k = 0; k < items.size(); ++k) {
         if (items[k] != nullptr) {
             items[k]->setVisible(shown[k]);
         }
     }
-    const auto width = [&](juce::TextButton& b) {
+    const auto width = [&](juce::Component& b) {
         const auto k =
             static_cast<std::size_t>(std::find(items.begin(), items.end(), &b) - items.begin());
         return static_cast<int>(widths[k]);
     };
 
     i.library.setBounds(bar.removeFromLeft(width(i.library)));
-    bar.removeFromLeft(gap + groupPad);
+    bar.removeFromLeft(gap + px(t, "space.2"));
     i.titleArea = bar.removeFromLeft(title);
     bar.removeFromLeft(gap);
     i.play.setBounds(bar.removeFromRight(width(i.play)));
@@ -1443,12 +1739,10 @@ void EditorView::resized() {
     }
     i.group.setVisible(anyGroup);
 
-    auto area = toJuce(frame.body);
-    const int panelGap = px(t, "space.4");
+    auto area = getLocalBounds().withTop(juce::roundToInt(frame.strip.bottom()));
     i.palettePanel.setVisible(i.showPalette);
     if (i.showPalette) {
         i.palettePanel.setBounds(area.removeFromLeft(px(t, "component.chrome.paletteWidth")));
-        area.removeFromLeft(panelGap);
         const auto c = i.palettePanel.contentArea();
         i.paletteViewport.setBounds(c);
         if (i.palette.layoutFor(c.getWidth()) > c.getHeight()) {
@@ -1458,13 +1752,16 @@ void EditorView::resized() {
     i.inspectorPanel.setVisible(i.showInspector);
     if (i.showInspector) {
         i.inspectorPanel.setBounds(area.removeFromRight(px(t, "component.chrome.inspectorWidth")));
-        area.removeFromRight(panelGap);
         i.viewport.setBounds(i.inspectorPanel.contentArea());
     }
-    i.canvas.setBounds(area);
     const auto bottom = toJuce(frame.bottomBar);
-    i.tabs.setBounds(bottom.withSizeKeepingCentre(
-        std::min(bottom.getWidth(), i.tabs.preferredWidth()), bottom.getHeight()));
+    area = area.withBottom(bottom.getY())
+               .reduced(px(t, "space.4"), 0)
+               .withTrimmedTop(px(t, "space.4"));
+    i.canvas.setBounds(area);
+    const auto column = bottom.withX(area.getX()).withWidth(area.getWidth());
+    i.tabs.setBounds(column.withSizeKeepingCentre(
+        std::min(column.getWidth(), i.tabs.preferredWidth()), column.getHeight()));
     i.updateSelectionBar();
     repaint();
 }

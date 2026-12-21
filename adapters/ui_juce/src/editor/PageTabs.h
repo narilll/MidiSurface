@@ -4,6 +4,7 @@
 
 #include "ms/foundation/Result.h"
 #include "ms/presentation/editor/EditorCanvasModel.h"
+#include "ms/ui_juce/chrome/Chrome.h"
 
 #include <algorithm>
 #include <functional>
@@ -15,8 +16,9 @@
 
 namespace ms::ui_juce {
 
-// Page tabs of Edit Mode in the bottom-centre capsule (DESIGN_SYSTEM §12.5, UX-PAGE-01..06):
-// the active tab is a filled pill, "+" adds a page. Thread: main.
+// Page tabs of Edit Mode under the canvas (DESIGN_SYSTEM §12.5, UX-PAGE-01..06): numbered like
+// the Performance Mode strip ("1 PERFORM"), the active tab with an ivory bar; "+" adds a page.
+// Thread: main.
 class PageTabs final : public juce::Component, private juce::Timer {
 public:
     struct Hooks {
@@ -53,16 +55,11 @@ public:
 
     void resized() override { layout(); }
 
-    // The capsule width that shows every tab and the add button.
+    // The width that shows every tab and the add button.
     [[nodiscard]] int preferredWidth() const { return totalWidth() + addWidth() + (2 * pad()); }
 
     void paint(juce::Graphics& g) override {
         using namespace estyle;
-        const auto capsule = getLocalBounds().toFloat().reduced(0.5F);
-        g.setColour(col(theme_, "color.surface.chrome"));
-        g.fillRoundedRectangle(capsule, capsule.getHeight() / 2);
-        g.setColour(col(theme_, "color.border.default"));
-        g.drawRoundedRectangle(capsule, capsule.getHeight() / 2, num(theme_, "stroke.hairline"));
         g.saveState();
         g.reduceClipRegion(pad(), 0, getWidth() - addWidth() - (2 * pad()), getHeight());
         const auto order = displayOrder();
@@ -77,21 +74,17 @@ public:
             if (std::cmp_equal(renaming_, i)) {
                 continue;
             }
-            if (tabs_[i].active || dragged) {
-                g.setColour(col(theme_, dragged ? "color.surface.pressed" : "color.accent.dim"));
-                g.fillRoundedRectangle(r.toFloat(), static_cast<float>(r.getHeight()) / 2);
+            if (dragged) {
+                g.setColour(col(theme_, "color.surface.pressed"));
+                g.fillRect(r);
             }
-            g.setColour(
-                col(theme_, tabs_[i].active ? "color.text.primary" : "color.text.secondary"));
-            g.setFont(font(theme_, "type.size.sm", tabs_[i].active));
-            g.drawText(tabs_[i].name, r.reduced(px(theme_, "space.3"), 0),
-                       juce::Justification::centred, true);
+            paintStripTab(g, theme_, r, i + 1, juce::String::fromUTF8(tabs_[i].name.c_str()),
+                          tabs_[i].active);
         }
         g.restoreState();
-        const auto add = addRect();
-        g.setColour(col(theme_, "color.accent.default"));
-        g.setFont(font(theme_, "type.size.xl"));
-        g.drawText("+", add, juce::Justification::centred);
+        g.setColour(col(theme_, "color.text.primary"));
+        g.setFont(legendFont(theme_, "type.size.lg"));
+        g.drawText("+", addRect(), juce::Justification::centred);
     }
 
     void mouseDown(const juce::MouseEvent& e) override {
@@ -213,12 +206,9 @@ private:
     void layout() {
         rects_.clear();
         int x = pad();
-        const auto font = estyle::font(theme_, "type.size.sm", true);
-        for (const auto& t : tabs_) {
+        for (std::size_t i = 0; i < tabs_.size(); ++i) {
             const auto w =
-                std::max(px("component.chrome.tabMinWidth"),
-                         juce::roundToInt(juce::GlyphArrangement::getStringWidth(font, t.name)) +
-                             (2 * px("space.3")));
+                stripTabWidth(theme_, i + 1, juce::String::fromUTF8(tabs_[i].name.c_str()));
             rects_.emplace_back(x, pad(), w, getHeight() - (2 * pad()));
             x += w;
         }

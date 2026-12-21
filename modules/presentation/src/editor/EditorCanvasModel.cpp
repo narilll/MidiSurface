@@ -24,22 +24,26 @@ std::vector<PaletteItem> paletteItems(const registry::ControlTypeRegistry& types
     };
     model::Style centre;
     centre.fillOrigin = "center";
-    // UX-PAL-01 order: Controls, then Display & layout.
+    // UX-PAL-01 order and sections.
+    const char* cont = "CONTINUOUS";
+    const char* trig = "TRIGGERS";
+    const char* lay = "LAYOUT";
     const std::vector<PaletteItem> all{
-        {"knob", "Knob", "ctl.knob", {}, {}},
-        {"knob", "Knob ±", "ctl.knobBipolar", bipolar({}), centre},
-        {"fader", "Fader", "ctl.fader", {}, {}},
-        {"fader", "Fader H", "ctl.faderH", horizontal, {}},
-        {"fader", "Fader ±", "ctl.faderBipolar", bipolar({}).with("doubleTapReset", true), centre},
+        {"knob", "Knob", "ctl.knob", {}, {}, cont},
+        {"knob", "Knob ±", "ctl.knobBipolar", bipolar({}), centre, cont},
+        {"fader", "Fader", "ctl.fader", {}, {}, cont},
+        {"fader", "Fader ±", "ctl.faderBipolar", bipolar({}).with("doubleTapReset", true), centre,
+         cont},
+        {"fader", "Fader H", "ctl.faderH", horizontal, {}, cont},
         {"fader", "Fader ± H", "ctl.faderBipolarH",
-         bipolar(horizontal).with("doubleTapReset", true), centre},
-        {"button", "Button", "ctl.button", {}, {}},
-        {"xyPad", "XY pad", "ctl.xyPad", {}, {}},
-        {"drumPad", "Drum pad", "ctl.drumPad", {}, {}},
-        {"keyboard", "Keyboard", "ctl.keyboard", {}, {}},
-        {"padGrid", "Drum grid 4×4", "ctl.padGrid", {}, {}},
-        {"label", "Label", "ctl.label", {}, {}},
-        {"group", "Group", "ctl.group", {}, {}},
+         bipolar(horizontal).with("doubleTapReset", true), centre, cont},
+        {"xyPad", "XY pad", "ctl.xyPad", {}, {}, cont},
+        {"button", "Button", "ctl.button", {}, {}, trig},
+        {"drumPad", "Drum pad", "ctl.drumPad", {}, {}, trig},
+        {"padGrid", "Drum grid 4×4", "ctl.padGrid", {}, {}, trig},
+        {"keyboard", "Keyboard", "ctl.keyboard", {}, {}, "NOTES"},
+        {"label", "Label", "ctl.label", {}, {}, lay},
+        {"group", "Group", "ctl.group", {}, {}, lay},
     };
     std::vector<PaletteItem> out;
     for (const auto& item : all) {
@@ -784,7 +788,7 @@ bool EditorCanvasModel::canPaste() const {
 }
 
 void EditorCanvasModel::addControlAt(std::string_view type, foundation::Point viewportPoint) {
-    addControlAt(PaletteItem{std::string{type}, {}, {}, {}, {}}, viewportPoint);
+    addControlAt(PaletteItem{std::string{type}, {}, {}, {}, {}, {}}, viewportPoint);
 }
 
 void EditorCanvasModel::addControlAt(const PaletteItem& item, foundation::Point viewportPoint) {
@@ -910,7 +914,7 @@ foundation::Result<void> EditorCanvasModel::deletePage(std::size_t index) {
 }
 
 void EditorCanvasModel::addControl(std::string_view type) {
-    addControl(PaletteItem{std::string{type}, {}, {}, {}, {}});
+    addControl(PaletteItem{std::string{type}, {}, {}, {}, {}, {}});
 }
 
 void EditorCanvasModel::addControl(const PaletteItem& item) {

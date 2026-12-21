@@ -243,37 +243,6 @@ private:
     int footY_ = 0;
 };
 
-// The connection status in the header (§12.9): dot, port text, ▲▼; a tap opens Connections.
-class StatusButton final : public juce::Button {
-public:
-    explicit StatusButton(const design::ResolvedTheme& theme)
-        : juce::Button("Connections"), theme_(theme) {}
-    void set(const char* dot, juce::String text, bool out, bool in) {
-        if (dot != dot_ || text != text_ || out != out_ || in != in_) {
-            dot_ = dot;
-            text_ = std::move(text);
-            out_ = out;
-            in_ = in;
-            repaint();
-        }
-    }
-    [[nodiscard]] int bestWidth() const { return linkStatusWidth(theme_, text_); }
-    void paintButton(juce::Graphics& g, bool highlighted, bool down) override {
-        if (highlighted || down) {
-            g.setColour(col(theme_, "color.surface.pressed"));
-            g.fillRoundedRectangle(getLocalBounds().toFloat(), theme_.number("radius.sm"));
-        }
-        paintLinkStatus(g, theme_, getLocalBounds().reduced(px(theme_, "space.1"), 0), dot_, text_,
-                        "color.text.secondary", out_, in_);
-    }
-
-private:
-    const design::ResolvedTheme& theme_;
-    const char* dot_ = "color.text.tertiary";
-    juce::String text_;
-    bool out_ = false, in_ = false;
-};
-
 }  // namespace
 
 struct LibraryView::Impl {
@@ -319,8 +288,9 @@ struct LibraryView::Impl {
                      juce::Time::getMillisecondCounterHiRes(),
                      static_cast<double>(deps.theme.number("motion.duration.activity")));
         const auto label = text(presentation::shortPortText(f.selectedInput(), f.selectedOutput()));
-        const bool resize = connectionsButton.bestWidth() != linkStatusWidth(deps.theme, label);
+        const int before = connectionsButton.bestWidth();
         connectionsButton.set(presentation::linkColourToken(state), label, lamps.out(), lamps.in());
+        const bool resize = connectionsButton.bestWidth() != before;
         if (resize) {
             owner.resized();
         }
@@ -613,7 +583,7 @@ struct LibraryView::Impl {
     List list;
     juce::Viewport viewport;
     juce::TextButton newButton, importButton, moreButton, emptyNewButton, emptyImportButton;
-    StatusButton connectionsButton;
+    LinkStatusButton connectionsButton;
     ActivityLamps lamps;
     juce::VBlankAttachment vblank;
     juce::Label error;
@@ -685,7 +655,7 @@ void LibraryView::resized() {
     place(impl_->moreButton, h);
     bar.removeFromRight(gap);
     place(impl_->connectionsButton,
-          std::min(impl_->connectionsButton.bestWidth() + px(t, "space.2"),
+          std::min(impl_->connectionsButton.bestWidth(),
                    std::max(0, bar.getWidth() - px(t, "component.chrome.tabMinWidth"))));
 
     auto body = toJuce(frame.body)

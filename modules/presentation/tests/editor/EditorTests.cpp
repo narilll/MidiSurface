@@ -150,17 +150,22 @@ TEST_CASE("editor: palette is the fixed tile list, unregistered types skipped", 
     for (const auto& i : items) {
         titles.push_back(i.title);
     }
-    CHECK(titles == std::vector<std::string>{"Knob", "Knob ±", "Fader", "Fader H", "Fader ±",
+    CHECK(titles == std::vector<std::string>{"Knob", "Knob ±", "Fader", "Fader ±", "Fader H",
                                              "Fader ± H", "Button", "Drum pad", "Label", "Group"});
     CHECK(items[0].icon == "ctl.knob");
     CHECK(items[1].icon == "ctl.knobBipolar");
     CHECK(items[1].style.fillOrigin == "center");
     CHECK(std::get<double>(*items[1].props.find("defaultValue")) == 64.0 / 127.0);
-    CHECK(items[3].icon == "ctl.faderH");
-    CHECK(items[4].style.fillOrigin == "center");
-    CHECK(std::get<bool>(*items[4].props.find("doubleTapReset")));  // Fader ±
+    CHECK(items[4].icon == "ctl.faderH");
+    CHECK(items[3].style.fillOrigin == "center");
+    CHECK(std::get<bool>(*items[3].props.find("doubleTapReset")));  // Fader ±
     CHECK(std::get<bool>(*items[5].props.find("doubleTapReset")));  // Fader ± H
     CHECK(items[2].style == model::Style{});
+    // The palette's sections, in order (UX-PAL-01).
+    CHECK(items[5].section == "CONTINUOUS");
+    CHECK(items[6].section == "TRIGGERS");
+    CHECK(items[7].section == "TRIGGERS");
+    CHECK(items[8].section == "LAYOUT");
 }
 
 TEST_CASE("editor: gesture constants", "[unit]") {
