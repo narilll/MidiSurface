@@ -332,7 +332,7 @@ TEST_CASE("midi: a project compiled by mapping plays end to end", "[unit][contro
     auto compiled = mapping::compile(p, types, 1);
     REQUIRE(compiled.ok());
 
-    foundation::ManualClock clock;
+    foundation::ManualClock const clock;
     control_engine::RecordingMidiSink sink;
     control_engine::Engine engine{sink, behaviors, types, clock};
     engine.publish({std::make_shared<const model::Project>(p),
