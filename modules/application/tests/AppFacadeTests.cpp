@@ -227,3 +227,21 @@ TEST_CASE("application: MIDI received in the library is not applied on open",
     rig.app->frame();
     CHECK(rig.app->live(kKnob).positions[0] == 1.0);
 }
+
+TEST_CASE("application: the current page stays in range after undo, redo and execute",
+          "[unit][application]") {
+    Rig rig;
+    rig.openDemo(Mode::edit);
+    const model::PageId second{"page-2"};
+    REQUIRE(rig.app->execute(editing::AddPageCommand{second, "Two"}).ok());
+    rig.app->setCurrentPage(1);
+    REQUIRE(rig.app->currentPage() == 1);
+
+    rig.app->undo();  // the page is gone
+    CHECK(rig.app->currentPage() == 0);
+
+    rig.app->redo();
+    rig.app->setCurrentPage(1);
+    REQUIRE(rig.app->execute(editing::DeletePageCommand{second}).ok());
+    CHECK(rig.app->currentPage() == 0);
+}

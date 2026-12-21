@@ -389,13 +389,14 @@ void LibraryView::paint(juce::Graphics& g) {
     if (impl_->isEmpty()) {  // UX-LIB-16
         const auto c = getLocalBounds().getCentre();
         const auto row = static_cast<int>(theme.number("component.chrome.rowHeight"));
+        const auto w = static_cast<int>(theme.number("component.chrome.emptyStateWidth"));
         g.setColour(toColour(theme.colour("color.text.primary")));
         g.setFont(juce::FontOptions(theme.number("type.size.lg")));
-        g.drawText("No projects yet", c.x - 200, c.y - 2 * row, 400, row,
+        g.drawText("No projects yet", c.x - w / 2, c.y - 2 * row, w, row,
                    juce::Justification::centred);
         g.setColour(toColour(theme.colour("color.text.secondary")));
         g.setFont(juce::FontOptions(theme.number("type.size.md")));
-        g.drawText("Create a surface or import a .midisurface file.", c.x - 200, c.y - row, 400,
+        g.drawText("Create a surface or import a .midisurface file.", c.x - w / 2, c.y - row, w,
                    row, juce::Justification::centred);
     }
 }
