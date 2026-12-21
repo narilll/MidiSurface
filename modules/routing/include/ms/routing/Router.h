@@ -1,0 +1,63 @@
+#pragma once
+
+#include "ms/foundation/Result.h"
+#include "ms/foundation/Signal.h"
+#include "ms/midi/MidiEvent.h"
+#include "ms/routing/MidiPorts.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+namespace ms::routing {
+
+enum class PortStatus : std::uint8_t { unmapped, connected, missing };
+
+// One selected input and one selected output plus the app's own virtual source and destination
+// (fast track: no PortMap of logical ports). Inbound bytes are decoded on the midi-input thread
+// into an SpscQueue per open input and drained on main (WP-01). Every operation: Thread: main.
+class Router final : public EndpointListener {
+public:
+    // Registers itself as the directory's listener. The ports outlive the Router.
+    Router(EndpointDirectory& directory, MidiSender& sender, MidiReceiver& receiver,
+           VirtualEndpointHost& host);
+    ~Router() override;
+    Router(const Router&) = delete;
+    Router& operator=(const Router&) = delete;
+    Router(Router&&) = delete;
+    Router& operator=(Router&&) = delete;
+
+    // Creates the virtual source and destination named `name`.
+    [[nodiscard]] foundation::Result<void> openVirtualPorts(std::string_view name);
+    // Every endpoint except the app's own virtual ones.
+    [[nodiscard]] std::vector<EndpointInfo> endpoints() const;
+
+    // nullopt = none. Selecting an endpoint that is not present records it as missing.
+    [[nodiscard]] foundation::Result<void> selectInput(std::optional<EndpointRef> endpoint);
+    [[nodiscard]] foundation::Result<void> selectOutput(std::optional<EndpointRef> endpoint);
+    [[nodiscard]] std::optional<EndpointRef> selectedInput() const;
+    [[nodiscard]] std::optional<EndpointRef> selectedOutput() const;
+    [[nodiscard]] PortStatus inputStatus() const;
+    [[nodiscard]] PortStatus outputStatus() const;
+
+    // Encodes with Midi1Codec and sends to the selected output and the virtual source.
+    void send(const midi::MidiEvent& event) noexcept;
+    // Calls `visit` for every event received since the last drain, in arrival order (selected
+    // input, then virtual destination); SysEx and real-time are dropped. Returns the count.
+    std::size_t drainInbound(const std::function<void(const midi::MidiEvent&)>& visit);
+
+    // Reconciles the selections (by identifier, then by name), then emits `changed`.
+    void endpointsChanged() override;
+
+    foundation::Signal<> changed;  // endpoints or a status changed
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace ms::routing

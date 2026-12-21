@@ -1,0 +1,81 @@
+#pragma once
+
+#include "ms/control_engine/BehaviorRegistry.h"
+#include "ms/control_engine/InputEvents.h"
+#include "ms/control_engine/MidiEventSink.h"
+#include "ms/foundation/Clock.h"
+#include "ms/foundation/TimePoint.h"
+#include "ms/mapping/CompiledSurface.h"
+#include "ms/midi/MidiEvent.h"
+#include "ms/model/Project.h"
+#include "ms/registry/ControlTypeRegistry.h"
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+namespace ms::control_engine {
+
+// No operator==: midi::MidiEvent has none.
+struct InboundEvent {
+    midi::MidiEvent event;
+    model::LogicalPortId port;
+};
+
+struct EngineSnapshot {
+    std::shared_ptr<const model::Project> project;
+    std::shared_ptr<const mapping::CompiledSurface> compiled;
+    friend bool operator==(const EngineSnapshot&, const EngineSnapshot&) = default;
+};
+
+// What the UI reads of one control once per frame. Positions 0-1 by channel declaration order.
+struct ControlLive {
+    std::array<double, 2> positions{};
+    std::uint8_t channelCount = 0;
+    bool touched = false;                              // any pointer holds the control
+    std::optional<foundation::TimePoint> lastInbound;  // last applied inbound value (feedback tick)
+    friend bool operator==(const ControlLive&, const ControlLive&) = default;
+};
+
+struct FrameChanges {
+    std::vector<model::ControlId> changed;  // controls whose value changed since the last pull
+    friend bool operator==(const FrameChanges&, const FrameChanges&) = default;
+};
+
+// Gesture → value → outgoing MIDI, inbound MIDI → value (WP-05). Fast track: everything on main,
+// inbound applied once per frame (DEP §8(b)). Every operation: Thread: main.
+class Engine {
+public:
+    // The references outlive the Engine.
+    Engine(MidiEventSink& sink, const BehaviorRegistry& behaviors,
+           const registry::ControlTypeRegistry& types, const foundation::Clock& clock);
+    ~Engine();
+    Engine(const Engine&) = delete;
+    Engine& operator=(const Engine&) = delete;
+    Engine(Engine&&) = delete;
+    Engine& operator=(Engine&&) = delete;
+
+    // Keeps values by (control, channel); new channels start at their default.
+    void publish(EngineSnapshot snapshot);
+    // `event` is control-local (InputEvents.h). An unknown control is ignored.
+    void pointer(const model::ControlId& control, const PointerEvent& event);
+    // Releases every pointer: momentary off, note off.
+    void cancelAllPointers();
+    // Match table, touch priority, inverse pipeline; sends nothing back.
+    void applyIncoming(const InboundEvent& event);
+    // Once per frame: trigger pulses, then drains the changed controls.
+    [[nodiscard]] FrameChanges pullFrame();
+    // Default ControlLive for an unknown control.
+    [[nodiscard]] ControlLive live(const model::ControlId& control) const;
+    // Origin preset; sends nothing. An unknown control or channel is ignored.
+    void setPosition(const model::ControlId& control, std::string_view channel, double position);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace ms::control_engine

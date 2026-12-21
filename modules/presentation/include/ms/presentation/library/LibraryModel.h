@@ -1,0 +1,44 @@
+#pragma once
+
+#include "ms/application/AppFacade.h"
+#include "ms/foundation/Result.h"
+#include "ms/model/Project.h"
+
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace ms::presentation {
+
+// The project library screen (WP-09). Every operation: Thread: main.
+class LibraryModel {
+public:
+    explicit LibraryModel(application::AppFacade& facade);  // outlives the model
+    ~LibraryModel();
+    LibraryModel(const LibraryModel&) = delete;
+    LibraryModel& operator=(const LibraryModel&) = delete;
+    LibraryModel(LibraryModel&&) = delete;
+    LibraryModel& operator=(LibraryModel&&) = delete;
+
+    struct Item {
+        model::ProjectId id;
+        std::string name;
+        std::string modified;  // display text; "" when unknown
+        friend bool operator==(const Item&, const Item&) = default;
+    };
+
+    void refresh();  // re-reads the list from the facade
+    [[nodiscard]] const std::vector<Item>& items() const;
+    [[nodiscard]] std::optional<std::string> lastError() const;
+    [[nodiscard]] foundation::Result<void> open(std::size_t index, application::Mode target);
+    [[nodiscard]] foundation::Result<void> create(std::string name);
+    [[nodiscard]] foundation::Result<void> remove(std::size_t index);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace ms::presentation

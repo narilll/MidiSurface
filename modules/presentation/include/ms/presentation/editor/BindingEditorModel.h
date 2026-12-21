@@ -1,0 +1,50 @@
+#pragma once
+
+#include "ms/application/AppFacade.h"
+#include "ms/foundation/Result.h"
+#include "ms/model/Project.h"
+#include "ms/registry/ControlTypeRegistry.h"
+
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace ms::presentation {
+
+// Binding list of the selected control: add, change, remove (WP-10). Every operation: Thread: main.
+class BindingEditorModel {
+public:
+    // Everything referenced outlives the model.
+    BindingEditorModel(application::AppFacade& facade, const registry::ControlTypeRegistry& types);
+    ~BindingEditorModel();
+    BindingEditorModel(const BindingEditorModel&) = delete;
+    BindingEditorModel& operator=(const BindingEditorModel&) = delete;
+    BindingEditorModel(BindingEditorModel&&) = delete;
+    BindingEditorModel& operator=(BindingEditorModel&&) = delete;
+
+    void setSelection(std::optional<model::ControlId> control);
+
+    struct Row {
+        std::string source;  // value channel name
+        model::Direction direction = model::Direction::out;
+        std::string type;  // "note", "cc", "programChange", "pitchBend", "channelPressure"
+        int channel = 0;   // 1-16; 0 = project default
+        int number = -1;   // note, controller or fixed program; -1 = none
+        int rangeMin = 0;
+        int rangeMax = 127;
+        friend bool operator==(const Row&, const Row&) = default;
+    };
+    [[nodiscard]] std::vector<Row> rows() const;
+    [[nodiscard]] std::vector<std::string> sources() const;  // the type's channel names
+    [[nodiscard]] foundation::Result<void> add();
+    [[nodiscard]] foundation::Result<void> update(std::size_t index, const Row& row);
+    [[nodiscard]] foundation::Result<void> remove(std::size_t index);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace ms::presentation
