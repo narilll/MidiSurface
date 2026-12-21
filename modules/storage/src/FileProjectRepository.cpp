@@ -7,6 +7,7 @@
 #include <ctime>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <system_error>
 #include <utility>
 
@@ -37,6 +38,14 @@ foundation::Error badId(const std::string& id) {
                              {}};
 }
 
+// Ids that differ only in ASCII case are the same id in the library (DATA_MODEL.md §1).
+std::string foldCase(std::string id) {
+    for (auto& c : id)
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+    return id;
+}
+
 std::optional<std::string> readFile(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in)
@@ -61,8 +70,7 @@ FileProjectRepository::FileProjectRepository(std::filesystem::path directory,
 
 foundation::Result<std::vector<ProjectSummary>> FileProjectRepository::list() {
     std::error_code ec;
-    std::vector<ProjectSummary> out;
-    std::vector<std::pair<fs::path, fs::path>> adopt;  // renamed after the iteration
+    std::vector<std::pair<fs::path, model::Project>> found;
     for (fs::directory_iterator it(directory_, ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file(ec) || it->path().extension() != ".midisurface")
             continue;
@@ -71,25 +79,33 @@ foundation::Result<std::vector<ProjectSummary>> FileProjectRepository::list() {
             continue;
         // ponytail: structural decode only, a listing need not run the full validation
         auto project = decodeStructural(*text);
-        if (!project.ok())
-            continue;
-        const auto& p = project.value();
-        if (it->path().stem() != p.id.value()) {
-            // A file copied in by hand under another name: load and save use <id>.midisurface
-            // (DATA_MODEL.md §1), so it is adopted under that name; one already there wins.
-            const auto target = directory_ / (p.id.value() + ".midisurface");
-            std::error_code probe;
-            if (!safeId(p.id.value()) || fs::exists(target, probe))
-                continue;
-            adopt.emplace_back(it->path(), target);
-        }
-        out.push_back({p.id, p.meta.name, p.meta.modifiedAt});
+        if (project.ok())
+            found.emplace_back(it->path(), std::move(project).value());
     }
     if (ec)
         return ioError("storage.io.list_failed", "cannot list the projects directory", directory_);
-    for (const auto& [from, to] : adopt) {
-        std::error_code ignore;  // ponytail: a failed rename only makes that item fail to open
-        fs::rename(from, to, ignore);
+
+    // Files already named <id>.midisurface claim their id first.
+    std::set<std::string> claimed;
+    for (const auto& [path, p] : found)
+        if (path.stem() == p.id.value())
+            claimed.insert(foldCase(p.id.value()));
+
+    std::vector<ProjectSummary> out;
+    for (const auto& [path, p] : found) {
+        if (path.stem() != p.id.value()) {
+            // A file copied in by hand under another name: load and save use <id>.midisurface
+            // (DATA_MODEL.md §1), so it is adopted under that name. A file already holding the
+            // id, or an earlier copy in this pass, wins; this one is skipped, never renamed over.
+            const auto target = directory_ / (p.id.value() + ".midisurface");
+            std::error_code probe;
+            if (!safeId(p.id.value()) || !claimed.insert(foldCase(p.id.value())).second ||
+                (fs::exists(target, probe) && !fs::equivalent(path, target, probe)))
+                continue;
+            std::error_code ignore;  // ponytail: a failed rename only makes that item fail to open
+            fs::rename(path, target, ignore);
+        }
+        out.push_back({p.id, p.meta.name, p.meta.modifiedAt});
     }
     std::sort(out.begin(), out.end(), [](const ProjectSummary& a, const ProjectSummary& b) {
         return a.name != b.name ? a.name < b.name : a.id < b.id;

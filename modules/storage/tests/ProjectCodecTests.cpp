@@ -278,6 +278,35 @@ TEST_CASE("storage: a file copied in under another name is listed, opened and ad
     CHECK(again.value().size() == 1);
 }
 
+TEST_CASE("storage: two stray copies of one id: the first is adopted, the second is kept",
+          "[unit][storage]") {
+    TempDir dir;
+    const auto types = testRegistry();
+    FileProjectRepository repo(dir.path, types);
+    std::ofstream(dir.path / "a.midisurface") << example("minimal.midisurface");
+    std::ofstream(dir.path / "b.midisurface") << example("minimal.midisurface");
+
+    auto list = repo.list();
+    REQUIRE(list.ok());
+    CHECK(list.value().size() == 1);
+    CHECK(fs::exists(dir.path / "minimal.midisurface"));
+    // exactly one stray was moved; the other still exists, nothing was renamed over
+    CHECK(fs::exists(dir.path / "a.midisurface") != fs::exists(dir.path / "b.midisurface"));
+}
+
+TEST_CASE("storage: a file named in another case than its id is listed and opens",
+          "[unit][storage]") {
+    TempDir dir;
+    const auto types = testRegistry();
+    FileProjectRepository repo(dir.path, types);
+    std::ofstream(dir.path / "MINIMAL.midisurface") << example("minimal.midisurface");
+
+    auto list = repo.list();
+    REQUIRE(list.ok());
+    REQUIRE(list.value().size() == 1);
+    CHECK(repo.load(list.value()[0].id).ok());
+}
+
 TEST_CASE("storage: repository refuses ids that are not file names", "[unit][storage]") {
     TempDir dir;
     const auto types = testRegistry();
