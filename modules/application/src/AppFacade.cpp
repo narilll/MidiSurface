@@ -1,15 +1,18 @@
 #include "ms/application/AppFacade.h"
 
 #include "FacadeImpl.h"
+#include "LiveSetTemplate.h"
 #include "MixerTemplate.h"
 
 #include "ms/foundation/Numeric.h"
 #include "ms/model/Operations.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace ms::application {
 
@@ -256,22 +259,45 @@ AppFacade::~AppFacade() = default;
 
 Mode AppFacade::mode() const { return impl_->mode; }
 
+namespace {
+struct BuiltinProject {
+    const char* id;
+    const char* name;
+    model::Project (*make)(std::string);
+};
+// UX-LIB-18: each is seeded once ever, in this order.
+constexpr BuiltinProject kBuiltins[]{{"midi-mixer", "MIDI Mixer", &createMixerTemplate},
+                                     {"live-set", "Live Set", &createLiveSetTemplate}};
+}  // namespace
+
 foundation::Result<std::vector<storage::ProjectSummary>> AppFacade::listProjects() {
     auto listed = impl_->deps.projects.list();
     if (impl_->seeded || !listed.ok()) {
         return listed;
     }
     impl_->seeded = true;
-    if (!listed.value().empty()) {
-        return listed;
+    auto& done = impl_->settings.seededProjects;
+    if (!done) {  // settings from before the key: a library that has projects has the mixer
+        done = std::vector<std::string>{};
+        if (!listed.value().empty()) {
+            done->emplace_back(kBuiltins[0].id);
+        }
     }
-    if (const auto saved = impl_->deps.projects.save(createMixerTemplate("MIDI Mixer"));
-        !saved.ok()) {
-        impl_->notice(Notice::Severity::warning,
-                      "Could not create the demo project: " + saved.error().message);
-        return listed;
+    bool added = false;
+    for (const auto& b : kBuiltins) {
+        if (std::find(done->begin(), done->end(), b.id) != done->end()) {
+            continue;
+        }
+        if (const auto saved = impl_->deps.projects.save(b.make(b.name)); !saved.ok()) {
+            impl_->notice(Notice::Severity::warning, std::string{"Could not create the "} + b.name +
+                                                         " project: " + saved.error().message);
+            continue;  // not recorded: tried again at the next launch
+        }
+        done->emplace_back(b.id);
+        added = true;
     }
-    return impl_->deps.projects.list();
+    static_cast<void>(impl_->saveSettings());
+    return added ? impl_->deps.projects.list() : listed;
 }
 
 foundation::Result<model::ProjectId> AppFacade::createProject(std::string name) {

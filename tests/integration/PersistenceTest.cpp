@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <juce_events/juce_events.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <random>
@@ -77,7 +78,9 @@ TEST_CASE("endpoint mapping and values survive a second CompositionRoot", "[inte
         const auto listed = facade.listProjects();  // seeds "MIDI Mixer"
         REQUIRE(listed.ok());
         REQUIRE_FALSE(listed.value().empty());
-        id = listed.value().front().id;
+        id = std::find_if(listed.value().begin(), listed.value().end(), [](const auto& p) {
+                 return p.name == "MIDI Mixer";
+             })->id;
         REQUIRE(facade.openProject(id, application::Mode::performance).ok());
         REQUIRE(facade.selectInput(in).ok());
         REQUIRE(facade.selectOutput(out).ok());

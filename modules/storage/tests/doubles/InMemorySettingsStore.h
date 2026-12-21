@@ -2,13 +2,17 @@
 
 #include "ms/storage/SettingsStore.h"
 
+#include <string>
+#include <vector>
+
 namespace ms::storage {
 
 // Test double: the settings in memory. load returns `stored` with `resetOnLoad` as the reset flag;
-// failSave makes every save fail.
+// failSave makes every save fail. `stored` starts as an install that has seeded its built-in
+// projects already; a test of seeding resets `seededProjects`.
 class InMemorySettingsStore final : public SettingsStore {
 public:
-    DeviceSettings stored;
+    DeviceSettings stored{.seededProjects = std::vector<std::string>{"midi-mixer", "live-set"}};
     bool resetOnLoad = false;
     bool failSave = false;
     int saves = 0;

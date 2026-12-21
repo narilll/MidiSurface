@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace ms::storage {
 
@@ -28,6 +29,9 @@ struct DeviceSettings {
     std::optional<EndpointRef> defaultOutput;
     std::map<std::string, std::map<std::string, PortEndpoints>> projects;  // project id → port id →
     bool networkSessionEnabled = false;
+    // Ids of the built-in projects already seeded into the library (UX-LIB-18); absent: a settings
+    // file from before the key, where a non-empty library counts as having the first built-in.
+    std::optional<std::vector<std::string>> seededProjects;
     friend bool operator==(const DeviceSettings&, const DeviceSettings&) = default;
 };
 

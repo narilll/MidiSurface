@@ -94,8 +94,8 @@ WP-07 (storage)
   (`storage.invalid_id`); `decodeStructural` added as a test seam.
 
 WP-08 (application)
-- `open` publishes an empty surface first; the seeded project is "MIDI Mixer", the MIDImix layout
-  (UX-LIB-18).
+- `open` publishes an empty surface first; the seeded projects are "MIDI Mixer" (the MIDImix layout) and "Live Set",
+  each once ever (UX-LIB-18).
 - `pointer()` reaches the engine only in performance mode; library mode drains and drops inbound.
 - A failed autosave resets the 2 s timer with one notice per attempt; a validated edit that fails to
   compile is undone; deleting the open project closes it without saving.
@@ -324,7 +324,14 @@ UX redesign (fast3, branch `fast/ux-redesign`, owner-approved mockups `fast3/ux-
   hollow and slashed status symbols (filled dots only); capsule status messages.
 - `AppFacade::hasUnsavedChanges()` added for the autosave state under the title.
 - Debug builds read `MS_DEBUG_SIZE`, `MS_DEBUG_START`, `MS_DEBUG_SELECT`, `MS_DEBUG_PANEL`,
-  `MS_DEBUG_DATA` (data folder, notes round) and `MS_DEBUG_SNAPSHOT` (`app/src/MainWindow.cpp`) to take screenshots without touch input.
+  `MS_DEBUG_PAGE` (page n with `MS_DEBUG_START`), `MS_DEBUG_DATA` (data folder, notes round) and `MS_DEBUG_SNAPSHOT` (`app/src/MainWindow.cpp`) to take screenshots without touch input.
 - Token `component.chrome.stripHeight` and `PerformanceSurfaceModel::connectionSummary()` are no
   longer used by a view.
 - No view tests: checked by simulator and macOS screenshots only (`fast3/ux-report.md`).
+
+Live Set (fast3, branch `fast/liveset`)
+- Departure: built-in projects are seeded once each and remembered in `preferences.seededProjects`
+  (new optional key, settings `schemaVersion` stays 1 although DATA_MODEL says new keys bump it); the
+  old rule "seed only into an empty library" is gone. An older build rejects the file's unknown key
+  and resets its settings.
+- Knob `fillOrigin` (bipolar knob) is built, a V1 item of DATA_MODEL.

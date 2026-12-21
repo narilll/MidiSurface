@@ -738,7 +738,7 @@ Palette slots: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `teal`, `cya
 | `font` | object | per control size class (DESIGN_SYSTEM.md §6.4) | `size`: `type.size.2xs` … `type.size.3xl`; `weight`: `type.weight.regular` \| `type.weight.medium` \| `type.weight.semibold`; `family`: string or `system`. All optional. | V1 (MVP for `label`, REQ-CFG-025) | all except keyboard, divider |
 | `icon` | string | absent | icon ids of DESIGN_SYSTEM.md §10.3 | V1 | button, drumPad |
 | `variant` | string | first value | fader `bar` \| `cap`; button `button` \| `switch`; led `round` \| `square`; meter `continuous` \| `segmented`; divider `hairline` \| `heavy`; group `filled` \| `outlined` \| `plain` | V1 (group `filled` MVP) | listed types |
-| `fillOrigin` | string | `"start"` | `start` \| `center` | fader MVP (bipolar fader), knob V1 | fader, knob |
+| `fillOrigin` | string | `"start"` | `start` \| `center` | fader, knob (bipolar; built on the fast track) | fader, knob |
 | `align` | string | label `"left"`, valueDisplay `"center"` | label `left` \| `center` \| `right`; valueDisplay `center` \| `right` | label MVP (REQ-CFG-025), valueDisplay V1 | label, valueDisplay |
 | `colorMode` | string | `"single"` | `single` \| `zones` | V1 | meter |
 | `dimmable` | boolean | `false` | | V1 | led |
@@ -849,7 +849,8 @@ One file per device: `<settings directory>/settings.json`. The settings director
 | `defaultEndpoints.input`, `.output` | endpoint ref or `null` | yes | Endpoints assigned to a logical port that has no mapping on this device yet (first open of an imported project, every new project). `null` means All devices (MIDI_SPEC.md §12.6). | MVP |
 | `projects` | object | yes | Keyed by project id. | MVP |
 | `projects.<id>.ports` | object | yes | Keyed by logical port id; value `{ "input": ref \| null, "output": ref \| null }` (REQ-CONN-011, REQ-CONN-012). | MVP |
-| `preferences` | object | yes | Application preferences; the key below (UI_UX_SPEC.md §9.4). It is optional and takes its default when absent; any other key makes the file invalid. New keys are added only with a settings `schemaVersion` bump. | MVP |
+| `preferences` | object | yes | Application preferences; the keys below (UI_UX_SPEC.md §9.4). It is optional and takes its default when absent; any other key makes the file invalid. New keys are added only with a settings `schemaVersion` bump. | MVP |
+| `preferences.seededProjects` | array of strings | no (absent: not recorded yet) | Ids of the built-in projects already seeded into the library (`"midi-mixer"`, `"live-set"`; UX-LIB-18); each is seeded once ever, so a deleted one does not return. Absent: a library that has projects counts as having `"midi-mixer"`. Fast track. | MVP |
 | `preferences.networkSessionEnabled` | boolean | no (default `false`) | The network MIDI session is enabled at launch and re-asserted on resume. Ignored on platforms where the network session is unavailable; the value is kept. | MVP |
 
 **All devices** is the endpoint ref `{ "identifier": "*", "name": "All devices" }` (MIDI_SPEC.md §12.6); in `projects.<id>.ports` a `null` still means None. The schema is unchanged (no new key, `schemaVersion` stays 1, no migration): an older build reads the ref as an endpoint that is never listed. The last network peer (MIDI_SPEC.md §12.7) is not part of this file; the Apple adapter keeps it in the platform's user defaults.
@@ -1182,7 +1183,7 @@ An integration test in `tests/integration/` (`SchemaMatchesRegistry`) loads `doc
     - a V1 message type: `cc14`, `polyPressure`, `nrpn`, `rpn`, `sysex`, `realtime` (`E_MESSAGE_NOT_SUPPORTED`);
     - a V1 binding field: `outputPort`, `inputPort`, `relative`, `maxRate` (`E_FEATURE_NOT_SUPPORTED`);
     - a V1 property: `curve` or `steps` on `knob`, `fader` or `xyPad` (`E_UNKNOWN_KEY`);
-    - a V1 style key or value: `font` outside `label`, `icon`, `fillOrigin` outside `fader`, `colorMode`, `dimmable`, any `variant` other than `"filled"` on `group`, a custom `#RRGGBB` colour (`E_UNKNOWN_KEY`, `E_ENUM` or `E_PATTERN`).
+    - a V1 style key or value: `font` outside `label`, `icon`, `fillOrigin` outside `fader` and `knob`, `colorMode`, `dimmable`, any `variant` other than `"filled"` on `group`, a custom `#RRGGBB` colour (`E_UNKNOWN_KEY`, `E_ENUM` or `E_PATTERN`).
 
     An MVP build loads, preserves and writes back unchanged: several logical ports (only `defaults.port` is shown and mapped), several layout variants (only the first is shown and edited), presets (not listed or recalled), and theme keys other than `baseTheme` (applied, not editable).
 

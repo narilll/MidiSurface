@@ -3,6 +3,7 @@
 #include "ms/storage/ProjectCodec.h"
 #include "ms/storage/SettingsStore.h"
 
+#include <algorithm>
 #include <initializer_list>
 #include <utility>
 
@@ -123,7 +124,7 @@ std::optional<DeviceSettings> parse(std::string_view text) {
         }
     }
     if (const auto pf = doc.find("preferences"); pf != doc.end()) {
-        if (!onlyKeys(*pf, {"networkSessionEnabled"})) {
+        if (!onlyKeys(*pf, {"networkSessionEnabled", "seededProjects"})) {
             return std::nullopt;
         }
         if (pf->contains("networkSessionEnabled")) {
@@ -131,6 +132,14 @@ std::optional<DeviceSettings> parse(std::string_view text) {
                 return std::nullopt;
             }
             s.networkSessionEnabled = (*pf)["networkSessionEnabled"].get<bool>();
+        }
+        if (pf->contains("seededProjects")) {
+            const auto& a = (*pf)["seededProjects"];
+            if (!a.is_array() ||
+                !std::all_of(a.begin(), a.end(), [](const J& e) { return e.is_string(); })) {
+                return std::nullopt;
+            }
+            s.seededProjects = a.get<std::vector<std::string>>();
         }
     }
     return s;
@@ -172,6 +181,9 @@ foundation::Result<void> FileSettingsStore::save(const DeviceSettings& settings)
     }
     doc["projects"] = std::move(projects);
     doc["preferences"] = {{"networkSessionEnabled", settings.networkSessionEnabled}};
+    if (settings.seededProjects) {
+        doc["preferences"]["seededProjects"] = *settings.seededProjects;
+    }
     return io::writeAtomic(file_, doc.dump(2) + "\n");
 }
 

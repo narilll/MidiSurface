@@ -114,10 +114,13 @@ TEST_CASE("application: library failures reach the caller or a notice", "[unit][
         Rig rig;
         rig.repo.projects.clear();
         rig.repo.failSave = true;
+        rig.settings.stored.seededProjects.reset();
+        rig.restart();
         const auto listed = rig.app->listProjects();
         CHECK(listed.ok());
         CHECK(listed.value().empty());
         CHECK(noticeWith(rig, ""));
+        CHECK_FALSE(rig.settings.stored.seededProjects->size() == 2);  // retried at next launch
         CHECK_FALSE(rig.app->createProject("New").ok());
     }
 }

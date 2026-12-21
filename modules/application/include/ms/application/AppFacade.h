@@ -102,7 +102,8 @@ public:
 
     [[nodiscard]] Mode mode() const;
 
-    // Library. listProjects seeds the "MIDI Mixer" project when the library is empty.
+    // Library. listProjects seeds each built-in project (MIDI Mixer, Live Set) once ever
+    // (UX-LIB-18).
     [[nodiscard]] foundation::Result<std::vector<storage::ProjectSummary>> listProjects();
     [[nodiscard]] foundation::Result<model::ProjectId> createProject(std::string name);
     // target: Mode::edit or Mode::performance. Validates, compiles, publishes to the engine.

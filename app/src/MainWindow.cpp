@@ -46,9 +46,10 @@ MainWindow::~MainWindow() {
 #if JUCE_DEBUG
 // Screenshot hook for the simulator, which has no input tool here (debug builds only):
 // MS_DEBUG_START=edit|performance opens the first project in that mode, MS_DEBUG_SELECT=1 then
-// selects all, MS_DEBUG_PANEL=connections opens Connections, MS_DEBUG_SIZE=WxH sizes the macOS
-// window, MS_DEBUG_SNAPSHOT=<file.png> writes the window content 3 s after start (the window may
-// be off screen). Pass them with SIMCTL_CHILD_ on `xcrun simctl launch`.
+// selects all, MS_DEBUG_PAGE=n shows page n (0-based, with MS_DEBUG_START),
+// MS_DEBUG_PANEL=connections opens Connections, MS_DEBUG_SIZE=WxH sizes the macOS window,
+// MS_DEBUG_SNAPSHOT=<file.png> writes the window content 3 s after start (the window may be off
+// screen). Pass them with SIMCTL_CHILD_ on `xcrun simctl launch`.
 void MainWindow::debugStart() {
     const auto env = [](const char* name) {
         return juce::SystemStats::getEnvironmentVariable(name, {});
@@ -63,6 +64,9 @@ void MainWindow::debugStart() {
             static_cast<void>(f.openProject(list.value().front().id,
                                             start == "performance" ? application::Mode::performance
                                                                    : application::Mode::edit));
+            if (const auto page = env("MS_DEBUG_PAGE").getIntValue(); page > 0) {
+                f.setCurrentPage(static_cast<std::size_t>(page));  // 0-based, for screenshots
+            }
         }
     }
     juce::Timer::callAfterDelay(1500, [safe = juce::Component::SafePointer<MainWindow>(this),

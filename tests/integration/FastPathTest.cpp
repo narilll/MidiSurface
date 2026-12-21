@@ -122,11 +122,12 @@ namespace {
 struct FacadeRig : Types {
     FacadeRig() {
         static_cast<void>(router.openVirtualPorts("MidiSurface"));
+        settings.stored.seededProjects.reset();  // a fresh install
         app = std::make_unique<application::AppFacade>(application::AppFacade::Deps{
             repo, router, types, behaviors, clock, keepAwake, settings, runtimeState, network});
-        const auto listed = app->listProjects();  // seeds "MIDI Mixer"
+        const auto listed = app->listProjects();  // seeds "MIDI Mixer" and "Live Set"
         REQUIRE(listed.ok());
-        REQUIRE(listed.value().size() == 1);
+        REQUIRE(listed.value().size() == 2);
         REQUIRE(app->openProject(listed.value().front().id, application::Mode::performance).ok());
     }
     void gesture(float from, float to) {

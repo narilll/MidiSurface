@@ -545,7 +545,7 @@ Painters are pure functions of `StaticPaintInput` and `DynamicPaintInput` (`ARCH
 
 V1 additions for chrome: `alignLeft`, `alignCenterH`, `alignRight`, `alignTop`, `alignMiddle`, `alignBottom`, `distributeH`, `distributeV`, `groupItems`, `ungroupItems`, `preset`.
 
-Control palette icons, one per palette tile: `ctl.knob`, `ctl.fader`, `ctl.faderH`, `ctl.faderBipolar`, `ctl.faderBipolarH`, `ctl.button`, `ctl.xyPad`, `ctl.drumPad`, `ctl.keyboard`, `ctl.padGrid`, `ctl.label`, `ctl.group` (MVP; keyboard and padGrid with their types); drawn in code in `adapters/ui_juce/src/editor/PaletteIcons.h`, size token `component.chrome.paletteIcon` (28 pt); `ctl.encoder`, `ctl.valueDisplay`, `ctl.led`, `ctl.meter`, `ctl.divider`, `ctl.pageSelector`, `ctl.switch` (V1).
+Control palette icons, one per palette tile: `ctl.knob`, `ctl.knobBipolar`, `ctl.fader`, `ctl.faderH`, `ctl.faderBipolar`, `ctl.faderBipolarH`, `ctl.button`, `ctl.xyPad`, `ctl.drumPad`, `ctl.keyboard`, `ctl.padGrid`, `ctl.label`, `ctl.group` (MVP; keyboard and padGrid with their types); drawn in code in `adapters/ui_juce/src/editor/PaletteIcons.h`, size token `component.chrome.paletteIcon` (28 pt); `ctl.encoder`, `ctl.valueDisplay`, `ctl.led`, `ctl.meter`, `ctl.divider`, `ctl.pageSelector`, `ctl.switch` (V1).
 
 ### 10.3 Per-control icons — V1
 
