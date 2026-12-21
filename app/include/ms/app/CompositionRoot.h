@@ -22,7 +22,8 @@ public:
 
     void suspend();
     void resume();
-    // Saves the open project and returns to the library (call before destruction).
+    // Saves the open project and returns to the library (call before destruction). When the save
+    // fails, writes a recovery copy to Documents/MidiSurface Recovery.
     void closeProject();
 
 private:

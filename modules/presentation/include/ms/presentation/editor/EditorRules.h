@@ -85,6 +85,10 @@ inspectorCommand(const model::Project& project, const model::ControlId& control,
                  std::string_view value);
 
 [[nodiscard]] BindingEditorModel::Row toRow(const model::Binding& binding);
+// A binding row's integer field as typed (`field`: "channel", "number", "rangeMin", "rangeMax").
+// "" gives `empty` when set; anything but a whole number is Error{validation, "E_TYPE"}.
+[[nodiscard]] foundation::Result<int> parseRowInteger(std::string_view text, std::string_view field,
+                                                      std::optional<int> empty = std::nullopt);
 // Error{validation, "E_RANGE"} for a channel outside 0-16, a number outside 0-127 (or missing for
 // note and cc), a range outside the message resolution; "E_MESSAGE_TYPE" for an unknown type.
 [[nodiscard]] foundation::Result<model::Binding> fromRow(const BindingEditorModel::Row& row,

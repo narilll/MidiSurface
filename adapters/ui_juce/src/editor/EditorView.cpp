@@ -2,12 +2,14 @@
 
 #include "ms/presentation/editor/BindingEditorModel.h"
 #include "ms/presentation/editor/EditorCanvasModel.h"
+#include "ms/presentation/editor/EditorRules.h"
 #include "ms/presentation/editor/InspectorModel.h"
 #include "ms/ui_juce/connections/Connections.h"
 #include "ms/ui_juce/render/Render.h"
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -181,6 +183,34 @@ public:
 
     ~RightPanel() override { dead_ = true; }
 
+    // The focused widget's key and, for a text field, its text (typed but maybe not committed).
+    struct Focus {
+        std::string key;
+        std::optional<juce::String> text;
+    };
+    [[nodiscard]] std::optional<Focus> focus() const {
+        for (const auto& [key, c] : focusables_) {
+            if (c->hasKeyboardFocus(true)) {
+                const auto* e = dynamic_cast<const juce::TextEditor*>(c);
+                return Focus{key, e != nullptr ? std::optional{e->getText()} : std::nullopt};
+            }
+        }
+        return std::nullopt;
+    }
+
+    // Gives the widget of `f.key` the focus back after a rebuild, with the text it had.
+    void restore(const Focus& f) {
+        for (const auto& [key, c] : focusables_) {
+            if (key == f.key) {
+                if (auto* e = dynamic_cast<juce::TextEditor*>(c); e != nullptr && f.text) {
+                    e->setText(*f.text, juce::dontSendNotification);
+                }
+                c->grabKeyboardFocus();
+                return;
+            }
+        }
+    }
+
 private:
     void report(const foundation::Result<void>& r) {
         if (dead_) {
@@ -205,9 +235,10 @@ private:
     }
 
     // Text editor committing on return and focus loss when the text changed.
-    juce::TextEditor& textBox(const juce::String& text, juce::Rectangle<int> b,
+    juce::TextEditor& textBox(std::string key, const juce::String& text, juce::Rectangle<int> b,
                               std::function<void(const juce::String&)> commit) {
         auto& e = *editors_.emplace_back(std::make_unique<juce::TextEditor>());
+        focusables_.emplace_back(std::move(key), &e);
         styleEditor(e, theme_);
         e.setText(text, juce::dontSendNotification);
         e.setBounds(b);
@@ -222,9 +253,11 @@ private:
         return e;
     }
 
-    juce::ComboBox& combo(const std::vector<std::string>& items, const std::string& current,
-                          juce::Rectangle<int> b, std::function<void(const juce::String&)> commit) {
+    juce::ComboBox& combo(std::string key, const std::vector<std::string>& items,
+                          const std::string& current, juce::Rectangle<int> b,
+                          std::function<void(const juce::String&)> commit) {
         auto& c = *combos_.emplace_back(std::make_unique<juce::ComboBox>());
+        focusables_.emplace_back(std::move(key), &c);
         styleCombo(c, theme_);
         int id = 1;
         for (const auto& it : items) {
@@ -253,6 +286,7 @@ private:
         switch (f.kind) {
         case Field::Kind::toggle: {
             auto& t = *toggles_.emplace_back(std::make_unique<juce::ToggleButton>());
+            focusables_.emplace_back("field:" + f.key, &t);
             t.setToggleState(f.value == "true", juce::dontSendNotification);
             t.setColour(juce::ToggleButton::tickColourId, col(theme_, "palette.amber.base"));
             t.setColour(juce::ToggleButton::tickDisabledColourId,
@@ -267,12 +301,12 @@ private:
             break;
         }
         case Field::Kind::choice:
-            combo(f.choices, f.value, b, commit);
+            combo("field:" + f.key, f.choices, f.value, b, commit);
             break;
         case Field::Kind::text:
         case Field::Kind::number:
         case Field::Kind::integer:
-            textBox(f.value, b, commit);
+            textBox("field:" + f.key, f.value, b, commit);
             break;
         }
         y += kRowHeight;
@@ -291,30 +325,50 @@ private:
                           : d == "inout" ? model::Direction::inout
                                          : model::Direction::out;
             r.type = w->type->getText().toStdString();
-            r.channel = w->channel->getText().getIntValue();
-            r.number = w->number->getText().isEmpty() ? -1 : w->number->getText().getIntValue();
-            r.rangeMin = w->min->getText().getIntValue();
-            r.rangeMax = w->max->getText().getIntValue();
+            const auto number = [](const juce::TextEditor* e, const char* field,
+                                   std::optional<int> empty = std::nullopt) {
+                return pres::editor::parseRowInteger(e->getText().toStdString(), field, empty);
+            };
+            const auto channel = number(w->channel, "channel");
+            const auto no = number(w->number, "number", -1);
+            const auto min = number(w->min, "rangeMin");
+            const auto max = number(w->max, "rangeMax");
+            for (const auto* n : {&channel, &no, &min, &max}) {
+                if (!n->ok()) {
+                    report(n->error());
+                    return;
+                }
+            }
+            r.channel = channel.value();
+            r.number = no.value();
+            r.rangeMin = min.value();
+            r.rangeMax = max.value();
             report(hooks_.updateRow(index, r));
         };
         const auto onText = [apply](const juce::String&) { apply(); };
         const char* dirName = row.direction == model::Direction::in      ? "in"
                               : row.direction == model::Direction::inout ? "inout"
                                                                          : "out";
-        w->source = &combo(sources_, row.source, {8, y, 100, 24}, onText);
-        w->direction = &combo({"out", "in", "inout"}, dirName, {112, y, 64, 24}, onText);
-        w->type = &combo({"note", "cc", "programChange", "pitchBend", "channelPressure"}, row.type,
-                         {180, y, 132, 24}, onText);
+        const auto key = [index](const char* part) {
+            return "row:" + std::to_string(index) + ":" + part;
+        };
+        w->source = &combo(key("source"), sources_, row.source, {8, y, 100, 24}, onText);
+        w->direction =
+            &combo(key("direction"), {"out", "in", "inout"}, dirName, {112, y, 64, 24}, onText);
+        w->type =
+            &combo(key("type"), {"note", "cc", "programChange", "pitchBend", "channelPressure"},
+                   row.type, {180, y, 132, 24}, onText);
         y += 28;
         label("ch", {8, y, 22, 24}, "color.text.secondary");
-        w->channel = &textBox(juce::String(row.channel), {30, y, 34, 24}, onText);
+        w->channel = &textBox(key("channel"), juce::String(row.channel), {30, y, 34, 24}, onText);
         label("no", {68, y, 22, 24}, "color.text.secondary");
-        w->number = &textBox(row.number < 0 ? juce::String() : juce::String(row.number),
-                             {90, y, 40, 24}, onText);
+        w->number =
+            &textBox(key("number"), row.number < 0 ? juce::String() : juce::String(row.number),
+                     {90, y, 40, 24}, onText);
         label("min", {134, y, 28, 24}, "color.text.secondary");
-        w->min = &textBox(juce::String(row.rangeMin), {162, y, 50, 24}, onText);
+        w->min = &textBox(key("min"), juce::String(row.rangeMin), {162, y, 50, 24}, onText);
         label("max", {216, y, 28, 24}, "color.text.secondary");
-        w->max = &textBox(juce::String(row.rangeMax), {244, y, 50, 24}, onText);
+        w->max = &textBox(key("max"), juce::String(row.rangeMax), {244, y, 50, 24}, onText);
         auto& rm = *buttons_.emplace_back(std::make_unique<juce::TextButton>("x"));
         styleButton(rm, theme_);
         rm.setBounds(296, y, 20, 24);
@@ -339,6 +393,7 @@ private:
     std::vector<std::unique_ptr<juce::ToggleButton>> toggles_;
     std::vector<std::unique_ptr<juce::TextButton>> buttons_;
     std::vector<std::shared_ptr<Widgets>> widgets_;
+    std::vector<std::pair<std::string, juce::Component*>> focusables_;
 };
 
 }  // namespace
@@ -354,12 +409,19 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         }
         grid.setClickingTogglesState(true);
         grid.setToggleState(canvasModel.gridSnap(), juce::dontSendNotification);
-        library.onClick = [this] { deps.facade.closeProject(); };
+        // Moving the focus first commits a field typed into but not yet committed.
+        library.onClick = [this] {
+            view.grabKeyboardFocus();
+            static_cast<void>(deps.facade.closeProject());  // a failure stays open with a notice
+        };
         undo.onClick = [this] { deps.facade.undo(); };
         redo.onClick = [this] { deps.facade.redo(); };
         grid.onClick = [this] { canvasModel.setGridSnap(grid.getToggleState()); };
         connections.onClick = [this] { showConnections(deps.facade, deps.theme, connections); };
-        play.onClick = [this] { deps.facade.enterPerformance(); };
+        play.onClick = [this] {
+            view.grabKeyboardFocus();
+            deps.facade.enterPerformance();
+        };
 
         for (const auto& item : pres::paletteItems(d.types)) {
             auto& b = *palette.emplace_back(std::make_unique<juce::TextButton>(item.title));
@@ -403,13 +465,22 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         h.removeRow = [this](std::size_t i) { return bindings.remove(i); };
         h.error = [this](const std::string& e) { lastError = e; };
         h.changed = [this] { triggerAsyncUpdate(); };
-        auto panel = std::make_unique<RightPanel>(deps.theme, std::move(h), inspector.fields(),
-                                                  bindings.rows(), bindings.sources(), lastError,
-                                                  sel.has_value());
-        const auto scroll = viewport.getViewPositionY();
-        viewport.setViewedComponent(panel.release(), true);
-        viewport.setViewPosition(0, scroll);
+        Shown now{sel, inspector.fields(), bindings.rows(), bindings.sources(), lastError};
         canvas.repaint();
+        if (now == shown) {
+            return;  // nothing the panel shows changed: keep its widgets, focus and typing
+        }
+        auto* old = dynamic_cast<RightPanel*>(viewport.getViewedComponent());
+        const auto focus = old != nullptr ? old->focus() : std::nullopt;
+        auto* panel = new RightPanel(deps.theme, std::move(h), now.fields, now.rows, now.sources,
+                                     now.error, now.selection.has_value());
+        shown = std::move(now);
+        const auto scroll = viewport.getViewPositionY();
+        viewport.setViewedComponent(panel, true);
+        viewport.setViewPosition(0, scroll);
+        if (focus) {
+            panel->restore(*focus);  // the field clicked into, or typed into, keeps the focus
+        }
         // The rebuild deletes a focused inspector field; keep ⌘Z and Delete reaching the view.
         if (juce::Component::getCurrentlyFocusedComponent() == nullptr) {
             view.grabKeyboardFocus();
@@ -428,6 +499,16 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         connections{"Connections"}, play{"Play"};
     std::vector<std::unique_ptr<juce::TextButton>> palette;
     std::string lastError;
+    // What the right panel was last built from.
+    struct Shown {
+        std::optional<model::ControlId> selection;
+        std::vector<Field> fields;
+        std::vector<pres::BindingEditorModel::Row> rows;
+        std::vector<std::string> sources;
+        std::string error;
+        friend bool operator==(const Shown&, const Shown&) = default;
+    };
+    std::optional<Shown> shown;
     foundation::Connection selConn, facadeConn;
 };
 

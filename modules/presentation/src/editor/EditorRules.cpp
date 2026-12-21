@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <set>
 #include <string>
 #include <utility>
@@ -420,6 +421,18 @@ Row toRow(const model::Binding& binding) {
         row.rangeMax = binding.range->max;
     }
     return row;
+}
+
+foundation::Result<int> parseRowInteger(std::string_view text, std::string_view field,
+                                        std::optional<int> empty) {
+    if (empty && trimmed(text).empty()) {
+        return *empty;
+    }
+    const auto n = parseInteger(text);
+    if (!n || *n < std::numeric_limits<int>::min() || *n > std::numeric_limits<int>::max()) {
+        return invalid("E_TYPE", "Must be a whole number", std::string{field});
+    }
+    return static_cast<int>(*n);
 }
 
 foundation::Result<model::Binding> fromRow(const Row& row, model::BindingId id) {

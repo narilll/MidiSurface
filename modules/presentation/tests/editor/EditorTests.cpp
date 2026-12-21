@@ -441,6 +441,17 @@ TEST_CASE("editor: invalid binding rows are rejected", "[unit]") {
     CHECK(editor::fromRow(row, id).error().code == "E_MESSAGE_TYPE");
 }
 
+TEST_CASE("editor: binding row numbers parse strictly", "[unit]") {
+    CHECK(editor::parseRowInteger("7", "number").value() == 7);
+    CHECK(editor::parseRowInteger(" 16 ", "channel").value() == 16);
+    CHECK(editor::parseRowInteger("", "number", -1).value() == -1);
+    for (const char* bad : {"x1", "a", "", "1.5", "7x", "99999999999"}) {
+        const auto r = editor::parseRowInteger(bad, "channel");
+        REQUIRE_FALSE(r.ok());
+        CHECK(r.error().code == "E_TYPE");
+    }
+}
+
 TEST_CASE("editor: a new binding takes the lowest unused controller or note", "[unit]") {
     const auto types = testTypes();
     auto p = projectWithKnob(types);  // knob-1 has cc 20

@@ -65,7 +65,9 @@ public:
     [[nodiscard]] foundation::Result<void> openProjectFromMemory(model::Project project,
                                                                  Mode target);
     [[nodiscard]] foundation::Result<void> deleteProject(const model::ProjectId& id);
-    void closeProject();  // saves when dirty, then Mode::library
+    // Saves when dirty, then Mode::library. A failed save keeps the project open and returns
+    // the error (a notice is queued too).
+    [[nodiscard]] foundation::Result<void> closeProject();
 
     // Precondition: mode() != Mode::library.
     [[nodiscard]] const model::Project& project() const;
@@ -101,7 +103,7 @@ public:
     [[nodiscard]] routing::PortStatus inputStatus() const;
     [[nodiscard]] routing::PortStatus outputStatus() const;
 
-    // false and a notice on failure.
+    // false and a notice on failure; retries while failing add no further notice.
     [[nodiscard]] bool saveNow();
     void suspend();  // saves; app goes to the background
     void resume();

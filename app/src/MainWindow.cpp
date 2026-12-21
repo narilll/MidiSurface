@@ -25,9 +25,11 @@ MainWindow::MainWindow(ui_juce::UiDeps deps)
             triggerAsyncUpdate();
         }
     });
+    startTimerHz(10);
 }
 
 MainWindow::~MainWindow() {
+    stopTimer();
     cancelPendingUpdate();
     clearContentComponent();
 }
@@ -41,6 +43,23 @@ void MainWindow::closeButtonPressed() {
 void MainWindow::handleAsyncUpdate() {
     if (deps_.facade.mode() != shownMode_) {
         showMode();
+    }
+}
+
+void MainWindow::timerCallback() {
+    auto& facade = deps_.facade;
+    if (facade.mode() == application::Mode::library) {
+        facade.frame();  // the views call frame() in edit and performance
+    }
+    if (facade.mode() == application::Mode::performance) {
+        return;  // no dialogs during play; the notices wait until it ends
+    }
+    // ponytail: an alert per notice; the toast and banner NoticeModel of UI_UX_SPEC.md §11 later.
+    while (auto notice = facade.takeNotice()) {
+        const auto icon = notice->severity == application::Notice::Severity::info
+                              ? juce::MessageBoxIconType::InfoIcon
+                              : juce::MessageBoxIconType::WarningIcon;
+        juce::AlertWindow::showMessageBoxAsync(icon, "MidiSurface", notice->text);
     }
 }
 

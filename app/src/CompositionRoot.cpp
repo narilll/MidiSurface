@@ -65,6 +65,23 @@ void CompositionRoot::suspend() { impl_->facade.suspend(); }
 
 void CompositionRoot::resume() { impl_->facade.resume(); }
 
-void CompositionRoot::closeProject() { impl_->facade.closeProject(); }
+void CompositionRoot::closeProject() {
+    // Moving the focus commits an inspector field typed into but not yet committed.
+    if (auto* focused = juce::Component::getCurrentlyFocusedComponent()) {
+        focused->giveAwayKeyboardFocus();
+    }
+    auto& facade = impl_->facade;
+    if (facade.closeProject().ok()) {
+        return;
+    }
+    // The save failed and the app is quitting: keep the edits in a recovery copy elsewhere.
+    const auto dir = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                         .getChildFile("MidiSurface Recovery");
+    static_cast<void>(dir.createDirectory());
+    storage::FileProjectRepository recovery(dir.getFullPathName().toStdString(), impl_->types);
+    if (const auto saved = recovery.save(facade.project()); !saved.ok()) {
+        DBG("recovery copy failed: " << saved.error().message);
+    }
+}
 
 }  // namespace ms::app

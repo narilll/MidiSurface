@@ -142,7 +142,7 @@ TEST_CASE("application: entering and leaving performance toggles keep-awake",
     CHECK_FALSE(rig.keepAwake.on);
     rig.app->resume();
     CHECK(rig.keepAwake.on);
-    rig.app->closeProject();
+    CHECK(rig.app->closeProject().ok());
     CHECK(rig.app->mode() == Mode::library);
     CHECK_FALSE(rig.keepAwake.on);
 }
@@ -246,7 +246,44 @@ TEST_CASE("application: a failed save leaves an error notice and keeps the edit"
     REQUIRE(notice.has_value());
     CHECK(notice->severity == Notice::Severity::error);
     rig.repo.failSave = false;
-    rig.app->closeProject();  // still dirty: saves now
+    CHECK(rig.app->closeProject().ok());  // still dirty: saves now
     CHECK(rig.repo.projects.front().pages.front().controls[1].name == "Renamed");
     CHECK(rig.app->mode() == Mode::library);
+}
+
+TEST_CASE("application: close keeps the project open when its save fails, one notice only",
+          "[unit][application]") {
+    Rig rig;
+    rig.openDemo(Mode::edit);
+    REQUIRE(rig.app->execute(editing::RenameControlCommand{kKnob, "Renamed"}).ok());
+    rig.repo.failSave = true;
+    for (int i = 0; i < 5; ++i) {  // autosave retries
+        rig.clock.advance(2s);
+        rig.app->frame();
+    }
+    CHECK_FALSE(rig.app->closeProject().ok());
+    CHECK(rig.app->mode() == Mode::edit);
+    CHECK(rig.app->project().pages.front().controls[1].name == "Renamed");
+    CHECK(rig.app->canUndo());
+    REQUIRE(rig.app->takeNotice().has_value());
+    CHECK_FALSE(rig.app->takeNotice().has_value());
+
+    rig.repo.failSave = false;
+    CHECK(rig.app->closeProject().ok());
+    CHECK(rig.app->mode() == Mode::library);
+    CHECK(rig.repo.projects.front().pages.front().controls[1].name == "Renamed");
+}
+
+TEST_CASE("application: MIDI received in the library is not applied on open",
+          "[unit][application]") {
+    Rig rig;
+    REQUIRE(rig.app->listProjects().ok());
+    rig.deliver({0xB0, 0x4A, 0x7F});  // arrives while the library is shown
+    rig.openDemo(Mode::performance);
+    const auto opened = rig.app->live(kKnob).positions[0];
+    rig.app->frame();
+    CHECK(rig.app->live(kKnob).positions[0] == opened);
+    rig.deliver({0xB0, 0x4A, 0x7F});
+    rig.app->frame();
+    CHECK(rig.app->live(kKnob).positions[0] == 1.0);
 }

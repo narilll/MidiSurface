@@ -52,6 +52,7 @@ struct AppFacade::Impl {
     bool dirty = false;
     std::optional<foundation::TimePoint> dirtySince;  // first unsaved edit
     bool seeded = false;
+    bool saveFailing = false;  // one notice per failure, not one per autosave retry
     std::deque<Notice> notices;
 
     void notice(Notice::Severity severity, std::string text) {
@@ -84,21 +85,25 @@ struct AppFacade::Impl {
         }
     }
 
-    bool save() {
+    foundation::Result<void> save() {
         if (!history || !dirty) {
-            return true;
+            return {};
         }
-        const auto result = deps.projects.save(history->current());
+        auto result = deps.projects.save(history->current());
         if (!result.ok()) {
             // Retry at the next autosave delay, not every frame.
             dirtySince = deps.clock.now();
-            notice(Notice::Severity::error,
-                   "Could not save the project: " + result.error().message);
-            return false;
+            if (!saveFailing) {
+                notice(Notice::Severity::error,
+                       "Could not save the project: " + result.error().message);
+            }
+            saveFailing = true;
+            return result;
         }
+        saveFailing = false;
         dirty = false;
         dirtySince.reset();
-        return true;
+        return {};
     }
 
     void setMode(Mode m) {
@@ -170,6 +175,9 @@ foundation::Result<void> AppFacade::openProjectFromMemory(model::Project project
         error.issues = std::move(issues);
         return error;
     }
+    // Events queued while no project was open are stale: the new surface starts from its
+    // defaults and the next live message, not from a backlog.
+    static_cast<void>(d.deps.router.drainInbound([](const midi::MidiEvent&) {}));
     auto previous = std::move(d.history);
     d.engine.cancelAllPointers();
     d.history.emplace(std::move(valid).value(), d.deps.types);
@@ -191,8 +199,8 @@ foundation::Result<void> AppFacade::openProjectFromMemory(model::Project project
 
 foundation::Result<void> AppFacade::deleteProject(const model::ProjectId& id) {
     if (impl_->history && impl_->history->current().id == id) {
-        impl_->dirty = false;  // ponytail: deleting the open project closes it unsaved
-        closeProject();
+        impl_->dirty = false;               // ponytail: deleting the open project closes it unsaved
+        static_cast<void>(closeProject());  // not dirty: cannot fail
     }
     auto removed = impl_->deps.projects.remove(id);
     if (removed.ok()) {
@@ -201,19 +209,22 @@ foundation::Result<void> AppFacade::deleteProject(const model::ProjectId& id) {
     return removed;
 }
 
-void AppFacade::closeProject() {
+foundation::Result<void> AppFacade::closeProject() {
     auto& d = *impl_;
     if (d.mode == Mode::library) {
-        return;
+        return {};
     }
     d.engine.cancelAllPointers();
-    static_cast<void>(d.save());  // a failure leaves a notice
+    if (auto saved = d.save(); !saved.ok()) {
+        return saved;  // the project stays open with its edits; the notice tells the user
+    }
     d.history.reset();
     d.publishEmpty();
     d.dirty = false;
     d.dirtySince.reset();
     d.setMode(Mode::library);
     changed.emit();
+    return {};
 }
 
 const model::Project& AppFacade::project() const { return impl_->history->current(); }
@@ -351,7 +362,7 @@ routing::PortStatus AppFacade::inputStatus() const { return impl_->deps.router.i
 
 routing::PortStatus AppFacade::outputStatus() const { return impl_->deps.router.outputStatus(); }
 
-bool AppFacade::saveNow() { return impl_->save(); }
+bool AppFacade::saveNow() { return impl_->save().ok(); }
 
 void AppFacade::suspend() {
     impl_->engine.cancelAllPointers();
