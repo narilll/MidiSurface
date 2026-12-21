@@ -127,32 +127,41 @@ WP-11/12 (ui_juce)
 - macOS data directory is `~/Library/Application Support/MidiSurface` (integration fix).
 - `FileProjectRepository::list` renames a hand-copied file to `<id>.midisurface`.
 
+Round 2 (packages `R2-NN`, plan `fast2-plan.md` §6)
+- `[.pending]` tests instead of merge waits; one integration pass at the end.
+- Learn detector and monitor history live in `application` (not `mapping` or a `diagnostics`
+  module): inbound is drained on main in the facade. Monitor: no producer rings, no drop counter,
+  direction filter only; the inbound endpoint is the selected input's name.
+- Own virtual ports are not offered in the endpoint menus; no `BluetoothMidiUi` port: `ui_juce`
+  calls `juce::BluetoothMidiDevicePairingDialogue` directly.
+- Selection at page scope only; no multi-selection resize, arrange, zoom/pan, guides, Tab cycling,
+  hover; several selected controls show no inspector fields.
+- Export from the library only (no ⇧⌘E in Edit Mode).
+- Status bar hidden in every mode; no deferred edge gestures (use Guided Access).
+- Notices wait during Performance (no strip text); banners `portMissing`, `portUnmapped`,
+  `saveFailed` only.
+
 
 ## Debts
 
-Review findings not fixed (review.md; findings 1-7 were fixed in 133c9dd, a7c6d6e, 5a37141)
+Review findings (review.md): 1-7 fixed in round 1; 9, 10, 11, 12, 13 and the notices part of 1
+fixed in round 2; 14 fixed except four local constants marked `ponytail: token missing`
+(toast icon 18 pt, performance tab width 96 pt, monitor window 900×520, settings window height).
 - 8 (minor): `save` does not fsync the temp file or directory before the rename.
-- 9 (minor): `EditorCanvasModel::addControl` dereferences `project()` before checking `open()`.
-- 10 (minor): `undo` and `redo` ignore a failed `publish`.
-- 11 (minor): binding state (`lastRaw`) is not reset when an endpoint reconnects.
-- 12 (minor): own-endpoint detection by name hides foreign endpoints called "MidiSurface".
-- 13 (minor): Library "New" selects by row index and can repeat a name ("Project N").
-- 14 (minor): font sizes, radii, panel widths and alphas in `EditorView`, `PerformanceView`,
-  `LibraryView` are literals, not tokens (AGENTS.md section 4).
 - 4 (fixed, but no unit test): the right-panel rebuild fix needs a manual check on the device.
 - 5 (partly): `SpscQueue` still drops the newest event when full.
 - 6 (partly): a tiny race remains between the existence check and the rename in `list()`.
-- 1: delete still closes unsaved; notices are alerts, not the UI_UX_SPEC section 11 NoticeModel.
 
-Left by the integration pass (integration-report.md)
+Left by the round-2 integration pass (fast2/integration-report.md)
 - No stubs and no `[.pending]` tests remain.
-- `SetGridCommand` not applied: grid snap is not saved in `grid.snap`.
-- Library "New" has no name field (rename is Tier 2 item 7).
-- WP-07: no `E_DUPLICATE_KEY`, no BOM handling. WP-03: no `E_RANGE_RESOLUTION`, no preset checks, no
-  1000-control limit. WP-06: derived colour is a table. WP-10: no group scope, defaults shown 0-1.
-- 20 controls tests still carry the label `needs:WP-04` (cosmetic).
-- Smoke steps 3-13 were read in code but never run by hand (need a person with `sendmidi` and `receivemidi`).
-- An empty `~/Library/MidiSurface/{Projects,State,Settings,Logs}` from the old path may be deleted.
+- WP-03: no `E_RANGE_RESOLUTION`, no preset checks, no 1000-control limit. WP-06: derived colour
+  is a table. Inspector values shown 0-1.
+- Review 12 and the network session have no automated test that runs here (JUCE hides own
+  endpoints; `MIDINetworkSession.defaultSession` is nil outside a GUI session).
+- No view tests for the ui_juce screens; smoke steps (fast2-plan §5) need a person with
+  `sendmidi` and `receivemidi`, and an iPad.
+- `EditorCanvasModel` still prunes the selection lazily; the facade no longer emits `changed`
+  with a closed project in edit mode, so it could prune in the slot.
 
 Not run today
 - clang-tidy (`MS_CLANG_TIDY=OFF` throughout).
