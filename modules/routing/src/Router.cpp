@@ -10,22 +10,24 @@ namespace ms::routing {
 
 namespace {
 
-// Looks `wanted` up among the listed endpoints of `direction`: by identifier, then by name.
+// Looks `wanted` up among the listed endpoints of `direction`: by identifier, else exactly one
+// by name; two or more name matches are ambiguous (MIDI_SPEC.md §12.3, RT-01..RT-04).
 std::optional<EndpointRef> find(const std::vector<EndpointInfo>& all, Direction direction,
                                 const EndpointRef& wanted) {
-    const auto match = [&](auto pred) -> std::optional<EndpointRef> {
-        for (const auto& e : all) {
-            if (!e.ownVirtual && e.direction == direction && pred(e.ref)) {
-                return e.ref;
-            }
+    std::optional<EndpointRef> byName;
+    int names = 0;
+    for (const auto& e : all) {
+        if (e.ownVirtual || e.direction != direction) {
+            continue;
         }
-        return std::nullopt;
-    };
-    if (auto byId =
-            match([&](const EndpointRef& r) { return r.identifier == wanted.identifier; })) {
-        return byId;
+        if (e.ref.identifier == wanted.identifier) {
+            return e.ref;
+        }
+        if (e.ref.name == wanted.name && ++names == 1) {
+            byName = e.ref;
+        }
     }
-    return match([&](const EndpointRef& r) { return r.name == wanted.name; });
+    return names == 1 ? byName : std::nullopt;
 }
 
 }  // namespace
@@ -50,6 +52,8 @@ struct Router::Impl {
     PortStatus outputStatus = PortStatus::unmapped;
     std::optional<OutputHandle> outputHandle;
     std::optional<EndpointRef> outputOpened;
+
+    std::uint32_t epoch = 0;  // +1 per handle opened on a selection
 
     std::optional<OutputHandle> virtualSource;
     std::optional<InputHandle> virtualDestination;
@@ -79,7 +83,7 @@ struct Router::Impl {
             closeInput();
             inputStatus = PortStatus::unmapped;
         } else if (const auto found = find(all, Direction::input, *input)) {
-            input = *found;
+            input->identifier = found->identifier;  // the stored name stays (RT-01)
             if (!inputHandle || inputOpened != found) {
                 closeInput();
                 auto pipeline = std::make_unique<InputPipeline>();
@@ -87,6 +91,7 @@ struct Router::Impl {
                     inputHandle = h.value();
                     inputPipeline = std::move(pipeline);
                     inputOpened = *found;
+                    ++epoch;
                 }
             }
             inputStatus = inputHandle ? PortStatus::connected : PortStatus::missing;
@@ -99,12 +104,13 @@ struct Router::Impl {
             closeOutput();
             outputStatus = PortStatus::unmapped;
         } else if (const auto found = find(all, Direction::output, *output)) {
-            output = *found;
+            output->identifier = found->identifier;  // the stored name stays (RT-01)
             if (!outputHandle || outputOpened != found) {
                 closeOutput();
                 if (auto h = sender.open(*found); h.ok()) {
                     outputHandle = h.value();
                     outputOpened = *found;
+                    ++epoch;
                 }
             }
             outputStatus = outputHandle ? PortStatus::connected : PortStatus::missing;
@@ -218,7 +224,6 @@ void Router::endpointsChanged() {
     changed.emit();
 }
 
-// ponytail: contract stub, R2-02 replaces it
-std::uint32_t Router::connectionEpoch() const { return 0; }
+std::uint32_t Router::connectionEpoch() const { return impl_->epoch; }
 
 }  // namespace ms::routing

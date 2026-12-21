@@ -32,7 +32,7 @@ Rig& withButton(Rig& r, const char* behavior) {
 
 }  // namespace
 
-TEST_CASE("midi: CTL-01 momentary button", "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: CTL-01 momentary button", "[unit][controls]") {
     Rig r;
     withButton(r, "momentary");
     r.down("b");
@@ -41,7 +41,7 @@ TEST_CASE("midi: CTL-01 momentary button", "[unit][controls][needs:WP-04]") {
     CHECK(r.sink.take() == "B0 40 00");
 }
 
-TEST_CASE("midi: CTL-02 toggle button", "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: CTL-02 toggle button", "[unit][controls]") {
     Rig r;
     withButton(r, "toggle");
     r.down("b");
@@ -53,7 +53,7 @@ TEST_CASE("midi: CTL-02 toggle button", "[unit][controls][needs:WP-04]") {
 }
 
 TEST_CASE("midi: CTL-03 trigger pulse at the first frame 100 ms after the press",
-          "[unit][controls][needs:WP-04]") {
+          "[unit][controls]") {
     Rig r;
     withButton(r, "trigger");
     r.down("b");
@@ -65,8 +65,7 @@ TEST_CASE("midi: CTL-03 trigger pulse at the first frame 100 ms after the press"
     CHECK(r.sink.take().empty());
 }
 
-TEST_CASE("midi: CTL-04 a press during the pulse sends off then on",
-          "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: CTL-04 a press during the pulse sends off then on", "[unit][controls]") {
     Rig r;
     withButton(r, "trigger");
     r.down("b");
@@ -82,7 +81,7 @@ TEST_CASE("midi: CTL-04 a press during the pulse sends off then on",
 }
 
 TEST_CASE("midi: CTL-05, CTL-10, CTL-11, VAL-12 drum pad velocity is range.max",
-          "[unit][controls][needs:WP-04]") {
+          "[unit][controls]") {
     const auto [min, max, on] =
         GENERATE(std::tuple{0, 100, "99 24 64"}, std::tuple{20, 100, "99 24 64"},
                  std::tuple{100, 0, "99 24 01"});
@@ -97,7 +96,7 @@ TEST_CASE("midi: CTL-05, CTL-10, CTL-11, VAL-12 drum pad velocity is range.max",
     CHECK(r.sink.take() == "89 24 40");
 }
 
-TEST_CASE("midi: CTL-06 drum pad with two touches", "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: CTL-06 drum pad with two touches", "[unit][controls]") {
     Rig r;
     r.add(control("d", "drumPad"));
     r.bind("d", "value", Direction::out, TargetKind::note, 10, 36, {0, 100});
@@ -111,8 +110,7 @@ TEST_CASE("midi: CTL-06 drum pad with two touches", "[unit][controls][needs:WP-0
     CHECK(r.sink.take() == "89 24 40");
 }
 
-TEST_CASE("midi: VAL-23 and VAL-24 program change as value and as event",
-          "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: VAL-23 and VAL-24 program change as value and as event", "[unit][controls]") {
     Rig r;
     r.add(control("v", "button"));
     r.add(control("e", "button"));
@@ -127,7 +125,7 @@ TEST_CASE("midi: VAL-23 and VAL-24 program change as value and as event",
     CHECK(r.sink.take().empty());
 }
 
-TEST_CASE("midi: pitch bend and channel pressure from a fader", "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: pitch bend and channel pressure from a fader", "[unit][controls]") {
     Rig r;
     r.add(control("f", "fader"));
     r.bind("f", "value", Direction::out, TargetKind::pitchBend, 2, 0, {0, 16383});
@@ -138,7 +136,7 @@ TEST_CASE("midi: pitch bend and channel pressure from a fader", "[unit][controls
 }
 
 TEST_CASE("midi: bindings in array order, invert before the range, dedup on lastRaw",
-          "[unit][controls][needs:WP-04]") {
+          "[unit][controls]") {
     Rig r;
     r.add(control("f", "fader", {{"invert", true}}));
     r.bind("f", "value", Direction::out, TargetKind::cc, 1, 8);
@@ -152,8 +150,7 @@ TEST_CASE("midi: bindings in array order, invert before the range, dedup on last
     CHECK(r.sink.take() == "B0 08 7F B0 07 7F");
 }
 
-TEST_CASE("midi: outgoing carries port, binding, generation and cause",
-          "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: outgoing carries port, binding, generation and cause", "[unit][controls]") {
     Rig r;
     r.add(control("b", "button"));
     r.bind("b", "value", Direction::out, TargetKind::cc, 1, 64);
@@ -167,8 +164,7 @@ TEST_CASE("midi: outgoing carries port, binding, generation and cause",
     CHECK(m.cause == r.clock.now());
 }
 
-TEST_CASE("midi: one xyPad gesture sends the x bindings, then the y bindings",
-          "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: one xyPad gesture sends the x bindings, then the y bindings", "[unit][controls]") {
     Rig r;
     r.add(control("xy", "xyPad"));
     r.bind("xy", "y", Direction::out, TargetKind::cc, 1, 2);
@@ -179,7 +175,7 @@ TEST_CASE("midi: one xyPad gesture sends the x bindings, then the y bindings",
 }
 
 TEST_CASE("midi: cancel sends note off for every held note; a project switch for toggles",
-          "[unit][controls][needs:WP-04]") {
+          "[unit][controls]") {
     Rig r;
     r.add(control("d", "drumPad"));
     r.add(control("t", "button", {{"behavior", std::string{"toggle"}}}));
@@ -197,8 +193,7 @@ TEST_CASE("midi: cancel sends note off for every held note; a project switch for
     CHECK(r.sink.take() == "80 28 40");
 }
 
-TEST_CASE("midi: VAL-19 and VAL-20 inbound on gate and binary channels",
-          "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: VAL-19 and VAL-20 inbound on gate and binary channels", "[unit][controls]") {
     Rig r;
     r.add(control("d", "drumPad"));
     r.add(control("b", "button"));
@@ -219,7 +214,7 @@ TEST_CASE("midi: VAL-19 and VAL-20 inbound on gate and binary channels",
 }
 
 TEST_CASE("midi: FB-01 echoes after release are applied in order, nothing sent",
-          "[unit][controls][needs:WP-04]") {
+          "[unit][controls]") {
     Rig r;
     r.add(control("f", "fader"));
     r.bind("f", "value", Direction::inout, TargetKind::cc, 1, 7);
@@ -237,7 +232,7 @@ TEST_CASE("midi: FB-01 echoes after release are applied in order, nothing sent",
 }
 
 TEST_CASE("midi: FB-02, FB-03 automation applies, a touched fader drops and discards",
-          "[unit][controls][needs:WP-04]") {
+          "[unit][controls]") {
     Rig r;
     r.add(control("f", "fader"));
     r.bind("f", "value", Direction::inout, TargetKind::cc, 1, 7);
@@ -256,7 +251,7 @@ TEST_CASE("midi: FB-02, FB-03 automation applies, a touched fader drops and disc
 }
 
 TEST_CASE("midi: FB-05, FB-06 two knobs on one cc, touch priority per control",
-          "[unit][controls][needs:WP-04]") {
+          "[unit][controls]") {
     Rig r;
     r.add(control("k1", "knob"));
     r.add(control("k2", "knob"));
@@ -277,8 +272,7 @@ TEST_CASE("midi: FB-05, FB-06 two knobs on one cc, touch priority per control",
     CHECK(r.sink.take().empty());
 }
 
-TEST_CASE("midi: FB-07 a dragged xyPad drops feedback for both axes",
-          "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: FB-07 a dragged xyPad drops feedback for both axes", "[unit][controls]") {
     Rig r;
     r.add(control("xy", "xyPad"));
     r.bind("xy", "x", Direction::inout, TargetKind::cc, 1, 1);
@@ -289,8 +283,7 @@ TEST_CASE("midi: FB-07 a dragged xyPad drops feedback for both axes",
     CHECK(r.value("xy", 1) == Approx(0.5));
 }
 
-TEST_CASE("midi: FB-08 a gesture reproducing the received raw sends nothing",
-          "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: FB-08 a gesture reproducing the received raw sends nothing", "[unit][controls]") {
     Rig r;
     r.add(control("f", "fader"));
     r.bind("f", "value", Direction::inout, TargetKind::cc, 1, 7);
@@ -304,7 +297,7 @@ TEST_CASE("midi: FB-08 a gesture reproducing the received raw sends nothing",
 }
 
 TEST_CASE("midi: FB-09 hidden pages receive; other channels, numbers and ports do not match",
-          "[unit][controls][needs:WP-04]") {
+          "[unit][controls]") {
     Rig r;
     r.add(control("k", "knob"), 1);
     r.bind("k", "value", Direction::in, TargetKind::cc, 1, 7);
@@ -317,7 +310,7 @@ TEST_CASE("midi: FB-09 hidden pages receive; other channels, numbers and ports d
     CHECK(r.value("k") == Approx(100 / 127.0));
 }
 
-TEST_CASE("midi: a project compiled by mapping plays end to end", "[unit][controls][needs:WP-04]") {
+TEST_CASE("midi: a project compiled by mapping plays end to end", "[unit][controls]") {
     registry::ControlTypeRegistry types;
     control_engine::BehaviorRegistry behaviors;
     controls::registerBuiltinControls(types, behaviors);
@@ -356,7 +349,7 @@ TEST_CASE("midi: a project compiled by mapping plays end to end", "[unit][contro
 }
 
 TEST_CASE("midi: an edit that deletes or retargets an on note sends its note off",
-          "[unit][controls][needs:WP-04]") {
+          "[unit][controls]") {
     Rig r;
     r.add(control("t", "button", {{"behavior", std::string{"toggle"}}}));
     r.bind("t", "value", Direction::out, TargetKind::note, 1, 60);
@@ -380,7 +373,7 @@ TEST_CASE("midi: an edit that deletes or retargets an on note sends its note off
 }
 
 TEST_CASE("midi: a retargeted cc does not dedup against the old target's last value",
-          "[unit][controls][needs:WP-04]") {
+          "[unit][controls]") {
     Rig r;
     r.add(control("f", "fader"));
     r.bind("f", "value", Direction::out, TargetKind::cc, 1, 7);
@@ -400,7 +393,7 @@ TEST_CASE("midi: a retargeted cc does not dedup against the old target's last va
 }
 
 TEST_CASE("midi: inbound note on and off move the note state of an inout note binding",
-          "[unit][controls][needs:WP-04]") {
+          "[unit][controls]") {
     Rig r;
     r.add(control("t", "button", {{"behavior", std::string{"toggle"}}}));
     r.bind("t", "value", Direction::inout, TargetKind::note, 1, 60);
