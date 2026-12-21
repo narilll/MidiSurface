@@ -734,6 +734,10 @@ public:
                 x += 2 * pad;
             }
         }
+        if (!separators_.empty() && separators_.back() == x - pad) {  // nothing follows it
+            separators_.pop_back();
+            x -= 2 * pad;
+        }
         return x + pad;
     }
 
