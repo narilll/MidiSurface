@@ -145,3 +145,21 @@ TEST_CASE("monitor: filter, pause and clear over the facade history", "[unit][pr
     CHECK(model.rows().empty());
     CHECK(f.facade.monitor().empty());
 }
+
+TEST_CASE("monitor: data increment and decrement rows, and a sysEx without its bytes",
+          "[unit][presentation]") {
+    using midi::EventFlag;
+    const auto inc = row(midi::MidiEvent::nrpn({1}, 5, 0, 14, EventFlag::dataIncrement));
+    CHECK(inc.type == "NRPN");
+    CHECK(inc.data == "5 +1");
+    const auto dec = row(midi::MidiEvent::rpn({1}, 5, 0, 14, EventFlag::dataDecrement));
+    CHECK(dec.type == "RPN");
+    CHECK(dec.data == "5 -1");
+
+    const std::uint8_t data[] = {0x01};
+    auto bare = midi::MidiEvent::sysEx(data, 1, 5).value();
+    bare.sysex.data = nullptr;
+    application::MonitorEntry e;
+    e.event = bare;
+    CHECK(formatMonitorEntry(e, foundation::TimePoint{}).data == "7 bytes");
+}
