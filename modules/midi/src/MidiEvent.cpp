@@ -50,13 +50,14 @@ std::optional<Error> checkFlag(EventFlag flag, EventFlag allowed1, EventFlag all
 
 // nrpn and rpn: lsbPending, increment and decrement are 14-bit events (MIDI_SPEC.md §3, §5.2).
 std::optional<Error> checkParameterFlag(EventFlag flag, int bits) {
-    if (flag == EventFlag::lsbPending && bits == 14) {
+    if (flag == EventFlag::lsbPending || flag == EventFlag::dataIncrement ||
+        flag == EventFlag::dataDecrement) {
+        if (bits != 14) {
+            return rejected("midi.bits_invalid", "bits", "this flag needs bits 14");
+        }
         return std::nullopt;
     }
-    if ((flag == EventFlag::dataIncrement || flag == EventFlag::dataDecrement) && bits != 14) {
-        return rejected("midi.bits_invalid", "bits", "an increment or decrement event has bits 14");
-    }
-    return checkFlag(flag, EventFlag::dataIncrement, EventFlag::dataDecrement);
+    return checkFlag(flag, EventFlag::none, EventFlag::none);
 }
 
 // Parameters were range-checked by the caller, so the narrowing casts are exact.

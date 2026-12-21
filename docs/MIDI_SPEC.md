@@ -91,7 +91,7 @@ Factory functions (`MidiEvent::noteOn(ch, note, velocity)` and one per kind) ret
 | `sysEx` | 0 | 0 | 0 | 7 | `sysex.size` ≤ `kSysExMaxBytes`; every byte 0–127; `truncated` set when `totalSize > size` | none from the caller; the factory sets `truncated` itself |
 | `realtime` | 0 | `F8`, `FA`, `FB`, `FC`, `FE` or `FF` | 0 | 7 | sent only with `FA`, `FB`, `FC` (REQ-MIDI-013) | none |
 
-Flags: `lsbPending` marks an assembled 14-bit value emitted on its MSB, with the LSB assumed 0 (§5). `truncated` marks a received SysEx longer than the buffer. The app never generates MIDI clock (`F8`).
+A flag that needs `bits` 14 but meets `bits` 7 is rejected with `midi.bits_invalid` (path `bits`); a flag the kind does not take, with `midi.flags_invalid`. Flags: `lsbPending` marks an assembled 14-bit value emitted on its MSB, with the LSB assumed 0 (§5). `truncated` marks a received SysEx longer than the buffer. The app never generates MIDI clock (`F8`).
 
 Adapters (`midi_juce`) deliver and accept raw bytes only, with an endpoint and a `foundation::TimePoint` (REQ-ARCH-009). `Midi1Codec` (implementing `MidiCodec`) owns `MidiEncoder` and `MidiDecoder`.
 
