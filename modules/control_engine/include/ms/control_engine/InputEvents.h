@@ -36,9 +36,9 @@ struct PointerEvent {
 
 struct WheelEvent {
     foundation::Point position;  // control-local (or canvas-local in the editor)
-    float deltaX = 0;            // logical points; positive = right
-    float deltaY = 0;            // positive = down
-    bool precise = false;        // true for trackpad scroll, false for wheel notches
+    float deltaX = 0;            // positive = right; logical points when precise, else wheel lines
+    float deltaY = 0;            // positive = down; likewise
+    bool precise = false;        // true for trackpad scroll, false for wheel notches (1 line each)
     Modifiers modifiers;
     foundation::TimePoint timestamp;
 };
