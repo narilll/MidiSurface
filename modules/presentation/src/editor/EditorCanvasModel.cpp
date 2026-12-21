@@ -71,7 +71,10 @@ struct EditorCanvasModel::Impl {
         : deps(d), changed(selectionChanged),
           nextKey(static_cast<editing::CoalesceKey>(d.clock.now().nanoseconds())) {
         page = open() ? deps.facade.currentPage() : 0;
-        facadeChanged = deps.facade.changed.connect([this] { prune(); });
+        // ponytail: pruned lazily, not inside the signal: AppFacade::closeProject can emit
+        // `changed` (router rematch) after the history is gone but before Mode::library, when
+        // project() is invalid. Prune in the slot once the facade emits only consistent states.
+        facadeChanged = deps.facade.changed.connect([this] { stale = true; });
     }
 
     ModelDeps deps;
@@ -82,6 +85,7 @@ struct EditorCanvasModel::Impl {
     std::vector<model::ControlId> selected;  // top-level controls of the page, page order
     bool selectMode = false;
     std::size_t page = 0;
+    bool stale = false;  // the facade changed since the last prune
 
     // The gesture in progress (one at a time, UX-GEST-05).
     Gesture gesture = Gesture::idle;
@@ -146,6 +150,13 @@ struct EditorCanvasModel::Impl {
         }
     }
 
+    void refresh() {
+        while (stale) {
+            stale = false;
+            prune();
+        }
+    }
+
     // UX-SEL-08 after every facade change: cleared on page switch and outside Edit Mode; ids
     // that no longer exist (delete, undo, redo) leave.
     void prune() {
@@ -156,8 +167,8 @@ struct EditorCanvasModel::Impl {
         }
         const auto& p = f.project();
         if (!p.pages.empty() && f.currentPage() >= p.pages.size()) {
-            f.setCurrentPage(p.pages.size() - 1);  // a page went away (undo of add); re-enters
-            return;
+            f.setCurrentPage(p.pages.size() - 1);  // a page went away (undo of add)
+            return;                                // marks stale: refresh prunes again
         }
         if (f.currentPage() != page) {
             page = f.currentPage();
@@ -541,7 +552,8 @@ bool EditorCanvasModel::onFrame() {
     if (!m.open()) {
         return false;
     }
-    m.prune();
+    m.stale = true;
+    m.refresh();
     const auto& project = m.deps.facade.project();
     SurfaceScene scene;
     if (m.currentPage() != nullptr) {
@@ -573,31 +585,41 @@ const SurfaceScene& EditorCanvasModel::scene() const { return impl_->scene; }
 
 const EditorOverlay& EditorCanvasModel::overlay() const { return impl_->overlay; }
 
-void EditorCanvasModel::pointer(const PointerInput& input) { impl_->pointer(input); }
+void EditorCanvasModel::pointer(const PointerInput& input) {
+    impl_->refresh();
+    impl_->pointer(input);
+}
 
 std::optional<model::ControlId> EditorCanvasModel::selection() const {
+    impl_->refresh();
     const auto& s = impl_->selected;
     return s.size() == 1 ? std::optional{s.front()} : std::nullopt;
 }
 
 const std::vector<model::ControlId>& EditorCanvasModel::selectedControls() const {
+    impl_->refresh();
     return impl_->selected;
 }
 
 void EditorCanvasModel::selectAll() {
+    impl_->refresh();
     auto& m = *impl_;
     if (m.open() && m.currentPage() != nullptr) {
         m.select(topLevelIds(*m.currentPage()));  // UX-SEL-07
     }
 }
 
-void EditorCanvasModel::clearSelection() { impl_->select({}); }
+void EditorCanvasModel::clearSelection() {
+    impl_->refresh();
+    impl_->select({});
+}
 
 void EditorCanvasModel::setSelectMode(bool on) { impl_->selectMode = on; }
 
 bool EditorCanvasModel::selectMode() const { return impl_->selectMode; }
 
 void EditorCanvasModel::nudge(std::int32_t dx, std::int32_t dy) {
+    impl_->refresh();
     auto& m = *impl_;
     const auto* v = m.open() ? m.variant() : nullptr;
     if (v == nullptr || m.selected.empty()) {
@@ -630,6 +652,7 @@ void EditorCanvasModel::nudge(std::int32_t dx, std::int32_t dy) {
 }
 
 void EditorCanvasModel::copy() {
+    impl_->refresh();
     auto& m = *impl_;
     auto clip = m.copySelection();
     if (!clip) {
@@ -642,6 +665,7 @@ void EditorCanvasModel::copy() {
 }
 
 void EditorCanvasModel::cut() {
+    impl_->refresh();
     if (impl_->copySelection()) {
         copy();
         deleteSelection();
@@ -649,6 +673,7 @@ void EditorCanvasModel::cut() {
 }
 
 void EditorCanvasModel::paste() {
+    impl_->refresh();
     auto& m = *impl_;
     if (!canPaste() || m.currentPage() == nullptr) {
         return;
@@ -674,6 +699,7 @@ void EditorCanvasModel::paste() {
 }
 
 void EditorCanvasModel::duplicate() {
+    impl_->refresh();
     auto& m = *impl_;
     if (const auto clip = m.copySelection()) {
         static_cast<void>(m.pasteAt(*clip, editor::kPasteOffset));  // UX-EDIT-14: n = 1
@@ -681,6 +707,7 @@ void EditorCanvasModel::duplicate() {
 }
 
 bool EditorCanvasModel::canPaste() const {
+    impl_->refresh();
     const auto& m = *impl_;
     const auto* clip = m.deps.facade.clipboard();
     if (!m.open() || clip == nullptr || clip->controls.empty() || m.variant() == nullptr) {
@@ -697,6 +724,7 @@ bool EditorCanvasModel::canPaste() const {
 }
 
 void EditorCanvasModel::addControlAt(std::string_view type, foundation::Point viewportPoint) {
+    impl_->refresh();
     auto& m = *impl_;
     m.add(type,
           [&](const model::Page& /*page*/, const model::LayoutVariant& /*v*/,
@@ -715,6 +743,7 @@ void EditorCanvasModel::addControlAt(std::string_view type, foundation::Point vi
 }
 
 std::vector<PageTab> EditorCanvasModel::pages() const {
+    impl_->refresh();
     const auto& m = *impl_;
     std::vector<PageTab> out;
     if (!m.open()) {
@@ -728,6 +757,7 @@ std::vector<PageTab> EditorCanvasModel::pages() const {
 }
 
 void EditorCanvasModel::selectPage(std::size_t index) {
+    impl_->refresh();
     if (impl_->open()) {
         impl_->deps.facade.setCurrentPage(index);  // cancels learn; prune clears the selection
     }
@@ -743,6 +773,7 @@ foundation::Error noPage() {
 }  // namespace
 
 foundation::Result<void> EditorCanvasModel::addPage() {
+    impl_->refresh();
     auto& m = *impl_;
     if (!m.open()) {
         return noPage();
@@ -764,6 +795,7 @@ foundation::Result<void> EditorCanvasModel::addPage() {
 }
 
 foundation::Result<void> EditorCanvasModel::renamePage(std::size_t index, std::string_view name) {
+    impl_->refresh();
     auto& m = *impl_;
     if (!m.open() || index >= m.deps.facade.project().pages.size()) {
         return noPage();
@@ -778,6 +810,7 @@ foundation::Result<void> EditorCanvasModel::renamePage(std::size_t index, std::s
 }
 
 foundation::Result<void> EditorCanvasModel::movePage(std::size_t from, std::size_t to) {
+    impl_->refresh();
     auto& m = *impl_;
     if (!m.open()) {
         return noPage();
@@ -795,6 +828,7 @@ foundation::Result<void> EditorCanvasModel::movePage(std::size_t from, std::size
 }
 
 foundation::Result<void> EditorCanvasModel::deletePage(std::size_t index) {
+    impl_->refresh();
     auto& m = *impl_;
     if (!m.open()) {
         return noPage();
@@ -812,6 +846,7 @@ foundation::Result<void> EditorCanvasModel::deletePage(std::size_t index) {
 }
 
 void EditorCanvasModel::addControl(std::string_view type) {
+    impl_->refresh();
     impl_->add(type,
                [](const model::Page& page, const model::LayoutVariant& v,
                   registry::SizeRule size) -> std::optional<model::Placement> {
@@ -820,6 +855,7 @@ void EditorCanvasModel::addControl(std::string_view type) {
 }
 
 void EditorCanvasModel::deleteSelection() {
+    impl_->refresh();
     auto& m = *impl_;
     if (!m.open() || m.selected.empty()) {
         return;

@@ -663,8 +663,7 @@ TEST_CASE("editor: canvas resize by handle, cancel restores", "[unit]") {
     CHECK(s.placement(knob) == model::Placement{16, 16, 104, 88});
 }
 
-// pending: R2-03 (SetGridCommand)
-TEST_CASE("editor: grid snap off moves freely and is persisted", "[unit][.pending]") {
+TEST_CASE("editor: grid snap off moves freely and is persisted", "[unit]") {
     Session s;
     s.canvas.setGridSnap(false);
     CHECK_FALSE(s.canvas.gridSnap());
@@ -960,9 +959,8 @@ TEST_CASE("editor: nothing to paste before a copy", "[unit]") {
     CHECK_FALSE(s.canvas.canPaste());
 }
 
-// pending: R2-03 (copyControls, PasteControlsCommand)
 TEST_CASE("editor: paste offsets n x 16 per content and page; pasted controls are selected",
-          "[unit][.pending]") {
+          "[unit]") {
     TwoKnobs s;
     s.tap(50, 50);
     s.canvas.copy();
@@ -983,9 +981,7 @@ TEST_CASE("editor: paste offsets n x 16 per content and page; pasted controls ar
     CHECK(s.facade.project().pages[1].controls.size() == 1);  // one undo step per paste
 }
 
-// pending: R2-03 (copyControls, PasteControlsCommand)
-TEST_CASE("editor: duplicate keeps the clipboard; cut deletes and pastes back",
-          "[unit][.pending]") {
+TEST_CASE("editor: duplicate keeps the clipboard; cut deletes and pastes back", "[unit]") {
     TwoKnobs s;
     s.tap(240, 50);
     s.canvas.copy();
@@ -996,15 +992,14 @@ TEST_CASE("editor: duplicate keeps the clipboard; cut deletes and pastes back",
     CHECK(s.placement(s.canvas.selectedControls().front()) == model::Placement{32, 32, 80, 80});
     CHECK(*s.facade.clipboard() == clip);
 
-    s.tap(50, 50);
+    s.tap(20, 20);  // knob-1 only, below the duplicate
     s.canvas.cut();
     CHECK_FALSE(model::findControl(s.facade.project(), kKnob1).has_value());
     s.canvas.paste();  // source page: n = 1
     CHECK(s.placement(s.canvas.selectedControls().front()) == model::Placement{32, 32, 80, 80});
 }
 
-// pending: R2-03 (page commands)
-TEST_CASE("editor: pages add, rename, move, delete, each one undo step", "[unit][.pending]") {
+TEST_CASE("editor: pages add, rename, move, delete, each one undo step", "[unit]") {
     TwoKnobs s;
     REQUIRE(s.canvas.renamePage(1, "  Drums ").ok());
     REQUIRE(s.canvas.addPage().ok());  // "Page 2" is free again
@@ -1056,8 +1051,7 @@ TEST_CASE("editor: inspector shows project fields, one control, or a count", "[u
     CHECK_FALSE(inspector.set("x", "1").ok());
 }
 
-// pending: R2-03 (RenameProjectCommand, SetGridCommand, SetFitCommand)
-TEST_CASE("editor: project fields round trip through the document", "[unit][.pending]") {
+TEST_CASE("editor: project fields round trip through the document", "[unit]") {
     Session s;
     InspectorModel inspector{s.facade, s.types, s.theme};
     REQUIRE(inspector.set("project.name", " Live set ").ok());
