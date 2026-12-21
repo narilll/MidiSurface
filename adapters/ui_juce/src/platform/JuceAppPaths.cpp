@@ -1,17 +1,28 @@
 #include "ms/ui_juce/platform/JuceAppPaths.h"
 
-// ponytail: contract stub, WP-11 replaces it
+#include <juce_core/juce_core.h>
 
 namespace ms::ui_juce {
 
-JuceAppPaths::JuceAppPaths() = default;
+JuceAppPaths::JuceAppPaths() {
+#if JUCE_IOS
+    const auto base = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+#else
+    const auto base = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+#endif
+    const auto root = base.getChildFile("MidiSurface");
+    root_ = std::filesystem::path(root.getFullPathName().toStdString());
+    for (const auto* name : {"Projects", "State", "Settings", "Logs"}) {
+        (void)root.getChildFile(name).createDirectory();
+    }
+}
 
-std::filesystem::path JuceAppPaths::projectsDirectory() const { return root_; }
+std::filesystem::path JuceAppPaths::projectsDirectory() const { return root_ / "Projects"; }
 
-std::filesystem::path JuceAppPaths::stateDirectory() const { return root_; }
+std::filesystem::path JuceAppPaths::stateDirectory() const { return root_ / "State"; }
 
-std::filesystem::path JuceAppPaths::settingsDirectory() const { return root_; }
+std::filesystem::path JuceAppPaths::settingsDirectory() const { return root_ / "Settings"; }
 
-std::filesystem::path JuceAppPaths::logsDirectory() const { return root_; }
+std::filesystem::path JuceAppPaths::logsDirectory() const { return root_ / "Logs"; }
 
 }  // namespace ms::ui_juce

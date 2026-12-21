@@ -1,42 +1,70 @@
 #include "ms/app/CompositionRoot.h"
 
-#include <juce_events/juce_events.h>
-#include <juce_gui_basics/juce_gui_basics.h>
+#include "MainWindow.h"
+
+#include "ms/application/AppFacade.h"
+#include "ms/application/AppPaths.h"
+#include "ms/control_engine/BehaviorRegistry.h"
+#include "ms/controls/BuiltinControls.h"
+#include "ms/design/Theme.h"
+#include "ms/foundation/SteadyClock.h"
+#include "ms/midi_juce/JuceMidiBackend.h"
+#include "ms/presentation/paint/Painters.h"
+#include "ms/registry/ControlTypeRegistry.h"
+#include "ms/routing/Router.h"
+#include "ms/storage/FileProjectRepository.h"
+#include "ms/ui_juce/platform/JuceAppPaths.h"
+#include "ms/ui_juce/platform/JuceKeepAwake.h"
+
+#include <juce_core/juce_core.h>
 
 namespace ms::app {
 
-namespace {
-
-class MainWindow final : public juce::DocumentWindow {
-public:
-    MainWindow()
-        : juce::DocumentWindow("MidiSurface",
-                               juce::LookAndFeel::getDefaultLookAndFeel().findColour(
-                                   juce::ResizableWindow::backgroundColourId),
-                               juce::DocumentWindow::allButtons) {
-#if JUCE_IOS
-        setFullScreen(true);
-#else
-        setResizable(true, false);
-        centreWithSize(1024, 768);
-#endif
-    }
-
-    void closeButtonPressed() override {
-        if (auto* application = juce::JUCEApplicationBase::getInstance()) {
-            application->systemRequestedQuit();
+// Member order is the construction order of ARCHITECTURE.md §5.19; destruction runs in reverse
+// (window first, then the facade it observes, then the ports).
+struct CompositionRoot::Impl {
+    explicit Impl(std::unique_ptr<application::AppPaths> p)
+        : paths(p ? std::move(p) : std::make_unique<ui_juce::JuceAppPaths>()),
+          router(backend, backend, backend, backend), repository(paths->projectsDirectory(), types),
+          facade(
+              application::AppFacade::Deps{repository, router, types, behaviors, clock, keepAwake}),
+          theme(design::builtinDark()) {
+        const auto opened = router.openVirtualPorts("MidiSurface");
+        if (!opened.ok()) {
+            DBG("virtual MIDI ports unavailable: " << opened.error().message);
         }
+        controls::registerBuiltinControls(types, behaviors);
+        presentation::registerBuiltinPainters(painters);
+        window =
+            std::make_unique<MainWindow>(ui_juce::UiDeps{facade, types, theme, painters, clock});
+        window->setVisible(true);
     }
+
+    foundation::SteadyClock clock;
+    midi_juce::JuceMidiBackend backend;
+    registry::ControlTypeRegistry types;
+    control_engine::BehaviorRegistry behaviors;
+    std::unique_ptr<application::AppPaths> paths;
+    routing::Router router;
+    storage::FileProjectRepository repository;
+    ui_juce::JuceKeepAwake keepAwake;
+    application::AppFacade facade;
+    design::ResolvedTheme theme;
+    presentation::PainterRegistry painters;
+    std::unique_ptr<MainWindow> window;
 };
 
-}  // namespace
-
-CompositionRoot::CompositionRoot() : mainWindow_(std::make_unique<MainWindow>()) {
-    mainWindow_->setVisible(true);
-}
+CompositionRoot::CompositionRoot(std::unique_ptr<application::AppPaths> paths)
+    : impl_(std::make_unique<Impl>(std::move(paths))) {}
 
 CompositionRoot::~CompositionRoot() = default;
 
-bool CompositionRoot::mainWindowVisible() const { return mainWindow_->isVisible(); }
+bool CompositionRoot::mainWindowVisible() const { return impl_->window->isVisible(); }
+
+void CompositionRoot::suspend() { impl_->facade.suspend(); }
+
+void CompositionRoot::resume() { impl_->facade.resume(); }
+
+void CompositionRoot::closeProject() { impl_->facade.closeProject(); }
 
 }  // namespace ms::app
