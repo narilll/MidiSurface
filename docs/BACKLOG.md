@@ -1269,7 +1269,7 @@ Tasks of this stage whose only prerequisite is the end of Stage 0 depend on T-05
 **Requirements:** REQ-CTRL-008, REQ-PERF-003, REQ-LAYOUT-008, REQ-MIDI-004
 **Spec:** MIDI_SPEC.md §6.1 (`note`), §8.4, §13; ARCHITECTURE.md §5.9, §8 (a) (wheel, double tap), §8 (f); UI_UX_SPEC.md §1.1 (`kDoubleTap`, `kWheelStep`), §7.1 (UX-CTL-07, UX-CTL-08, UX-CTL-11), §8; TESTING.md §8.9
 **Scope:** Note bookkeeping so every note on gets its note off; `Engine::cancelAllPointers` (behaviours emit their cancel output); `WheelEvent` and `Engine::wheel` (no touched flag); `lastRaw` reset when a port connects; double tap: the engine keeps the last tap (time and position) per control and sets `BehaviorContext::doubleTap` on the second `down` within `kDoubleTap` (UI_UX_SPEC.md §1.1), so behaviours stay stateless across gestures.
-**Tests first:** `cancelAllPointers releases every held note`, `cancel sends the off value of a held momentary button`, `wheel changes the value without touching`, `lastRaw reset makes the next value send`, `two taps within the §1.1 limits are a double tap`, `taps on two controls are not a double tap`.
+**Tests first:** `cancelAllPointers releases every held note`, `cancel sends the off value of a held momentary button`, `wheel changes the value without touching`, `lastRaw reset makes the next value send`, `two taps within the section 1.1 limits are a double tap`, `taps on two controls are not a double tap`.
 **Acceptance criteria:**
 - AC1 Module tests of `control_engine` pass.
 **Verified by:** agent — module tests of `control_engine`.

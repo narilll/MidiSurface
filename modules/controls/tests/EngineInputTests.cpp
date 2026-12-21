@@ -138,7 +138,7 @@ TEST_CASE("engine: lastRaw reset makes the next value send", "[unit][controls]")
     CHECK(r.sink.take() == "B0 07 40");
 }
 
-TEST_CASE("engine: two taps within the §1.1 limits are a double tap", "[unit][controls]") {
+TEST_CASE("engine: two taps within the section 1.1 limits are a double tap", "[unit][controls]") {
     SECTION("within 300 ms and 16 pt: reset to default, sent") {
         Rig r;
         knobAway(r);
@@ -238,7 +238,7 @@ TEST_CASE("engine: a double tap resets both axes of an xyPad, not a fader", "[un
     CHECK(r.value("f") == 0);  // faders reset with ⌥-click only
 }
 
-TEST_CASE("engine: ⌥-click resets knob, fader and xyPad and ignores the rest of the drag",
+TEST_CASE("engine: alt-click resets knob, fader and xyPad and ignores the rest of the drag",
           "[unit][controls]") {
     Rig r;
     r.add(control("f", "fader", {{"defaultValue", 0.75}}));

@@ -1,1 +1,2 @@
 tests/architecture/fixtures/** -text
+docs/examples/** text eol=lf
