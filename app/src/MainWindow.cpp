@@ -13,6 +13,10 @@ MainWindow::MainWindow(ui_juce::UiDeps deps)
                            juce::DocumentWindow::allButtons),
       deps_(deps) {
     setUsingNativeTitleBar(true);
+    auto root = std::make_unique<Root>(deps_);
+    root_ = root.get();
+    root_->setSize(1024, 768);
+    setContentOwned(root.release(), true);
     showMode();
 #if JUCE_IOS
     setFullScreen(true);
@@ -51,40 +55,43 @@ void MainWindow::timerCallback() {
     if (facade.mode() == application::Mode::library) {
         facade.frame();  // the views call frame() in edit and performance
     }
-    if (facade.mode() == application::Mode::performance) {
-        return;  // no dialogs during play; the notices wait until it ends
-    }
-    // ponytail: an alert per notice; the toast and banner NoticeModel of UI_UX_SPEC.md §11 later.
-    while (auto notice = facade.takeNotice()) {
-        const auto icon = notice->severity == application::Notice::Severity::info
-                              ? juce::MessageBoxIconType::InfoIcon
-                              : juce::MessageBoxIconType::WarningIcon;
-        juce::AlertWindow::showMessageBoxAsync(icon, "MidiSurface", notice->text);
-    }
 }
 
 void MainWindow::showMode() {
     shownMode_ = deps_.facade.mode();
-    const auto size =
-        shown_ ? getContentComponent()->getBounds() : juce::Rectangle<int>(0, 0, 1024, 768);
-    juce::Component* view = nullptr;
+    std::unique_ptr<juce::Component> view;
     switch (shownMode_) {
     case application::Mode::library:
-        view = new ui_juce::LibraryView(deps_);
+        view = std::make_unique<ui_juce::LibraryView>(deps_);
         break;
     case application::Mode::edit:
-        view = new ui_juce::EditorView(deps_);
+        view = std::make_unique<ui_juce::EditorView>(deps_);
         break;
     case application::Mode::performance:
-        view = new ui_juce::PerformanceView(deps_);
+        view = std::make_unique<ui_juce::PerformanceView>(deps_);
         break;
     }
-    setContentOwned(view, !shown_);
-    if (shown_) {
-        view->setBounds(size.withZeroOrigin());
-        view->grabKeyboardFocus();  // the editor's shortcuts work without a first click
+    auto* shown = view.get();
+    root_->setView(std::move(view));
+    if (isShowing()) {
+        shown->grabKeyboardFocus();  // the editor's shortcuts work without a first click
     }
-    shown_ = true;
+}
+
+MainWindow::Root::Root(ui_juce::UiDeps deps) : overlay_(deps) { addAndMakeVisible(overlay_); }
+
+void MainWindow::Root::setView(std::unique_ptr<juce::Component> view) {
+    view_ = std::move(view);
+    addAndMakeVisible(*view_);
+    overlay_.toFront(false);
+    resized();
+}
+
+void MainWindow::Root::resized() {
+    if (view_ != nullptr) {
+        view_->setBounds(getLocalBounds());
+    }
+    overlay_.setBounds(getLocalBounds());
 }
 
 }  // namespace ms::app

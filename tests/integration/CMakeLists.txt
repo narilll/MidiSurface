@@ -2,7 +2,7 @@
 # and are skipped with MS_CORE_ONLY (the parent adds this folder only then).
 include(Catch)
 
-add_executable(tests_integration CompositionRootTest.cpp FastPathTest.cpp)
+add_executable(tests_integration CompositionRootTest.cpp FastPathTest.cpp PersistenceTest.cpp)
 target_link_libraries(tests_integration PRIVATE ms_app ms_foundation_doubles ms_routing_doubles
                       ms_control_engine_doubles ms_storage_doubles ms_application_doubles Catch2::Catch2WithMain)
 ms_apply_warnings(tests_integration)
