@@ -43,6 +43,7 @@ TEST_CASE("design: component, type, space, radius, stroke and motion tokens", "[
     CHECK(t.number("component.fader.barMaxWidth") == 40.F);
     CHECK(t.number("component.xyPad.puckDiameter") == 28.F);
     CHECK(t.number("component.group.titleRowHeight") == 24.F);
+    CHECK(t.number("component.chrome.inspectorWidth") == 320.F);
     CHECK(t.number("component.control.labelRowHeight") == 18.F);
     CHECK(t.number("type.size.2xs") == 11.F);
     CHECK(t.number("type.size.3xl") == 34.F);

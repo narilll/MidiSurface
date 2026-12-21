@@ -15,7 +15,9 @@
 
 namespace ms::presentation {
 
-// Inspector of the selected control (WP-10). Every operation: Thread: main.
+// Inspector of the selection (WP-10, R2-06): none → project fields ("project.name", "grid.size",
+// "grid.snap", "fit"), one control → its fields, several → no fields. Every operation: Thread:
+// main.
 class InspectorModel {
 public:
     // Everything referenced outlives the model.
@@ -27,7 +29,9 @@ public:
     InspectorModel(InspectorModel&&) = delete;
     InspectorModel& operator=(InspectorModel&&) = delete;
 
-    void setSelection(std::optional<model::ControlId> control);
+    void setSelection(std::optional<model::ControlId> control);  // as the vector overload
+    void setSelection(const std::vector<model::ControlId>& controls);
+    [[nodiscard]] std::string title() const;  // e.g. "Project", the control's name, "3 controls"
 
     struct Field {
         enum class Kind : std::uint8_t { text, number, integer, toggle, choice };

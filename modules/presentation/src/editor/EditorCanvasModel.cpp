@@ -334,4 +334,77 @@ bool EditorCanvasModel::gridSnap() const {
 // (UX-EDIT-28 wants one undo step and a saved value). Header change requested in the WP-10 report.
 void EditorCanvasModel::setGridSnap(bool on) { impl_->snapOverride = on; }
 
+// --- R2-06 ---
+
+// ponytail: contract stub, R2-06 replaces it
+const std::vector<model::ControlId>& EditorCanvasModel::selectedControls() const {
+    static const std::vector<model::ControlId> empty;
+    return empty;
+}
+
+// ponytail: contract stub, R2-06 replaces it
+void EditorCanvasModel::selectAll() {}
+
+// ponytail: contract stub, R2-06 replaces it
+void EditorCanvasModel::clearSelection() {}
+
+// ponytail: contract stub, R2-06 replaces it
+void EditorCanvasModel::setSelectMode(bool /*on*/) {}
+
+// ponytail: contract stub, R2-06 replaces it
+bool EditorCanvasModel::selectMode() const { return false; }
+
+// ponytail: contract stub, R2-06 replaces it
+void EditorCanvasModel::nudge(std::int32_t /*dx*/, std::int32_t /*dy*/) {}
+
+// ponytail: contract stub, R2-06 replaces it
+void EditorCanvasModel::copy() {}
+
+// ponytail: contract stub, R2-06 replaces it
+void EditorCanvasModel::cut() {}
+
+// ponytail: contract stub, R2-06 replaces it
+void EditorCanvasModel::paste() {}
+
+// ponytail: contract stub, R2-06 replaces it
+void EditorCanvasModel::duplicate() {}
+
+// ponytail: contract stub, R2-06 replaces it
+bool EditorCanvasModel::canPaste() const { return false; }
+
+// ponytail: contract stub, R2-06 replaces it
+void EditorCanvasModel::addControlAt(std::string_view /*type*/,
+                                     foundation::Point /*viewportPoint*/) {}
+
+// ponytail: contract stub, R2-06 replaces it
+std::vector<PageTab> EditorCanvasModel::pages() const { return {}; }
+
+// ponytail: contract stub, R2-06 replaces it
+void EditorCanvasModel::selectPage(std::size_t /*index*/) {}
+
+// ponytail: contract stub, R2-06 replaces it
+foundation::Result<void> EditorCanvasModel::addPage() {
+    return foundation::Error{
+        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+}
+
+// ponytail: contract stub, R2-06 replaces it
+foundation::Result<void> EditorCanvasModel::renamePage(std::size_t /*index*/,
+                                                       std::string_view /*name*/) {
+    return foundation::Error{
+        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+}
+
+// ponytail: contract stub, R2-06 replaces it
+foundation::Result<void> EditorCanvasModel::movePage(std::size_t /*from*/, std::size_t /*to*/) {
+    return foundation::Error{
+        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+}
+
+// ponytail: contract stub, R2-06 replaces it
+foundation::Result<void> EditorCanvasModel::deletePage(std::size_t /*index*/) {
+    return foundation::Error{
+        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+}
+
 }  // namespace ms::presentation

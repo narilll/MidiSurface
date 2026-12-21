@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ms/foundation/Geometry.h"
+#include "ms/foundation/Result.h"
 #include "ms/foundation/Signal.h"
 #include "ms/model/Project.h"
 #include "ms/presentation/ModelDeps.h"
@@ -8,6 +9,8 @@
 #include "ms/registry/ControlTypeRegistry.h"
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -27,16 +30,26 @@ struct PaletteItem {
 
 // Selection overlay in viewport pt.
 struct EditorOverlay {
-    std::optional<foundation::Rect> selection;
+    std::optional<foundation::Rect> selection;  // bounding box of the selection
     std::array<foundation::Rect, 8> handles{};  // clockwise from top-left
     bool handlesVisible = false;
     float gridStep = 0;  // viewport pt between grid dots; 0 = no grid
     foundation::Rect canvasRect;
+    std::vector<foundation::Rect> selected;      // one outline per selected control
+    std::optional<foundation::Rect> marquee;     // while a marquee drag runs
+    std::optional<foundation::Rect> learnArmed;  // the control MIDI learn waits for
     friend bool operator==(const EditorOverlay&, const EditorOverlay&) = default;
 };
 
-// Edit Mode canvas: single selection, move, resize, grid snap, add, delete (WP-10). Every
-// operation: Thread: main.
+// One page tab of the Edit Mode tab bar (UX-PAGE-01..05).
+struct PageTab {
+    std::string name;
+    bool active = false;
+    friend bool operator==(const PageTab&, const PageTab&) = default;
+};
+
+// Edit Mode canvas: selection at page scope, move, resize, grid snap, add, delete, clipboard,
+// pages (WP-10, R2-06). Every operation: Thread: main.
 class EditorCanvasModel {
 public:
     explicit EditorCanvasModel(ModelDeps deps);
@@ -51,7 +64,27 @@ public:
     [[nodiscard]] const SurfaceScene& scene() const;
     [[nodiscard]] const EditorOverlay& overlay() const;
     void pointer(const PointerInput& input);
+    // The control when exactly one is selected.
     [[nodiscard]] std::optional<model::ControlId> selection() const;
+    [[nodiscard]] const std::vector<model::ControlId>& selectedControls() const;  // page order
+    void selectAll();
+    void clearSelection();
+    void setSelectMode(bool on);  // touch multi-select, UX-SEL-05
+    [[nodiscard]] bool selectMode() const;
+    void nudge(std::int32_t dx, std::int32_t dy);  // canvas pt, UX-EDIT-07
+    void copy();
+    void cut();
+    void paste();
+    void duplicate();
+    [[nodiscard]] bool canPaste() const;
+    // Palette drop (UX-EDIT-03): centred on the point, snapped; outside the canvas: nothing.
+    void addControlAt(std::string_view type, foundation::Point viewportPoint);
+    [[nodiscard]] std::vector<PageTab> pages() const;
+    void selectPage(std::size_t index);
+    [[nodiscard]] foundation::Result<void> addPage();
+    [[nodiscard]] foundation::Result<void> renamePage(std::size_t index, std::string_view name);
+    [[nodiscard]] foundation::Result<void> movePage(std::size_t from, std::size_t to);
+    [[nodiscard]] foundation::Result<void> deletePage(std::size_t index);
     // Default size at the first free grid position, else the canvas centre; selects it.
     void addControl(std::string_view type);
     void deleteSelection();

@@ -89,6 +89,8 @@ ResolvedTheme builtinDark() {
         {"color.editor.guide", hex(0xF06BD0)},
         {"color.editor.handleFill", hex(0xECEEF2)},
         {"color.editor.hover", hex(0x4C515D)},
+        // §12.6 application chrome
+        {"component.chrome.marqueeFill", hex(0x38C8F0, 0x1F)},
     };
     for (const auto& s : kSlots) {
         const std::string p = std::string{"palette."} + s.name;
@@ -149,6 +151,20 @@ ResolvedTheme builtinDark() {
         {"component.group.borderWidth", 1},
         {"component.group.titleInset", 12},
         {"component.group.titleRowHeight", 24},
+        // §12 application chrome (pt)
+        {"component.chrome.toolbarHeight", 52},
+        {"component.chrome.paletteWidth", 280},
+        {"component.chrome.paletteTile", 76},
+        {"component.chrome.inspectorWidth", 320},
+        {"component.chrome.sectionHeaderHeight", 32},
+        {"component.chrome.rowHeight", 44},
+        {"component.chrome.inputHeight", 36},
+        {"component.chrome.tabHeight", 44},
+        {"component.chrome.tabMinWidth", 88},
+        {"component.chrome.stripHeight", 44},
+        {"component.chrome.toastMinHeight", 44},
+        {"component.chrome.toastMaxWidth", 480},
+        {"component.chrome.dialogWidth", 480},
         // §6 type
         {"type.size.2xs", 11},
         {"type.size.xs", 12},

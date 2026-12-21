@@ -101,4 +101,48 @@ foundation::Result<void> LibraryModel::remove(std::size_t index) {
     return removed;
 }
 
+// --- R2-07 ---
+
+// ponytail: contract stub, R2-07 replaces it
+foundation::Result<model::ProjectId> LibraryModel::createUntitled() {
+    return foundation::Error{
+        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+}
+
+// ponytail: contract stub, R2-07 replaces it
+foundation::Result<void> LibraryModel::rename(std::size_t /*index*/, std::string_view /*name*/) {
+    return foundation::Error{
+        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+}
+
+// ponytail: contract stub, R2-07 replaces it
+foundation::Result<model::ProjectId> LibraryModel::duplicate(std::size_t /*index*/) {
+    return foundation::Error{
+        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+}
+
+// ponytail: contract stub, R2-07 replaces it
+foundation::Result<application::ImportResult>
+LibraryModel::importBytes(std::string_view /*bytes*/, application::ImportMode /*mode*/) {
+    return foundation::Error{
+        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+}
+
+// ponytail: contract stub, R2-07 replaces it
+foundation::Result<std::string> LibraryModel::exportBytes(std::size_t /*index*/) {
+    return foundation::Error{
+        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+}
+
+// ponytail: contract stub, R2-07 replaces it
+std::string LibraryModel::exportFileName(std::size_t /*index*/) const { return {}; }
+
+// ponytail: contract stub, R2-07 replaces it
+std::optional<std::size_t> LibraryModel::indexOf(const model::ProjectId& /*id*/) const {
+    return std::nullopt;
+}
+
+// ponytail: contract stub, R2-07 replaces it
+std::vector<std::string> LibraryModel::issueLines(const foundation::Error& /*error*/) { return {}; }
+
 }  // namespace ms::presentation

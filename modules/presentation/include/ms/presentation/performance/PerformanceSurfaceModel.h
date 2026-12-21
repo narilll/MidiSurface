@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ms/control_engine/InputEvents.h"
 #include "ms/foundation/Geometry.h"
 #include "ms/presentation/ModelDeps.h"
 #include "ms/presentation/paint/Scene.h"
@@ -29,6 +30,8 @@ public:
     // `down` binds the pointer to the control under it until up/cancel; outside every control:
     // ignored.
     void pointer(const PointerInput& input);
+    // Wheel over the surface (R2-07): hit test, control-local position, facade.wheel.
+    void wheel(foundation::Point viewportPoint, const control_engine::WheelEvent& event);
 
     struct Tab {
         std::string name;
