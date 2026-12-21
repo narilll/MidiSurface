@@ -480,6 +480,13 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     CHECK(byName["Filter/value"] == 36);
     CHECK(byName["Master/value"] == 40);
     CHECK(byName["Crossfader/value"] == 41);
+    for (const auto& page : project.pages) {
+        for (const auto& c : page.controls) {
+            if (c.name == "Crossfader" || c.name == "Pitch") {
+                CHECK(std::get<bool>(*c.props.find("doubleTapReset")));
+            }
+        }
+    }
     CHECK(byName["Volume 1/value"] == 42);
     CHECK(byName["Volume 8/value"] == 49);
     CHECK(byName["Pan 1/value"] == 50);

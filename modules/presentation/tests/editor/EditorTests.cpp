@@ -60,20 +60,21 @@ registry::ControlTypeRegistry testTypes() {
                  {44, 44},
                  true,
                  false});
-    (void)r.add({"fader",
-                 "Fader",
-                 {value},
-                 {prop("label", PT::string, std::string{}),
-                  prop("orientation", PT::enumeration, std::string{"vertical"}, 0, 0,
-                       {"vertical", "horizontal"}),
-                  prop("displayMin", PT::number, 0.0, -1e6, 1e6),
-                  prop("displayMax", PT::number, 127.0, -1e6, 1e6),
-                  prop("defaultValue", PT::number, 0.0, 0, 1)},
-                 {"color", "showValue", "fillOrigin"},
-                 {64, 200},
-                 {44, 120},
-                 true,
-                 false});
+    (void)r.add(
+        {"fader",
+         "Fader",
+         {value},
+         {prop("label", PT::string, std::string{}),
+          prop("orientation", PT::enumeration, std::string{"vertical"}, 0, 0,
+               {"vertical", "horizontal"}),
+          prop("displayMin", PT::number, 0.0, -1e6, 1e6),
+          prop("displayMax", PT::number, 127.0, -1e6, 1e6),
+          prop("defaultValue", PT::number, 0.0, 0, 1), prop("doubleTapReset", PT::boolean, false)},
+         {"color", "showValue", "fillOrigin"},
+         {64, 200},
+         {44, 120},
+         true,
+         false});
     (void)r.add({"button",
                  "Button",
                  {{"value", registry::ChannelKind::binary}},
@@ -157,6 +158,8 @@ TEST_CASE("editor: palette is the fixed tile list, unregistered types skipped", 
     CHECK(std::get<double>(*items[1].props.find("defaultValue")) == 64.0 / 127.0);
     CHECK(items[3].icon == "ctl.faderH");
     CHECK(items[4].style.fillOrigin == "center");
+    CHECK(std::get<bool>(*items[4].props.find("doubleTapReset")));  // Fader ±
+    CHECK(std::get<bool>(*items[5].props.find("doubleTapReset")));  // Fader ± H
     CHECK(items[2].style == model::Style{});
 }
 
