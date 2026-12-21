@@ -30,6 +30,12 @@ std::vector<Drained> drainAll(ValueStore& store) {
     return out;
 }
 
+void requireDrained(const Drained& d, std::size_t channel, double value, ValueOrigin origin) {
+    CHECK(d.channel == channel);
+    CHECK(d.value == value);
+    CHECK(d.origin == origin);
+}
+
 }  // namespace
 
 TEST_CASE("a new store holds zeros, no origin and no flags", "[unit][control_engine]") {
@@ -74,6 +80,37 @@ TEST_CASE("drain reports channels in ascending order across words", "[unit][cont
     for (std::size_t i = 0; i < expected.size(); ++i) {
         CHECK(drained[i].channel == expected[i]);
     }
+}
+
+TEST_CASE("a set during a drain is reported once by this drain or the next",
+          "[unit][control_engine]") {
+    ValueStore store(130);
+    store.set(5, 0.1, ValueOrigin::gesture());
+    store.set(10, 0.1, ValueOrigin::gesture());
+    store.set(70, 0.1, ValueOrigin::gesture());
+    std::vector<std::size_t> first;
+    store.drainDirty([&](std::size_t channel, double, ValueOrigin) {
+        first.push_back(channel);
+        if (channel == 10) {  // word 0 is already taken: these are for the next drain
+            store.set(10, 0.2, ValueOrigin::inbound(1));   // the channel being visited
+            store.set(5, 0.3, ValueOrigin::inbound(2));    // lower, already visited, same word
+            store.set(20, 0.4, ValueOrigin::inbound(3));   // higher, same word
+            store.set(100, 0.5, ValueOrigin::inbound(4));  // other word, not yet taken
+        }
+        if (channel == 70) {
+            store.set(3, 0.6, ValueOrigin::preset());  // other word, already taken
+        }
+    });
+    // 100 was set before its word was taken, so this drain reports it; the others wait.
+    CHECK(first == std::vector<std::size_t>{5, 10, 70, 100});
+
+    const auto second = drainAll(store);
+    REQUIRE(second.size() == 4);
+    requireDrained(second[0], 3, 0.6, ValueOrigin::preset());
+    requireDrained(second[1], 5, 0.3, ValueOrigin::inbound(2));
+    requireDrained(second[2], 10, 0.2, ValueOrigin::inbound(1));
+    requireDrained(second[3], 20, 0.4, ValueOrigin::inbound(3));
+    CHECK(drainAll(store).empty());  // each was reported once
 }
 
 TEST_CASE("values are clamped to 0..1", "[unit][control_engine]") {
