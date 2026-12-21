@@ -48,6 +48,8 @@ if(NOT MS_CORE_ONLY)
     add_subdirectory(external/JUCE juce SYSTEM)
     include(MsJuce)
 endif()
+# nlohmann/json: header-only, linked PRIVATE by storage only (matrix row, ADR-05).
+add_subdirectory(external/nlohmann_json nlohmann_json SYSTEM)
 if(BUILD_TESTING)
     add_subdirectory(external/Catch2)
     list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/external/Catch2/extras")
