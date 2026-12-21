@@ -66,9 +66,8 @@ model::ProjectId demoId(Rig& rig) { return rig.app->listProjects().value().front
 
 }  // namespace
 
-// pending: R2-03 (RenameProjectCommand)
 TEST_CASE("library: rename a closed project through load, rename, save",
-          "[unit][application][library][.pending]") {
+          "[unit][application][library]") {
     Rig rig;
     const auto id = demoId(rig);
     REQUIRE(rig.app->renameProject(id, "  Stage  ").ok());
@@ -78,9 +77,7 @@ TEST_CASE("library: rename a closed project through load, rename, save",
     CHECK(rig.repo.projects.front().meta.name == "Stage");
 }
 
-// pending: R2-03 (RenameProjectCommand)
-TEST_CASE("library: rename the open project is one undoable edit",
-          "[unit][application][library][.pending]") {
+TEST_CASE("library: rename the open project is one undoable edit", "[unit][application][library]") {
     Rig rig;
     rig.open(Mode::edit);
     const auto id = rig.app->project().id;
