@@ -57,7 +57,7 @@ std::optional<Error> checkParameterFlag(EventFlag flag, int bits) {
         }
         return std::nullopt;
     }
-    return checkFlag(flag, EventFlag::none, EventFlag::none);
+    return checkFlag(flag, EventFlag::dataIncrement, EventFlag::dataDecrement);
 }
 
 // Parameters were range-checked by the caller, so the narrowing casts are exact.
