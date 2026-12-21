@@ -2,6 +2,7 @@
 
 #include "EditorStyle.h"
 #include "PageTabs.h"
+#include "PaletteIcons.h"
 #include "library/ExportFile.h"
 
 #include "ms/presentation/chrome/Chrome.h"
@@ -201,8 +202,10 @@ public:
         std::function<void(const juce::MouseEvent&)> drop;
         std::function<void()> tap;
     };
-    PaletteTile(const design::ResolvedTheme& theme, std::string title, Hooks hooks)
-        : theme_(theme), title_(std::move(title)), hooks_(std::move(hooks)) {}
+    PaletteTile(const design::ResolvedTheme& theme, std::string title, std::string icon,
+                Hooks hooks)
+        : theme_(theme), title_(std::move(title)), icon_(std::move(icon)),
+          hooks_(std::move(hooks)) {}
 
     void paint(juce::Graphics& g) override {
         const auto r = getLocalBounds().toFloat().reduced(0.5F);
@@ -211,10 +214,25 @@ public:
         g.setColour(col(theme_, "color.border.subtle"));
         g.drawRoundedRectangle(r, estyle::num(theme_, "radius.lg"),
                                estyle::num(theme_, "stroke.hairline"));
-        g.setColour(col(theme_, "color.text.primary"));
-        g.setFont(estyle::font(theme_, "type.size.sm"));
-        g.drawFittedText(title_, getLocalBounds().reduced(px(theme_, "space.1")),
-                         juce::Justification::centred, 2);
+        // §12.2: the icon centred above its caption, the pair centred in the tile.
+        const auto icon = estyle::num(theme_, "component.chrome.paletteIcon");
+        const auto captionSize = estyle::num(theme_, "type.size.2xs");
+        const auto captionH = std::ceil(captionSize * 2.4F);  // room for two lines
+        const auto gap = estyle::num(theme_, "space.1");
+        const auto top =
+            std::max(gap, (static_cast<float>(getHeight()) - icon - gap - captionH) / 2);
+        const auto secondary = col(theme_, "color.text.secondary");
+        estyle::drawPaletteIcon(g, icon_,
+                                {(static_cast<float>(getWidth()) - icon) / 2, top, icon, icon},
+                                secondary, estyle::num(theme_, "stroke.regular"));
+        g.setColour(secondary);
+        g.setFont(estyle::font(theme_, "type.size.2xs"));
+        g.drawFittedText(
+            title_,
+            juce::Rectangle<float>{0, top + icon + gap, static_cast<float>(getWidth()), captionH}
+                .reduced(gap, 0)
+                .toNearestInt(),
+            juce::Justification::centredTop, 2);
     }
     void mouseDown(const juce::MouseEvent& /*event*/) override { dragging_ = false; }
     void mouseDrag(const juce::MouseEvent& e) override {
@@ -235,6 +253,7 @@ public:
 private:
     const design::ResolvedTheme& theme_;
     std::string title_;
+    std::string icon_;
     Hooks hooks_;
     bool dragging_ = false;
 };
@@ -837,16 +856,16 @@ struct EditorView::Impl final : juce::AsyncUpdater {
 
         for (const auto& item : pres::paletteItems(d.types)) {
             PaletteTile::Hooks h;
-            h.tap = [this, type = item.type] {
-                canvasModel.addControl(type);
+            h.tap = [this, item] {
+                canvasModel.addControl(item);
                 view.grabKeyboardFocus();
             };
             h.drag = [this, title = item.title](const juce::MouseEvent& e) {
                 dragPreview(title, e);
             };
-            h.drop = [this, type = item.type](const juce::MouseEvent& e) { drop(type, e); };
+            h.drop = [this, item](const juce::MouseEvent& e) { drop(item, e); };
             auto& t = *palette.tiles.emplace_back(
-                std::make_unique<PaletteTile>(d.theme, item.title, std::move(h)));
+                std::make_unique<PaletteTile>(d.theme, item.title, item.icon, std::move(h)));
             palette.addAndMakeVisible(t);
         }
         paletteViewport.setViewedComponent(&palette, false);
@@ -982,12 +1001,12 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         preview->setCentrePosition(e.getEventRelativeTo(&view).getPosition());
     }
 
-    void drop(const std::string& type, const juce::MouseEvent& e) {
+    void drop(const pres::PaletteItem& item, const juce::MouseEvent& e) {
         preview.reset();
         const auto p = e.getEventRelativeTo(&view).getPosition();
         if (canvas.getBounds().contains(p)) {
             const auto c = p - canvas.getPosition();
-            canvasModel.addControlAt(type, {static_cast<float>(c.x), static_cast<float>(c.y)});
+            canvasModel.addControlAt(item, {static_cast<float>(c.x), static_cast<float>(c.y)});
             view.grabKeyboardFocus();
         }
     }

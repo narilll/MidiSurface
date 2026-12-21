@@ -116,7 +116,7 @@ registry::ControlTypeDefinition faderType() {
             {label(), choice("orientation", "Orientation", "vertical", {"vertical", "horizontal"}),
              displayMin(), displayMax(), decimals(), unit(), defaultValue(), sensitivity(),
              touchMode("absolute"), boolean("invert", "Invert")},
-            {"color", "showValue", "font"},
+            {"color", "showValue", "font", "fillOrigin"},
             {64, 240},
             {44, 44},
             true,

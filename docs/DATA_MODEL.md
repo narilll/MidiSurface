@@ -728,7 +728,7 @@ Palette slots: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `teal`, `cya
 | `font` | object | per control size class (DESIGN_SYSTEM.md §6.4) | `size`: `type.size.2xs` … `type.size.3xl`; `weight`: `type.weight.regular` \| `type.weight.medium` \| `type.weight.semibold`; `family`: string or `system`. All optional. | V1 (MVP for `label`, REQ-CFG-025) | all except keyboard, divider |
 | `icon` | string | absent | icon ids of DESIGN_SYSTEM.md §10.3 | V1 | button, drumPad |
 | `variant` | string | first value | fader `bar` \| `cap`; button `button` \| `switch`; led `round` \| `square`; meter `continuous` \| `segmented`; divider `hairline` \| `heavy`; group `filled` \| `outlined` \| `plain` | V1 (group `filled` MVP) | listed types |
-| `fillOrigin` | string | `"start"` | `start` \| `center` | V1 | knob |
+| `fillOrigin` | string | `"start"` | `start` \| `center` | fader MVP (bipolar fader), knob V1 | fader, knob |
 | `align` | string | label `"left"`, valueDisplay `"center"` | label `left` \| `center` \| `right`; valueDisplay `center` \| `right` | label MVP (REQ-CFG-025), valueDisplay V1 | label, valueDisplay |
 | `colorMode` | string | `"single"` | `single` \| `zones` | V1 | meter |
 | `dimmable` | boolean | `false` | | V1 | led |
@@ -894,7 +894,7 @@ The schema covers V1 features from version 1. Rule: **a build opens a file only 
 | Control type its registry does not contain (e.g. `encoder`) | `E_TYPE_NOT_SUPPORTED` (stage 2b, `registry::validate`); the file is not opened. |
 | Message type it does not implement (e.g. `cc14`) | `E_MESSAGE_NOT_SUPPORTED` (stage 1, `storage::ProjectCodec`, because the build's `model` has no `BindingTarget` alternative for it); the file is not opened. |
 | Binding field its `model` has no member for: `outputPort`, `inputPort`, `relative`, `maxRate` (all labelled V1, §5.1) | `E_FEATURE_NOT_SUPPORTED` (stage 1, `storage::ProjectCodec`), path names the key; the file is not opened. |
-| Property or style key its descriptors do not declare (e.g. `steps`, `curve`, `style.font` outside `label`, `style.icon`, `style.fillOrigin`, fader `variant`) | `E_UNKNOWN_KEY` (stage 2b, `registry::validate`), the same code as a misspelt key: no build tells a key of a later release from a misspelt one. The file is not opened. |
+| Property or style key its descriptors do not declare (e.g. `steps`, `curve`, `style.font` outside `label`, `style.icon`, `style.fillOrigin` on a type that does not declare it (fader does), fader `variant`) | `E_UNKNOWN_KEY` (stage 2b, `registry::validate`), the same code as a misspelt key: no build tells a key of a later release from a misspelt one. The file is not opened. |
 | Property or style value its descriptors do not allow (e.g. group `variant` `outlined`, a custom `#RRGGBB` colour, curve `exponential`) | `E_ENUM` or `E_PATTERN` (stage 2b, `registry::validate`); the file is not opened. |
 | Several logical ports | Loaded and preserved. The connection screen shows and maps only `defaults.port`; MVP bindings all use it. The other ports are not shown and are written back unchanged. No issue. |
 | Several layout variants | Loaded and preserved. The MVP build displays and edits the first variant in `layoutVariants` order, always; the others are written back unchanged. No issue. |
@@ -1170,7 +1170,7 @@ An integration test in `tests/integration/` (`SchemaMatchesRegistry`) loads `doc
     - a V1 message type: `cc14`, `polyPressure`, `nrpn`, `rpn`, `sysex`, `realtime` (`E_MESSAGE_NOT_SUPPORTED`);
     - a V1 binding field: `outputPort`, `inputPort`, `relative`, `maxRate` (`E_FEATURE_NOT_SUPPORTED`);
     - a V1 property: `curve` or `steps` on `knob`, `fader` or `xyPad` (`E_UNKNOWN_KEY`);
-    - a V1 style key or value: `font` outside `label`, `icon`, `fillOrigin`, `colorMode`, `dimmable`, any `variant` other than `"filled"` on `group`, a custom `#RRGGBB` colour (`E_UNKNOWN_KEY`, `E_ENUM` or `E_PATTERN`).
+    - a V1 style key or value: `font` outside `label`, `icon`, `fillOrigin` outside `fader`, `colorMode`, `dimmable`, any `variant` other than `"filled"` on `group`, a custom `#RRGGBB` colour (`E_UNKNOWN_KEY`, `E_ENUM` or `E_PATTERN`).
 
     An MVP build loads, preserves and writes back unchanged: several logical ports (only `defaults.port` is shown and mapped), several layout variants (only the first is shown and edited), presets (not listed or recalled), and theme keys other than `baseTheme` (applied, not editable).
 

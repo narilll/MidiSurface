@@ -9,15 +9,38 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <set>
 #include <utility>
 
 namespace ms::presentation {
 
 std::vector<PaletteItem> paletteItems(const registry::ControlTypeRegistry& types) {
+    using model::PropertyBag;
+    const auto horizontal = PropertyBag{}.with("orientation", std::string{"horizontal"});
+    const auto bipolar = [](PropertyBag b) {
+        return b.with("defaultValue", 0.5).with("displayMin", -64.0).with("displayMax", 63.0);
+    };
+    model::Style centre;
+    centre.fillOrigin = "center";
+    // UX-PAL-01 order: Controls, then Display & layout.
+    const std::vector<PaletteItem> all{
+        {"knob", "Knob", "ctl.knob", {}, {}},
+        {"fader", "Fader", "ctl.fader", {}, {}},
+        {"fader", "Fader H", "ctl.faderH", horizontal, {}},
+        {"fader", "Fader ±", "ctl.faderBipolar", bipolar({}), centre},
+        {"fader", "Fader ± H", "ctl.faderBipolarH", bipolar(horizontal), centre},
+        {"button", "Button", "ctl.button", {}, {}},
+        {"xyPad", "XY pad", "ctl.xyPad", {}, {}},
+        {"drumPad", "Drum pad", "ctl.drumPad", {}, {}},
+        {"keyboard", "Keyboard", "ctl.keyboard", {}, {}},
+        {"padGrid", "Drum grid 4×4", "ctl.padGrid", {}, {}},
+        {"label", "Label", "ctl.label", {}, {}},
+        {"group", "Group", "ctl.group", {}, {}},
+    };
     std::vector<PaletteItem> out;
-    for (const auto& t : types.all()) {
-        if (t.touch || t.id == "label") {
-            out.push_back({t.id, t.displayName});
+    for (const auto& item : all) {
+        if (types.find(item.type) != nullptr) {
+            out.push_back(item);
         }
     }
     return out;
@@ -462,23 +485,40 @@ struct EditorCanvasModel::Impl {
         }
     }
 
-    // Adds a control of `type` at `at` (canvas pt) and selects it; `at` from the default size.
+    // Adds a control of the palette item at `place` (canvas pt) and selects it. An empty title
+    // keeps the name newControl gives; otherwise "<title> n", the smallest free n (UX-PAL-03).
     template <class PlaceFn>
-    void add(std::string_view type, PlaceFn place) {
+    void add(const PaletteItem& item, PlaceFn place) {
         if (!open()) {
             return;  // review 9: project() only with a project open
         }
-        const auto* def = deps.types.find(type);
+        const auto* def = deps.types.find(item.type);
         const auto* v = variant();
         const auto* p = currentPage();
         if (def == nullptr || v == nullptr || p == nullptr) {
             return;
         }
-        const auto placementOrNone = place(*p, *v, def->defaultSize);
+        auto size = def->defaultSize;
+        const auto* o = item.props.find("orientation");
+        if (o != nullptr && std::get_if<std::string>(o) != nullptr &&
+            std::get<std::string>(*o) == "horizontal") {
+            std::swap(size.width, size.height);
+        }
+        const auto placementOrNone = place(*p, *v, size);
         if (!placementOrNone) {
             return;
         }
         auto control = editing::newControl(*def, deps.facade.project());
+        for (const auto& [propKey, propValue] : item.props.entries) {
+            control.props = control.props.with(propKey, propValue);
+        }
+        control.style = item.style;
+        if (!item.title.empty()) {
+            control.name = freeName(item.title);
+            if (registry::descriptor(*def, "label") != nullptr) {
+                control.props = control.props.with("label", control.name);
+            }
+        }
         const auto id = control.id;
         if (deps.facade
                 .execute(
@@ -486,6 +526,20 @@ struct EditorCanvasModel::Impl {
                 .ok()) {
             select({id});
         }
+    }
+
+    [[nodiscard]] std::string freeName(const std::string& title) const {
+        std::set<std::string> used;
+        for (const auto& pg : deps.facade.project().pages) {
+            for (const auto* c : model::controlsInDrawOrder(pg)) {
+                used.insert(c->name);
+            }
+        }
+        int n = 1;
+        while (used.contains(title + " " + std::to_string(n))) {
+            ++n;
+        }
+        return title + " " + std::to_string(n);
     }
 
     // Pastes `clip` at `offset`; the controls new after it become the selection.
@@ -725,9 +779,13 @@ bool EditorCanvasModel::canPaste() const {
 }
 
 void EditorCanvasModel::addControlAt(std::string_view type, foundation::Point viewportPoint) {
+    addControlAt(PaletteItem{std::string{type}, {}, {}, {}, {}}, viewportPoint);
+}
+
+void EditorCanvasModel::addControlAt(const PaletteItem& item, foundation::Point viewportPoint) {
     impl_->refresh();
     auto& m = *impl_;
-    m.add(type,
+    m.add(item,
           [&](const model::Page& /*page*/, const model::LayoutVariant& /*v*/,
               registry::SizeRule size) -> std::optional<model::Placement> {
               const auto l = m.resolve();
@@ -847,8 +905,12 @@ foundation::Result<void> EditorCanvasModel::deletePage(std::size_t index) {
 }
 
 void EditorCanvasModel::addControl(std::string_view type) {
+    addControl(PaletteItem{std::string{type}, {}, {}, {}, {}});
+}
+
+void EditorCanvasModel::addControl(const PaletteItem& item) {
     impl_->refresh();
-    impl_->add(type,
+    impl_->add(item,
                [](const model::Page& page, const model::LayoutVariant& v,
                   registry::SizeRule size) -> std::optional<model::Placement> {
                    return editor::freePlacement(page, v, size);

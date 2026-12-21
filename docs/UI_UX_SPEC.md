@@ -232,8 +232,8 @@ Toolbar buttons show a tooltip after 500 ms of pointer hover: action name plus s
 
 | Rule | Statement |
 |---|---|
-| UX-PAL-01 | Owner: `EditorCanvasModel`. Tiles come from `ControlTypeRegistry::all()` filtered by the build's release, in two titled groups: **Controls** — Knob, Fader (vertical), Fader (horizontal), Button, XY pad, Drum pad; V1 adds Encoder, Switch, Keyboard. **Display & layout** — Label, Group; V1 adds Value display, LED, Meter, Divider, Page selector. |
-| UX-PAL-02 | Tiles that are presets of one type set props on insertion: Fader (horizontal) sets `orientation: "horizontal"`; Switch (V1) is `button` with `behavior: "toggle"` and `style.variant: "switch"`. Icons are the `ctl.*` icons of DESIGN_SYSTEM.md §10.2. |
+| UX-PAL-01 | Owner: `EditorCanvasModel`. Tiles come from `ControlTypeRegistry::all()` filtered by the build's release, in two titled groups: **Controls** — Knob, Fader, Fader H, Fader ± (bipolar), Fader ± H, Button, XY pad, Drum pad, Keyboard, Drum grid 4×4 (the last two appear once their types are registered); V1 adds Encoder, Switch. **Display & layout** — Label, Group; V1 adds Value display, LED, Meter, Divider, Page selector. |
+| UX-PAL-02 | Tiles that are presets of one type set props and style on insertion: Fader H sets `orientation: "horizontal"`; Fader ± sets `style.fillOrigin: "center"`, `defaultValue: 0.5`, `displayMin: -64`, `displayMax: 63` (⌥-click lands on the centre, CC 64); Fader ± H both; Switch (V1) is `button` with `behavior: "toggle"` and `style.variant: "switch"`. Icons are the `ctl.*` icons of DESIGN_SYSTEM.md §10.2. |
 | UX-PAL-03 | A new control gets: the type's default size (fader per orientation), all props and style absent (descriptor defaults apply), no bindings, name "<tile caption> n" with the smallest n ≥ 1 unused by controls of the project with that caption, and an id per the id generation rule of DATA_MODEL.md. |
 | UX-PAL-04 | A palette tile is never selected or focused by canvas shortcuts; Return on a keyboard-focused tile (Tab into the palette) inserts as UX-EDIT-02. |
 
@@ -377,7 +377,7 @@ The inspector is generated from the control type's `PropertyDescriptor`s and `St
 | Appearance | Font | `style.font` (size, weight; family V1) | label MVP (REQ-CFG-025); others V1 | menus | MVP / V1 |
 | Appearance | Align | `style.align` | label (MVP, REQ-CFG-025), valueDisplay (V1) | segmented | MVP / V1 |
 | Appearance | Style | `style.variant` | group `filled` MVP; fader, button, led, meter, divider, other group values V1 | segmented or menu | MVP / V1 |
-| Appearance | Fill origin, Colour mode, Dimmable | `style.fillOrigin`, `style.colorMode`, `style.dimmable` | knob, meter, led | segmented, switch | V1 |
+| Appearance | Fill origin, Colour mode, Dimmable | `style.fillOrigin`, `style.colorMode`, `style.dimmable` | fader, knob, meter, led | segmented, switch | V1 |
 | Appearance | Icon | `style.icon` | button, drumPad | icon menu | V1 |
 | Behaviour | Behaviour | `props.behavior` | button | segmented Momentary · Toggle · Trigger | MVP |
 | Behaviour | Touch mode | `props.touchMode` | knob, fader, xyPad | segmented Absolute · Relative | MVP |

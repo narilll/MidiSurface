@@ -264,6 +264,17 @@ TEST_CASE("engine: alt-click resets knob, fader and xyPad and ignores the rest o
     CHECK(k.value("k") == Approx(0.25));
 }
 
+TEST_CASE("engine: bipolar fader (defaultValue 0.5) alt-click lands on the centre, CC 64",
+          "[unit][controls]") {
+    Rig r;
+    r.add(control("f", "fader", {{"defaultValue", 0.5}}));
+    r.bind("f", "value", Direction::out, TargetKind::cc, 1, 7);
+    r.publish();
+    pointer(r, "f", PointerPhase::down, 0, 254, PointerKind::mouse, {.alt = true}, kFader);
+    CHECK(r.value("f") == Approx(0.5));
+    CHECK(r.sink.take() == "B0 07 40");
+}
+
 TEST_CASE("engine: wheel on knob, fader and xyPad", "[unit][controls]") {
     Rig r;
     r.add(control("k", "knob", {{"sensitivity", 2.0}}));

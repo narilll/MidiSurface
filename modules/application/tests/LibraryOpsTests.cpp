@@ -185,6 +185,22 @@ TEST_CASE("library: export decodes back equal", "[unit][application][library]") 
     CHECK_FALSE(rig.app->exportProject(model::ProjectId{"nope"}).ok());
 }
 
+TEST_CASE("library: fader style.fillOrigin survives encode and decode with validation",
+          "[unit][application][library]") {
+    Rig rig;
+    rig.open(Mode::edit);
+    auto project = rig.app->project();
+    auto fader = editing::newControl(*rig.types.find("fader"), project);
+    fader.style.fillOrigin = "center";
+    fader.props = fader.props.with("defaultValue", 0.5);
+    project.pages.front().controls.push_back(fader);
+    const auto json = storage::ProjectCodec::encode(project, rig.types);
+    CHECK(json.find("\"fillOrigin\": \"center\"") != std::string::npos);
+    const auto decoded = storage::ProjectCodec::decode(json, rig.types);
+    REQUIRE(decoded.ok());
+    CHECK(decoded.value().project.pages.front().controls.back().style.fillOrigin == "center");
+}
+
 TEST_CASE("library: import of a new id adds the project", "[unit][application][library]") {
     Rig rig;
     const auto id = demoId(rig);

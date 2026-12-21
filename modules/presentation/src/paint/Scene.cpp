@@ -186,6 +186,7 @@ SurfaceScene buildScene(const SceneRequest& request) {
         if (!painter->anatomyProperty.empty() && hasProp(*def, painter->anatomyProperty)) {
             s.anatomy = text(*def, c, painter->anatomyProperty);
         }
+        s.fillCentre = c.type == "fader" && c.style.fillOrigin == "center";
         s.showValue = c.style.showValue.value_or(defaultShowValue(c.type));
         s.hasInboundBinding =
             std::any_of(c.bindings.begin(), c.bindings.end(), [](const model::Binding& b) {

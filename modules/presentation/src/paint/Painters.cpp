@@ -230,9 +230,21 @@ void faderDynamic(const DynamicPaintInput& d, DrawList& out) {
     const float row = num(s, "component.fader.valueRowHeight");
     if (g.vertical) {
         const float len = pos * g.bar.height;
-        if (len > 0) {
+        // Bipolar: the fill runs between mid-travel and the cap, and a tick marks the middle.
+        const float from = s.fillCentre ? g.bar.height / 2 : 0.F;
+        const float lo = std::min(from, len);
+        const float fillLen = std::abs(len - from);
+        if (fillLen > 0) {
             out.commands.emplace_back(draw::RoundedRectangle{
-                {g.bar.x, g.bar.bottom() - len, g.bar.width, len}, radius, Fill{fill}});
+                {g.bar.x, g.bar.bottom() - lo - fillLen, g.bar.width, fillLen},
+                radius,
+                Fill{fill}});
+        }
+        if (s.fillCentre) {
+            out.commands.emplace_back(
+                draw::Rectangle{{g.bar.x - over, g.bar.bottom() - from - (thick / 4),
+                                 g.bar.width + (2 * over), thick / 2},
+                                Fill{col(s, "color.text.secondary")}});
         }
         const float y = std::clamp(g.bar.bottom() - len - (thick / 2), g.bar.y,
                                    std::max(g.bar.y, g.bar.bottom() - thick));
@@ -245,9 +257,18 @@ void faderDynamic(const DynamicPaintInput& d, DrawList& out) {
         }
     } else {
         const float len = pos * g.bar.width;
-        if (len > 0) {
-            out.commands.emplace_back(
-                draw::RoundedRectangle{{g.bar.x, g.bar.y, len, g.bar.height}, radius, Fill{fill}});
+        const float from = s.fillCentre ? g.bar.width / 2 : 0.F;
+        const float fillLen = std::abs(len - from);
+        if (fillLen > 0) {
+            out.commands.emplace_back(draw::RoundedRectangle{
+                {g.bar.x + std::min(from, len), g.bar.y, fillLen, g.bar.height},
+                radius,
+                Fill{fill}});
+        }
+        if (s.fillCentre) {
+            out.commands.emplace_back(draw::Rectangle{{g.bar.x + from - (thick / 4), g.bar.y - over,
+                                                       thick / 2, g.bar.height + (2 * over)},
+                                                      Fill{col(s, "color.text.secondary")}});
         }
         const float x = std::clamp(g.bar.x + len - (thick / 2), g.bar.x,
                                    std::max(g.bar.x, g.bar.right() - thick));

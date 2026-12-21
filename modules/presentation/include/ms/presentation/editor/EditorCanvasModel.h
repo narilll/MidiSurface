@@ -19,13 +19,17 @@
 
 namespace ms::presentation {
 
+// One palette tile (UX-PAL-01/02): a control type plus the props and style set on insertion.
 struct PaletteItem {
     std::string type;   // control type id
-    std::string title;  // displayName
+    std::string title;  // caption; the new control is named "<title> n"
+    std::string icon;   // "ctl.*" icon id (DESIGN_SYSTEM.md §10.2)
+    model::PropertyBag props;
+    model::Style style;
     friend bool operator==(const PaletteItem&, const PaletteItem&) = default;
 };
 
-// Registered types with touch, plus label, in registration order (WP-10). Thread: main.
+// The fixed tile order; a tile whose type is not registered is skipped. Thread: main.
 [[nodiscard]] std::vector<PaletteItem> paletteItems(const registry::ControlTypeRegistry& types);
 
 // Selection overlay in viewport pt.
@@ -79,6 +83,7 @@ public:
     [[nodiscard]] bool canPaste() const;
     // Palette drop (UX-EDIT-03): centred on the point, snapped; outside the canvas: nothing.
     void addControlAt(std::string_view type, foundation::Point viewportPoint);
+    void addControlAt(const PaletteItem& item, foundation::Point viewportPoint);
     [[nodiscard]] std::vector<PageTab> pages() const;
     void selectPage(std::size_t index);
     [[nodiscard]] foundation::Result<void> addPage();
@@ -87,6 +92,7 @@ public:
     [[nodiscard]] foundation::Result<void> deletePage(std::size_t index);
     // Default size at the first free grid position, else the canvas centre; selects it.
     void addControl(std::string_view type);
+    void addControl(const PaletteItem& item);
     void deleteSelection();
     [[nodiscard]] bool gridSnap() const;
     void setGridSnap(bool on);
