@@ -56,9 +56,7 @@ void raiseKnob(application::AppFacade& facade, const model::ControlId& knob) {
 
 }  // namespace
 
-// pending: R2-01 (FileSettingsStore, FileRuntimeStateStore), R2-04 (the facade stores and restores)
-TEST_CASE("endpoint mapping and values survive a second CompositionRoot",
-          "[integration][.pending]") {
+TEST_CASE("endpoint mapping and values survive a second CompositionRoot", "[integration]") {
     const juce::ScopedJuceInitialiser_GUI juce;
     const auto dir = std::filesystem::temp_directory_path() / "ms-persistence-test";
     std::filesystem::remove_all(dir);
