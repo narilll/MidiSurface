@@ -1,12 +1,18 @@
 #include "ms/ui_juce/editor/EditorView.h"
 
+#include "EditorStyle.h"
+#include "PageTabs.h"
+
 #include "ms/presentation/editor/BindingEditorModel.h"
 #include "ms/presentation/editor/EditorCanvasModel.h"
 #include "ms/presentation/editor/EditorRules.h"
 #include "ms/presentation/editor/InspectorModel.h"
 #include "ms/ui_juce/connections/Connections.h"
+#include "ms/ui_juce/monitor/Monitor.h"
 #include "ms/ui_juce/render/Render.h"
+#include "ms/ui_juce/settings/Settings.h"
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -18,50 +24,25 @@ namespace {
 
 namespace pres = presentation;
 using Field = pres::InspectorModel::Field;
+using estyle::col;
+using estyle::px;
 
-constexpr int kToolbarHeight = 44;
-constexpr int kPaletteWidth = 132;
-constexpr int kPanelWidth = 340;
-constexpr int kRowHeight = 28;
+constexpr int kLongPressMs = 500;  // UI_UX_SPEC kLongPress
+constexpr int kTouchSlop = 10;     // UI_UX_SPEC kTouchSlop, pt
+constexpr int kTileDragSlop = 4;   // pointer slop, pt
 
-juce::Colour col(const design::ResolvedTheme& t, const char* token) {
-    return toColour(t.colour(token));
-}
-
-void styleEditor(juce::TextEditor& e, const design::ResolvedTheme& t) {
-    e.setColour(juce::TextEditor::backgroundColourId, col(t, "color.surface.raised"));
-    e.setColour(juce::TextEditor::textColourId, col(t, "color.text.primary"));
-    e.setColour(juce::TextEditor::outlineColourId, col(t, "color.text.secondary").withAlpha(0.4F));
-    e.setColour(juce::TextEditor::focusedOutlineColourId, col(t, "palette.amber.base"));
-}
-
-void styleCombo(juce::ComboBox& c, const design::ResolvedTheme& t) {
-    c.setColour(juce::ComboBox::backgroundColourId, col(t, "color.surface.raised"));
-    c.setColour(juce::ComboBox::textColourId, col(t, "color.text.primary"));
-    c.setColour(juce::ComboBox::arrowColourId, col(t, "color.text.secondary"));
-    c.setColour(juce::ComboBox::outlineColourId, col(t, "color.text.secondary").withAlpha(0.4F));
-}
-
-void styleLabel(juce::Label& l, const design::ResolvedTheme& t, const char* token) {
-    l.setColour(juce::Label::textColourId, col(t, token));
-}
-
-void styleButton(juce::TextButton& b, const design::ResolvedTheme& t) {
-    b.setColour(juce::TextButton::buttonColourId, col(t, "color.surface.raised"));
-    b.setColour(juce::TextButton::buttonOnColourId, col(t, "palette.amber.dim"));
-    b.setColour(juce::TextButton::textColourOffId, col(t, "color.text.primary"));
-    b.setColour(juce::TextButton::textColourOnId, col(t, "color.text.primary"));
-}
-
-// Canvas: the scene painted by renderScene plus the selection overlay and grid dots.
-class Canvas final : public juce::Component {
+// Canvas: the scene painted by renderScene plus grid dots and the editor overlay.
+class Canvas final : public juce::Component, private juce::Timer {
 public:
     Canvas(pres::EditorCanvasModel& model, const foundation::Clock& clock,
-           const design::ResolvedTheme& theme)
-        : model_(model), clock_(clock), theme_(theme), vblank_(this, [this] {
+           const design::ResolvedTheme& theme, std::function<void()> frame,
+           std::function<void(juce::Point<int>)> contextMenu)
+        : model_(model), clock_(clock), theme_(theme), frame_(std::move(frame)),
+          contextMenu_(std::move(contextMenu)), vblank_(this, [this] {
               if (model_.onFrame()) {
                   repaint();
               }
+              frame_();
           }) {}
 
     void resized() override {
@@ -73,6 +54,7 @@ public:
         renderScene(g, model_.scene());
         const auto& o = model_.overlay();
         const auto accent = col(theme_, "palette.amber.base");
+        const auto selected = col(theme_, "color.state.selected");
         if (o.gridStep >= 4.F) {
             g.setColour(col(theme_, "color.text.secondary").withAlpha(0.35F));
             for (float y = o.canvasRect.y; y <= o.canvasRect.bottom(); y += o.gridStep) {
@@ -81,17 +63,34 @@ public:
                 }
             }
         }
-        if (o.selection) {
-            g.setColour(accent);
-            g.drawRect(toRect(*o.selection), 1.5F);
-            if (o.handlesVisible) {
-                for (const auto& h : o.handles) {
-                    g.setColour(col(theme_, "color.surface.base"));
-                    g.fillRect(toRect(h));
-                    g.setColour(accent);
-                    g.drawRect(toRect(h), 1.F);
-                }
+        for (const auto& r : o.selected) {
+            g.setColour(selected);
+            g.drawRect(toRect(r), estyle::num(theme_, "stroke.regular"));
+        }
+        if (o.handlesVisible) {
+            for (const auto& h : o.handles) {
+                g.setColour(col(theme_, "color.surface.base"));
+                g.fillRect(toRect(h));
+                g.setColour(selected);
+                g.drawRect(toRect(h), estyle::num(theme_, "stroke.hairline"));
             }
+        }
+        if (o.marquee) {
+            g.setColour(col(theme_, "component.chrome.marqueeFill"));
+            g.fillRect(toRect(*o.marquee));
+            g.setColour(selected);
+            g.drawRect(toRect(*o.marquee), estyle::num(theme_, "stroke.hairline"));
+        }
+        if (o.learnArmed) {
+            juce::Path p;
+            p.addRectangle(toRect(*o.learnArmed));
+            juce::Path dashed;
+            const float dash = estyle::num(theme_, "space.1");
+            const float dashes[] = {dash, dash};
+            juce::PathStrokeType(estyle::num(theme_, "stroke.emphasis"))
+                .createDashedStroke(dashed, p, dashes, 2);
+            g.setColour(accent);
+            g.fillPath(dashed);
         }
     }
 
@@ -99,16 +98,65 @@ public:
         if (auto* p = findParentComponentOfClass<EditorView>()) {
             p->grabKeyboardFocus();
         }
+        stopTimer();
+        suppressUp_ = false;
+        if (e.mods.isPopupMenu()) {
+            // Right-click or ⌃-click: the menu acts on the selection; a click outside it selects
+            // the control under the pointer first.
+            if (!insideSelection(e.position)) {
+                send(e, control_engine::PointerPhase::down);
+                send(e, control_engine::PointerPhase::up);
+            }
+            suppressUp_ = true;
+            contextMenu_(e.getScreenPosition());
+            return;
+        }
         send(e, control_engine::PointerPhase::down);
+        if (e.source.isTouch()) {
+            pressed_.emplace(e);
+            startTimer(kLongPressMs);
+        }
     }
     void mouseDrag(const juce::MouseEvent& e) override {
+        if (suppressUp_) {
+            return;
+        }
+        if (isTimerRunning() && e.getDistanceFromDragStart() > kTouchSlop) {
+            stopTimer();
+        }
         send(e, control_engine::PointerPhase::move);
     }
-    void mouseUp(const juce::MouseEvent& e) override { send(e, control_engine::PointerPhase::up); }
+    void mouseUp(const juce::MouseEvent& e) override {
+        stopTimer();
+        pressed_.reset();
+        if (!suppressUp_) {
+            send(e, control_engine::PointerPhase::up);
+        }
+        suppressUp_ = false;
+    }
 
 private:
     static juce::Rectangle<float> toRect(const foundation::Rect& r) {
         return {r.x, r.y, r.width, r.height};
+    }
+
+    bool insideSelection(juce::Point<float> p) const {
+        for (const auto& r : model_.overlay().selected) {
+            if (toRect(r).contains(p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Touch long press without slop: the gesture ends and the context menu opens (UX-GEST-03).
+    void timerCallback() override {
+        stopTimer();
+        if (pressed_) {
+            send(*pressed_, control_engine::PointerPhase::cancel);
+            suppressUp_ = true;
+            contextMenu_(pressed_->getScreenPosition());
+        }
     }
 
     void send(const juce::MouseEvent& e, control_engine::PointerPhase phase) {
@@ -129,7 +177,78 @@ private:
     pres::EditorCanvasModel& model_;
     const foundation::Clock& clock_;
     const design::ResolvedTheme& theme_;
+    std::function<void()> frame_;
+    std::function<void(juce::Point<int>)> contextMenu_;
+    std::optional<juce::MouseEvent> pressed_;
+    bool suppressUp_ = false;
     juce::VBlankAttachment vblank_;
+};
+
+// One palette tile: tap adds; a drag past the slop previews and drops through the owner.
+class PaletteTile final : public juce::Component {
+public:
+    struct Hooks {
+        std::function<void(const juce::MouseEvent&)> drag;  // once past the slop, every move
+        std::function<void(const juce::MouseEvent&)> drop;
+        std::function<void()> tap;
+    };
+    PaletteTile(const design::ResolvedTheme& theme, std::string title, Hooks hooks)
+        : theme_(theme), title_(std::move(title)), hooks_(std::move(hooks)) {}
+
+    void paint(juce::Graphics& g) override {
+        g.setColour(col(theme_, "color.surface.raised"));
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), estyle::num(theme_, "radius.md"));
+        g.setColour(col(theme_, "color.text.primary"));
+        g.setFont(estyle::font(theme_, "type.size.xs"));
+        g.drawFittedText(title_, getLocalBounds().reduced(px(theme_, "space.1")),
+                         juce::Justification::centred, 2);
+    }
+    void mouseDown(const juce::MouseEvent&) override { dragging_ = false; }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (dragging_ || e.getDistanceFromDragStart() > kTileDragSlop) {
+            dragging_ = true;
+            hooks_.drag(e);
+        }
+    }
+    void mouseUp(const juce::MouseEvent& e) override {
+        if (dragging_) {
+            hooks_.drop(e);
+        } else {
+            hooks_.tap();
+        }
+        dragging_ = false;
+    }
+
+private:
+    const design::ResolvedTheme& theme_;
+    std::string title_;
+    Hooks hooks_;
+    bool dragging_ = false;
+};
+
+// Floating tile that follows the pointer during a palette drag.
+class DragPreview final : public juce::Component {
+public:
+    DragPreview(const design::ResolvedTheme& theme, juce::String title)
+        : theme_(theme), title_(std::move(title)) {
+        setInterceptsMouseClicks(false, false);
+    }
+    void paint(juce::Graphics& g) override {
+        g.setColour(col(theme_, "color.surface.raised").withAlpha(0.85F));
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), estyle::num(theme_, "radius.md"));
+        g.setColour(col(theme_, "color.state.selected"));
+        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5F),
+                               estyle::num(theme_, "radius.md"),
+                               estyle::num(theme_, "stroke.hairline"));
+        g.setColour(col(theme_, "color.text.primary"));
+        g.setFont(estyle::font(theme_, "type.size.xs"));
+        g.drawFittedText(title_, getLocalBounds().reduced(px(theme_, "space.1")),
+                         juce::Justification::centred, 2);
+    }
+
+private:
+    const design::ResolvedTheme& theme_;
+    juce::String title_;
 };
 
 // Inspector fields and binding rows of the selection, rebuilt as a whole by the owner.
@@ -141,44 +260,51 @@ public:
             updateRow;
         std::function<foundation::Result<void>()> addRow;
         std::function<foundation::Result<void>(std::size_t)> removeRow;
+        std::function<foundation::Result<void>(std::optional<std::size_t>)> learn;
+        std::function<void()> cancelLearn;
+        std::function<void(juce::Component&)> connections;
         std::function<void(const std::string&)> error;  // "" clears
         std::function<void()> changed;                  // request a rebuild
     };
+    struct Content {
+        std::string title;
+        std::vector<Field> fields;
+        std::vector<pres::BindingEditorModel::Row> rows;
+        std::vector<std::string> sources;
+        std::string error;
+        bool hasControl = false;  // exactly one control: binding section
+        pres::BindingEditorModel::LearnView learn;
+    };
 
-    RightPanel(const design::ResolvedTheme& theme, Hooks hooks, std::vector<Field> fields,
-               std::vector<pres::BindingEditorModel::Row> rows, std::vector<std::string> sources,
-               std::string error, bool hasSelection)
-        : theme_(theme), hooks_(std::move(hooks)), sources_(std::move(sources)) {
-        int y = 8;
-        if (!hasSelection) {
-            header("Nothing selected", y);
-        } else {
-            header("Inspector", y);
-            for (const auto& f : fields) {
-                addField(f, y);
-            }
-            y += 8;
-            header("Bindings", y);
-            for (std::size_t i = 0; i < rows.size(); ++i) {
-                addBindingRow(i, rows[i], y);
+    RightPanel(const design::ResolvedTheme& theme, Hooks hooks, Content c, int width)
+        : theme_(theme), hooks_(std::move(hooks)), sources_(std::move(c.sources)), width_(width) {
+        const int m = px(theme_, "space.2");
+        const int sh = px(theme_, "component.chrome.sectionHeaderHeight");
+        int y = m;
+        header(c.title, y);
+        for (const auto& f : c.fields) {
+            addField(f, y);
+        }
+        if (c.hasControl) {
+            y += m;
+            header("Bindings", y, true, c.learn);
+            for (std::size_t i = 0; i < c.rows.size(); ++i) {
+                addBindingRow(i, c.rows[i], c.learn, y);
             }
             auto& add = *buttons_.emplace_back(std::make_unique<juce::TextButton>("Add binding"));
-            styleButton(add, theme_);
-            add.setBounds(8, y, 120, 26);
+            estyle::styleButton(add, theme_);
+            add.setBounds(m, y, 120, px(theme_, "component.chrome.inputHeight"));
             add.onClick = [this] { report(hooks_.addRow()); };
             addAndMakeVisible(add);
-            y += 34;
+            y += px(theme_, "component.chrome.rowHeight");
         }
-        if (!error.empty()) {
-            auto& l = *labels_.emplace_back(std::make_unique<juce::Label>());
-            styleLabel(l, theme_, "palette.amber.base");
-            l.setText(error, juce::dontSendNotification);
-            l.setBounds(8, y, kPanelWidth - 36, 40);
+        if (!c.error.empty()) {
+            auto& l = label(c.error, {m, y, width_ - 2 * m, sh + px(theme_, "space.2")},
+                            "palette.amber.base");
             l.setMinimumHorizontalScale(1.F);
-            addAndMakeVisible(l);
-            y += 44;
+            y += sh + 2 * m;
         }
-        setSize(kPanelWidth - 20, y + 8);
+        setSize(width_, y + m);
     }
 
     ~RightPanel() override { dead_ = true; }
@@ -220,18 +346,71 @@ private:
         hooks_.changed();
     }
 
-    juce::Label& label(const juce::String& text, juce::Rectangle<int> b, const char* token) {
+    juce::Label& label(const juce::String& text, juce::Rectangle<int> b, const char* token,
+                       const char* size = "type.size.sm") {
         auto& l = *labels_.emplace_back(std::make_unique<juce::Label>());
-        styleLabel(l, theme_, token);
+        estyle::styleLabel(l, theme_, token, size);
         l.setText(text, juce::dontSendNotification);
         l.setBounds(b);
         addAndMakeVisible(l);
         return l;
     }
 
-    void header(const juce::String& text, int& y) {
-        label(text, {8, y, kPanelWidth - 36, 24}, "palette.amber.base");
-        y += 28;
+    juce::TextButton& button(const juce::String& text, juce::Rectangle<int> b,
+                             std::function<void()> onClick) {
+        auto& t = *buttons_.emplace_back(std::make_unique<juce::TextButton>(text));
+        estyle::styleButton(t, theme_);
+        t.setBounds(b);
+        t.onClick = [this, f = std::move(onClick)] {
+            if (!dead_) {
+                f();
+            }
+        };
+        addAndMakeVisible(t);
+        return t;
+    }
+
+    // Learn status of one target: Learn button, or the waiting text with Cancel (UX-LEARN-02).
+    void learnControls(bool armedHere, const pres::BindingEditorModel::LearnView& lv,
+                       std::optional<std::size_t> row, juce::Rectangle<int> b) {
+        const auto bw = px(theme_, "component.chrome.tabMinWidth");
+        if (!armedHere) {
+            button("Learn", b.withWidth(bw), [this, row] { report(hooks_.learn(row)); });
+            return;
+        }
+        auto r = b;
+        button("Cancel", r.removeFromRight(bw), [this] {
+            hooks_.cancelLearn();
+            hooks_.changed();
+        });
+        const bool noInput = lv.text == "No MIDI input connected";
+        if (noInput) {
+            button("Connections…", r.removeFromRight(bw + px(theme_, "space.4")),
+                   [this] { hooks_.connections(*this); });
+        }
+        label(lv.text, r, "palette.amber.base", "type.size.xs");
+    }
+
+    void header(const juce::String& text, int& y, bool withLearn = false,
+                const pres::BindingEditorModel::LearnView& lv = {}) {
+        const int m = px(theme_, "space.2");
+        const int sh = px(theme_, "component.chrome.sectionHeaderHeight");
+        const bool armedHere = lv.armed && !lv.row;
+        if (withLearn && !armedHere) {
+            label(text, {m, y, width_ / 2, sh}, "palette.amber.base");
+            learnControls(false, lv, std::nullopt,
+                          {width_ - m - px(theme_, "component.chrome.tabMinWidth"), y,
+                           px(theme_, "component.chrome.tabMinWidth"), sh});
+            y += sh + px(theme_, "space.1");
+            return;
+        }
+        label(text, {m, y, width_ - 2 * m, sh}, "palette.amber.base");
+        y += sh + px(theme_, "space.1");
+        if (armedHere) {
+            learnControls(true, lv, std::nullopt,
+                          {m, y, width_ - 2 * m, px(theme_, "component.chrome.inputHeight")});
+            y += px(theme_, "component.chrome.rowHeight");
+        }
     }
 
     // Text editor committing on return and focus loss when the text changed.
@@ -239,7 +418,7 @@ private:
                               std::function<void(const juce::String&)> commit) {
         auto& e = *editors_.emplace_back(std::make_unique<juce::TextEditor>());
         focusables_.emplace_back(std::move(key), &e);
-        styleEditor(e, theme_);
+        estyle::styleEditor(e, theme_);
         e.setText(text, juce::dontSendNotification);
         e.setBounds(b);
         auto fire = [this, &e, original = text, commit = std::move(commit)] {
@@ -258,7 +437,7 @@ private:
                           std::function<void(const juce::String&)> commit) {
         auto& c = *combos_.emplace_back(std::make_unique<juce::ComboBox>());
         focusables_.emplace_back(std::move(key), &c);
-        styleCombo(c, theme_);
+        estyle::styleCombo(c, theme_);
         int id = 1;
         for (const auto& it : items) {
             c.addItem(it, id);
@@ -278,8 +457,11 @@ private:
     }
 
     void addField(const Field& f, int& y) {
-        label(f.label, {8, y, 100, kRowHeight - 4}, "color.text.secondary");
-        const juce::Rectangle<int> b{112, y, kPanelWidth - 20 - 112 - 8, kRowHeight - 4};
+        const int m = px(theme_, "space.2");
+        const int ih = px(theme_, "component.chrome.inputHeight");
+        const int labelW = width_ / 3;
+        label(f.label, {m, y, labelW, ih}, "color.text.secondary");
+        const juce::Rectangle<int> b{m + labelW, y, width_ - 2 * m - labelW, ih};
         const auto commit = [this, key = f.key](const juce::String& v) {
             report(hooks_.setField(key, v.toStdString()));
         };
@@ -309,10 +491,15 @@ private:
             textBox("field:" + f.key, f.value, b, commit);
             break;
         }
-        y += kRowHeight;
+        y += px(theme_, "component.chrome.rowHeight");
     }
 
-    void addBindingRow(std::size_t index, const pres::BindingEditorModel::Row& row, int& y) {
+    void addBindingRow(std::size_t index, const pres::BindingEditorModel::Row& row,
+                       const pres::BindingEditorModel::LearnView& lv, int& y) {
+        const int m = px(theme_, "space.2");
+        const int g = px(theme_, "space.half");
+        const int ih = px(theme_, "component.chrome.inputHeight");
+        const int lineH = ih + px(theme_, "space.1");
         auto w = std::make_shared<Widgets>();
         const auto apply = [this, index, w] {
             if (dead_) {
@@ -352,29 +539,40 @@ private:
         const auto key = [index](const char* part) {
             return "row:" + std::to_string(index) + ":" + part;
         };
-        w->source = &combo(key("source"), sources_, row.source, {8, y, 100, 24}, onText);
+        // Line 1: source, direction, type, remove.
+        const int srcW = width_ * 3 / 10, dirW = width_ / 5, rmW = ih;
+        const int typeW = width_ - 2 * m - srcW - dirW - rmW - 3 * g;
+        int x = m;
+        w->source = &combo(key("source"), sources_, row.source, {x, y, srcW, ih}, onText);
+        x += srcW + g;
         w->direction =
-            &combo(key("direction"), {"out", "in", "inout"}, dirName, {112, y, 64, 24}, onText);
+            &combo(key("direction"), {"out", "in", "inout"}, dirName, {x, y, dirW, ih}, onText);
+        x += dirW + g;
         w->type =
             &combo(key("type"), {"note", "cc", "programChange", "pitchBend", "channelPressure"},
-                   row.type, {180, y, 132, 24}, onText);
-        y += 28;
-        label("ch", {8, y, 22, 24}, "color.text.secondary");
-        w->channel = &textBox(key("channel"), juce::String(row.channel), {30, y, 34, 24}, onText);
-        label("no", {68, y, 22, 24}, "color.text.secondary");
-        w->number =
-            &textBox(key("number"), row.number < 0 ? juce::String() : juce::String(row.number),
-                     {90, y, 40, 24}, onText);
-        label("min", {134, y, 28, 24}, "color.text.secondary");
-        w->min = &textBox(key("min"), juce::String(row.rangeMin), {162, y, 50, 24}, onText);
-        label("max", {216, y, 28, 24}, "color.text.secondary");
-        w->max = &textBox(key("max"), juce::String(row.rangeMax), {244, y, 50, 24}, onText);
-        auto& rm = *buttons_.emplace_back(std::make_unique<juce::TextButton>("x"));
-        styleButton(rm, theme_);
-        rm.setBounds(296, y, 20, 24);
-        rm.onClick = [this, index] { report(hooks_.removeRow(index)); };
-        addAndMakeVisible(rm);
-        y += 34;
+                   row.type, {x, y, typeW, ih}, onText);
+        x += typeW + g;
+        button("x", {x, y, rmW, ih}, [this, index] { report(hooks_.removeRow(index)); });
+        y += lineH;
+        // Line 2: channel, number, range.
+        const int lw = width_ / 12, bw = (width_ - 2 * m - 4 * lw - 7 * g) / 4;
+        x = m;
+        const auto pair = [&](const char* text, const char* part, const juce::String& value,
+                              juce::TextEditor*& out) {
+            label(text, {x, y, lw, ih}, "color.text.secondary", "type.size.xs");
+            x += lw + g;
+            out = &textBox(key(part), value, {x, y, bw, ih}, onText);
+            x += bw + g;
+        };
+        pair("ch", "channel", juce::String(row.channel), w->channel);
+        pair("no", "number", row.number < 0 ? juce::String() : juce::String(row.number), w->number);
+        pair("min", "min", juce::String(row.rangeMin), w->min);
+        pair("max", "max", juce::String(row.rangeMax), w->max);
+        y += lineH;
+        // Line 3: learn.
+        learnControls(lv.armed && lv.row && *lv.row == index, lv, index,
+                      {m, y, width_ - 2 * m, ih});
+        y += lineH;
         widgets_.push_back(std::move(w));
     }
 
@@ -386,6 +584,7 @@ private:
     const design::ResolvedTheme& theme_;
     Hooks hooks_;
     std::vector<std::string> sources_;
+    int width_;
     bool dead_ = false;
     std::vector<std::unique_ptr<juce::Label>> labels_;
     std::vector<std::unique_ptr<juce::TextEditor>> editors_;
@@ -396,27 +595,81 @@ private:
     std::vector<std::pair<std::string, juce::Component*>> focusables_;
 };
 
+// Palette tiles on a grid inside a viewport content component.
+class PaletteList final : public juce::Component {
+public:
+    explicit PaletteList(const design::ResolvedTheme& theme) : theme_(theme) {}
+    std::vector<std::unique_ptr<PaletteTile>> tiles;
+
+    // Lays the tiles out for `width`; returns the height used.
+    int layoutFor(int width) {
+        const int tile = px(theme_, "component.chrome.paletteTile");
+        const int gap = px(theme_, "space.2");
+        const int cols = std::max(1, (width - gap) / (tile + gap));
+        int i = 0;
+        for (auto& t : tiles) {
+            t->setBounds(gap + (i % cols) * (tile + gap), gap + (i / cols) * (tile + gap), tile,
+                         tile);
+            ++i;
+        }
+        const int rows = (i + cols - 1) / cols;
+        const int h = gap + rows * (tile + gap);
+        setSize(width, h);
+        return h;
+    }
+
+private:
+    const design::ResolvedTheme& theme_;
+};
+
 }  // namespace
 
 struct EditorView::Impl final : juce::AsyncUpdater {
     Impl(EditorView& owner, UiDeps d)
         : view(owner), deps(d), mdeps{d.facade, d.types, d.theme, d.painters, d.clock},
           canvasModel(mdeps), inspector(d.facade, d.types, d.theme), bindings(d.facade, d.types),
-          canvas(canvasModel, d.clock, d.theme) {
-        for (auto* b : {&library, &undo, &redo, &grid, &connections, &play}) {
-            styleButton(*b, d.theme);
+          canvas(
+              canvasModel, d.clock, d.theme,
+              [this] {
+                  if (bindings.learnView() != shownLearn) {
+                      triggerAsyncUpdate();
+                  }
+              },
+              [this](juce::Point<int> p) { openContextMenu(p); }),
+          tabs(d.theme,
+               PageTabs::Hooks{
+                   [this] { return canvasModel.pages(); },
+                   [this](std::size_t i) { canvasModel.selectPage(i); },
+                   [this] { static_cast<void>(canvasModel.addPage()); },
+                   [this](std::size_t i, std::string n) { return canvasModel.renamePage(i, n); },
+                   [this](std::size_t a, std::size_t b) { return canvasModel.movePage(a, b); },
+                   [this](std::size_t i) { return canvasModel.deletePage(i); }}),
+          palette(d.theme) {
+        for (auto* b : toolbar()) {
+            estyle::styleButton(*b, d.theme);
             view.addAndMakeVisible(*b);
         }
-        grid.setClickingTogglesState(true);
-        grid.setToggleState(canvasModel.gridSnap(), juce::dontSendNotification);
+        for (auto* b : {&select, &grid, &paletteToggle, &inspectorToggle}) {
+            b->setClickingTogglesState(true);
+        }
+        paletteToggle.setToggleState(true, juce::dontSendNotification);
+        inspectorToggle.setToggleState(true, juce::dontSendNotification);
         // Moving the focus first commits a field typed into but not yet committed.
-        library.onClick = [this] {
-            view.grabKeyboardFocus();
-            static_cast<void>(deps.facade.closeProject());  // a failure stays open with a notice
-        };
+        library.onClick = [this] { closeProject(); };
         undo.onClick = [this] { deps.facade.undo(); };
         redo.onClick = [this] { deps.facade.redo(); };
+        select.onClick = [this] { canvasModel.setSelectMode(select.getToggleState()); };
+        duplicate.onClick = [this] { canvasModel.duplicate(); };
+        remove.onClick = [this] { canvasModel.deleteSelection(); };
         grid.onClick = [this] { canvasModel.setGridSnap(grid.getToggleState()); };
+        paletteToggle.onClick = [this] {
+            setPanels(paletteToggle.getToggleState(), showInspector);
+        };
+        inspectorToggle.onClick = [this] {
+            setPanels(showPalette, inspectorToggle.getToggleState());
+        };
+        monitor.onClick = [this] { showMonitor(deps, monitor); };
+        settings.onClick = [this] { showSettings(deps, settings); };
         connections.onClick = [this] { showConnections(deps.facade, deps.theme, connections); };
         play.onClick = [this] {
             view.grabKeyboardFocus();
@@ -424,14 +677,23 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         };
 
         for (const auto& item : pres::paletteItems(d.types)) {
-            auto& b = *palette.emplace_back(std::make_unique<juce::TextButton>(item.title));
-            styleButton(b, d.theme);
-            b.onClick = [this, type = item.type] {
+            PaletteTile::Hooks h;
+            h.tap = [this, type = item.type] {
                 canvasModel.addControl(type);
                 view.grabKeyboardFocus();
             };
-            view.addAndMakeVisible(b);
+            h.drag = [this, title = item.title](const juce::MouseEvent& e) {
+                dragPreview(title, e);
+            };
+            h.drop = [this, type = item.type](const juce::MouseEvent& e) { drop(type, e); };
+            auto& t = *palette.tiles.emplace_back(
+                std::make_unique<PaletteTile>(d.theme, item.title, std::move(h)));
+            palette.addAndMakeVisible(t);
         }
+        paletteViewport.setViewedComponent(&palette, false);
+        paletteViewport.setScrollBarsShown(true, false);
+        view.addAndMakeVisible(paletteViewport);
+        view.addAndMakeVisible(tabs);
         view.addAndMakeVisible(canvas);
         viewport.setViewedComponent(new juce::Component, true);
         viewport.setScrollBarsShown(true, false);
@@ -444,15 +706,121 @@ struct EditorView::Impl final : juce::AsyncUpdater {
 
     ~Impl() override { cancelPendingUpdate(); }
 
+    std::vector<juce::TextButton*> toolbar() {
+        return {&library,  &undo,        &redo,          &select,          &duplicate,
+                &remove,   &grid,        &paletteToggle, &inspectorToggle, &monitor,
+                &settings, &connections, &play};
+    }
+
+    void closeProject() {
+        view.grabKeyboardFocus();
+        static_cast<void>(deps.facade.closeProject());  // a failure stays open with a notice
+    }
+
+    void setPanels(bool palettePanel, bool inspectorPanel) {
+        showPalette = palettePanel;
+        showInspector = inspectorPanel;
+        userToggled = true;
+        paletteToggle.setToggleState(showPalette, juce::dontSendNotification);
+        inspectorToggle.setToggleState(showInspector, juce::dontSendNotification);
+        view.resized();
+    }
+
+    void syncSelection() {
+        inspector.setSelection(canvasModel.selectedControls());
+        bindings.setSelection(canvasModel.selection());
+    }
+
+    void startLearn() {
+        syncSelection();
+        if (canvasModel.selection()) {
+            const auto r = bindings.learn(std::nullopt);
+            lastError = r.ok() ? std::string{} : r.error().message;
+            triggerAsyncUpdate();
+        }
+    }
+
+    void dragPreview(const juce::String& title, const juce::MouseEvent& e) {
+        if (!preview) {
+            preview = std::make_unique<DragPreview>(deps.theme, title);
+            const auto s = px(deps.theme, "component.chrome.paletteTile");
+            preview->setSize(s, s);
+            view.addAndMakeVisible(*preview);
+        }
+        preview->setCentrePosition(e.getEventRelativeTo(&view).getPosition());
+    }
+
+    void drop(const std::string& type, const juce::MouseEvent& e) {
+        preview.reset();
+        const auto p = e.getEventRelativeTo(&view).getPosition();
+        if (canvas.getBounds().contains(p)) {
+            const auto c = p - canvas.getPosition();
+            canvasModel.addControlAt(type, {static_cast<float>(c.x), static_cast<float>(c.y)});
+            view.grabKeyboardFocus();
+        }
+    }
+
+    void openContextMenu(juce::Point<int> screen) {
+        view.grabKeyboardFocus();
+        syncSelection();
+        const bool has = !canvasModel.selectedControls().empty();
+        juce::PopupMenu m;
+        if (has) {
+            m.addItem(1, "Cut");
+            m.addItem(2, "Copy");
+        }
+        m.addItem(3, "Paste", canvasModel.canPaste());
+        if (has) {
+            m.addItem(4, "Duplicate");
+            m.addItem(5, "Delete");
+            m.addItem(6, "MIDI Learn", canvasModel.selection().has_value());
+        } else {
+            m.addItem(7, "Select all");
+        }
+        m.showMenuAsync(juce::PopupMenu::Options{}.withTargetScreenArea({screen.x, screen.y, 1, 1}),
+                        [sp = juce::Component::SafePointer<EditorView>(&view)](int r) {
+                            if (sp == nullptr) {
+                                return;
+                            }
+                            auto& i = *sp->impl_;
+                            switch (r) {
+                            case 1:
+                                i.canvasModel.cut();
+                                break;
+                            case 2:
+                                i.canvasModel.copy();
+                                break;
+                            case 3:
+                                i.canvasModel.paste();
+                                break;
+                            case 4:
+                                i.canvasModel.duplicate();
+                                break;
+                            case 5:
+                                i.canvasModel.deleteSelection();
+                                break;
+                            case 6:
+                                i.startLearn();
+                                break;
+                            case 7:
+                                i.canvasModel.selectAll();
+                                break;
+                            default:
+                                break;
+                            }
+                        });
+    }
+
     void handleAsyncUpdate() override {
         if (deps.facade.mode() != application::Mode::edit) {
             return;
         }
         undo.setEnabled(deps.facade.canUndo());
         redo.setEnabled(deps.facade.canRedo());
-        const auto sel = canvasModel.selection();
-        inspector.setSelection(sel);
-        bindings.setSelection(sel);
+        grid.setToggleState(canvasModel.gridSnap(), juce::dontSendNotification);
+        select.setToggleState(canvasModel.selectMode(), juce::dontSendNotification);
+        tabs.refresh();
+        syncSelection();
 
         RightPanel::Hooks h;
         h.setField = [this](const std::string& k, const std::string& v) {
@@ -463,17 +831,32 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         };
         h.addRow = [this] { return bindings.add(); };
         h.removeRow = [this](std::size_t i) { return bindings.remove(i); };
+        h.learn = [this](std::optional<std::size_t> row) { return bindings.learn(row); };
+        h.cancelLearn = [this] { bindings.cancelLearn(); };
+        h.connections = [this](juce::Component& anchor) {
+            showConnections(deps.facade, deps.theme, anchor);
+        };
         h.error = [this](const std::string& e) { lastError = e; };
         h.changed = [this] { triggerAsyncUpdate(); };
-        Shown now{sel, inspector.fields(), bindings.rows(), bindings.sources(), lastError};
+        shownLearn = bindings.learnView();
+        const auto sel = canvasModel.selection();
+        Shown now{canvasModel.selectedControls(),
+                  inspector.title(),
+                  inspector.fields(),
+                  sel ? bindings.rows() : std::vector<pres::BindingEditorModel::Row>{},
+                  bindings.sources(),
+                  lastError,
+                  shownLearn};
         canvas.repaint();
-        if (now == shown) {
+        if (shown && now == *shown) {
             return;  // nothing the panel shows changed: keep its widgets, focus and typing
         }
         auto* old = dynamic_cast<RightPanel*>(viewport.getViewedComponent());
         const auto focus = old != nullptr ? old->focus() : std::nullopt;
-        auto* panel = new RightPanel(deps.theme, std::move(h), now.fields, now.rows, now.sources,
-                                     now.error, now.selection.has_value());
+        auto* panel = new RightPanel(
+            deps.theme, std::move(h),
+            {now.title, now.fields, now.rows, now.sources, now.error, sel.has_value(), now.learn},
+            px(deps.theme, "component.chrome.inspectorWidth") - viewport.getScrollBarThickness());
         shown = std::move(now);
         const auto scroll = viewport.getViewPositionY();
         viewport.setViewedComponent(panel, true);
@@ -487,6 +870,139 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         }
     }
 
+    [[nodiscard]] int gridStep() const {
+        const auto& p = deps.facade.project();
+        return p.layoutVariants.empty() ? 8 : std::max(1, p.layoutVariants.front().grid.size);
+    }
+
+    bool keyPressed(const juce::KeyPress& key) {
+        // Canvas shortcuts are inactive while a text field has focus.
+        if (dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) !=
+            nullptr) {
+            return false;
+        }
+        const auto m = key.getModifiers();
+        const bool cmd = m.isCommandDown(), shift = m.isShiftDown(), alt = m.isAltDown(),
+                   ctrl = m.isCtrlDown();
+        const int k = key.getKeyCode();
+        auto& f = deps.facade;
+        if (cmd && alt) {
+            if (k == 'I') {
+                setPanels(showPalette, !showInspector);
+                return true;
+            }
+            if (k == 'P') {
+                setPanels(!showPalette, showInspector);
+                return true;
+            }
+            if (k == 'M') {
+                showMonitor(deps, monitor);
+                return true;
+            }
+            return false;
+        }
+        if (cmd) {
+            switch (k) {
+            case 'Z':
+                if (shift) {
+                    f.redo();
+                } else {
+                    f.undo();
+                }
+                return true;
+            case 'C':
+                canvasModel.copy();
+                return true;
+            case 'X':
+                canvasModel.cut();
+                return true;
+            case 'V':
+                canvasModel.paste();
+                return true;
+            case 'D':
+                canvasModel.duplicate();
+                return true;
+            case 'A':
+                canvasModel.selectAll();
+                return true;
+            case '\'':
+                canvasModel.setGridSnap(!canvasModel.gridSnap());
+                triggerAsyncUpdate();
+                return true;
+            case 'L':
+                startLearn();
+                return true;
+            case 'N':
+                if (shift) {
+                    static_cast<void>(canvasModel.addPage());
+                    return true;
+                }
+                return false;
+            case 'E':
+                view.grabKeyboardFocus();
+                f.enterPerformance();
+                return true;
+            case 'W':
+                closeProject();
+                return true;
+            case 'K':
+                if (shift) {
+                    showConnections(f, deps.theme, connections);
+                    return true;
+                }
+                return false;
+            case ',':
+                showSettings(deps, settings);
+                return true;
+            default:
+                return false;
+            }
+        }
+        if (ctrl && key.isKeyCode(juce::KeyPress::tabKey)) {
+            const auto pages = canvasModel.pages();
+            if (pages.size() > 1) {
+                std::size_t cur = 0;
+                for (std::size_t i = 0; i < pages.size(); ++i) {
+                    cur = pages[i].active ? i : cur;
+                }
+                canvasModel.selectPage(shift ? (cur + pages.size() - 1) % pages.size()
+                                             : (cur + 1) % pages.size());
+            }
+            return true;
+        }
+        if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) {
+            canvasModel.deleteSelection();
+            return true;
+        }
+        if (key == juce::KeyPress::escapeKey || (key.isKeyCode(juce::KeyPress::escapeKey))) {
+            if (bindings.learnView().armed) {
+                bindings.cancelLearn();
+                triggerAsyncUpdate();
+            } else {
+                canvasModel.clearSelection();
+            }
+            return true;
+        }
+        const int step = shift ? gridStep() : 1;
+        if (key.isKeyCode(juce::KeyPress::leftKey)) {
+            canvasModel.nudge(-step, 0);
+            return true;
+        }
+        if (key.isKeyCode(juce::KeyPress::rightKey)) {
+            canvasModel.nudge(step, 0);
+            return true;
+        }
+        if (key.isKeyCode(juce::KeyPress::upKey)) {
+            canvasModel.nudge(0, -step);
+            return true;
+        }
+        if (key.isKeyCode(juce::KeyPress::downKey)) {
+            canvasModel.nudge(0, step);
+            return true;
+        }
+        return false;
+    }
+
     EditorView& view;
     UiDeps deps;
     pres::ModelDeps mdeps;
@@ -494,18 +1010,27 @@ struct EditorView::Impl final : juce::AsyncUpdater {
     pres::InspectorModel inspector;
     pres::BindingEditorModel bindings;
     Canvas canvas;
+    PageTabs tabs;
+    PaletteList palette;
+    juce::Viewport paletteViewport;
     juce::Viewport viewport;
-    juce::TextButton library{"Library"}, undo{"Undo"}, redo{"Redo"}, grid{"Grid snap"},
-        connections{"Connections"}, play{"Play"};
-    std::vector<std::unique_ptr<juce::TextButton>> palette;
+    juce::TextButton library{"Library"}, undo{"Undo"}, redo{"Redo"}, select{"Select"},
+        duplicate{"Duplicate"}, remove{"Delete"}, grid{"Snap"}, paletteToggle{"Palette"},
+        inspectorToggle{"Inspector"}, monitor{"Monitor"}, settings{"Settings"},
+        connections{"Connect"}, play{"Play"};
+    std::unique_ptr<DragPreview> preview;
     std::string lastError;
+    bool showPalette = true, showInspector = true, userToggled = false;
+    pres::BindingEditorModel::LearnView shownLearn;
     // What the right panel was last built from.
     struct Shown {
-        std::optional<model::ControlId> selection;
+        std::vector<model::ControlId> selection;
+        std::string title;
         std::vector<Field> fields;
         std::vector<pres::BindingEditorModel::Row> rows;
         std::vector<std::string> sources;
         std::string error;
+        pres::BindingEditorModel::LearnView learn;
         friend bool operator==(const Shown&, const Shown&) = default;
     };
     std::optional<Shown> shown;
@@ -523,41 +1048,50 @@ void EditorView::paint(juce::Graphics& g) {
 }
 
 void EditorView::resized() {
+    const auto& t = impl_->deps.theme;
+    // Narrow windows (iPad portrait) start with the side panels hidden until toggled.
+    if (!impl_->userToggled && getWidth() > 0) {
+        const bool wide = getWidth() >= 2 * (px(t, "component.chrome.paletteWidth") +
+                                             px(t, "component.chrome.inspectorWidth")) -
+                                            px(t, "component.chrome.paletteWidth");
+        impl_->showPalette = impl_->showInspector = wide;
+        impl_->paletteToggle.setToggleState(wide, juce::dontSendNotification);
+        impl_->inspectorToggle.setToggleState(wide, juce::dontSendNotification);
+    }
     auto r = getLocalBounds();
-    auto bar = r.removeFromTop(kToolbarHeight).reduced(6, 6);
-    for (auto* b : {&impl_->library, &impl_->undo, &impl_->redo, &impl_->grid}) {
-        b->setBounds(bar.removeFromLeft(92));
-        bar.removeFromLeft(6);
+    const int gap = px(t, "space.1");
+    auto bar = r.removeFromTop(px(t, "component.chrome.toolbarHeight")).reduced(gap, gap);
+    const auto buttons = impl_->toolbar();
+    const int n = static_cast<int>(buttons.size());
+    const int bw = std::clamp((bar.getWidth() - (n - 1) * gap) / n, 40, 92);
+    // Left group up to the toggles; the Monitor, Settings, Connect and Play group at the right.
+    for (auto* b : buttons) {
+        const bool right = b == &impl_->monitor || b == &impl_->settings ||
+                           b == &impl_->connections || b == &impl_->play;
+        if (!right) {
+            b->setBounds(bar.removeFromLeft(bw));
+            bar.removeFromLeft(gap);
+        }
     }
-    impl_->play.setBounds(bar.removeFromRight(92));
-    bar.removeFromRight(6);
-    impl_->connections.setBounds(bar.removeFromRight(110));
+    for (auto* b : {&impl_->play, &impl_->connections, &impl_->settings, &impl_->monitor}) {
+        b->setBounds(bar.removeFromRight(bw));
+        bar.removeFromRight(gap);
+    }
 
-    auto pal = r.removeFromLeft(kPaletteWidth).reduced(6);
-    for (auto& b : impl_->palette) {
-        b->setBounds(pal.removeFromTop(32));
-        pal.removeFromTop(6);
+    impl_->paletteViewport.setVisible(impl_->showPalette);
+    if (impl_->showPalette) {
+        auto pal = r.removeFromLeft(px(t, "component.chrome.paletteWidth"));
+        impl_->paletteViewport.setBounds(pal);
+        impl_->palette.layoutFor(pal.getWidth() - impl_->paletteViewport.getScrollBarThickness());
     }
-    impl_->viewport.setBounds(r.removeFromRight(kPanelWidth));
+    impl_->viewport.setVisible(impl_->showInspector);
+    if (impl_->showInspector) {
+        impl_->viewport.setBounds(r.removeFromRight(px(t, "component.chrome.inspectorWidth")));
+    }
+    impl_->tabs.setBounds(r.removeFromTop(px(t, "component.chrome.tabHeight")));
     impl_->canvas.setBounds(r);
 }
 
-bool EditorView::keyPressed(const juce::KeyPress& key) {
-    auto& f = impl_->deps.facade;
-    const auto m = key.getModifiers();
-    if (m.isCommandDown() && key.getKeyCode() == 'Z') {
-        if (m.isShiftDown()) {
-            f.redo();
-        } else {
-            f.undo();
-        }
-        return true;
-    }
-    if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) {
-        impl_->canvasModel.deleteSelection();
-        return true;
-    }
-    return false;
-}
+bool EditorView::keyPressed(const juce::KeyPress& key) { return impl_->keyPressed(key); }
 
 }  // namespace ms::ui_juce
