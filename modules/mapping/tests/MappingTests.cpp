@@ -146,7 +146,7 @@ TEST_CASE("mapping: compile orders, channels, ranges and directions", "[unit][ma
     xy.id = model::ControlId{"xy"};
     xy.type = "xyPad";
     xy.props = xy.props.with("invertX", true);
-    xy.bindings = {cc("by", "y", 2, model::Direction::inout, 9), cc("bx2", "x", 11),
+    xy.bindings = {cc("by", "y", 2, model::Direction::inout, std::uint8_t{9}), cc("bx2", "x", 11),
                    cc("bx", "x", 1, model::Direction::in)};
     model::Binding pb;
     pb.id = model::BindingId{"pb"};
