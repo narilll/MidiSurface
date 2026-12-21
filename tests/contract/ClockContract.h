@@ -4,6 +4,8 @@
 // inside a TEST_CASE named "contract.Clock: <Implementation>" tagged [contract][Clock]; makeSubject
 // returns a std::unique_ptr<ms::foundation::Clock>.
 
+#include "CountingAllocator.h"
+
 #include "ms/foundation/Clock.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -12,6 +14,17 @@
 #include <latch>
 #include <thread>
 #include <vector>
+
+inline void requireNowMakesNoAllocation(const ms::foundation::Clock& clock) {
+    auto last = clock.now();
+    const ms::foundation::AllocationScope scope;
+    for (int i = 0; i < 1'000; ++i) {
+        last = clock.now();
+    }
+    const auto allocations = scope.allocations();
+    REQUIRE(allocations == 0);
+    REQUIRE(last >= ms::foundation::TimePoint{});
+}
 
 template <class Factory>
 void runClockContract(Factory makeSubject) {
@@ -26,6 +39,8 @@ void runClockContract(Factory makeSubject) {
             previous = current;
         }
     }
+
+    SECTION("now makes no allocation") { requireNowMakesNoAllocation(clock); }
 
     SECTION("reads from two threads are each non-decreasing") {
         constexpr std::size_t reads = 10'000;

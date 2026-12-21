@@ -187,6 +187,8 @@ One double per port, in the owner module's `tests/doubles/` (`ms_<owner>_doubles
 | `NetworkMidiSession` | application | `FakeNetworkMidiSession` | scriptable state, discovered peers, connect results; fires the listener | `contract.NetworkMidiSession` |
 | `FileExchangeUi` | application | `ScriptedFileExchangeUi` | scripted import file or cancellation; captured exports | `contract.FileExchangeUi` |
 
+**Test support that is not a port double.** The counting allocator (`AllocationScope`, `modules/foundation/tests/doubles/CountingAllocator.h`, library `ms_foundation_doubles`) counts allocations and deallocations per thread through a replacement of the global `operator new` and `operator delete`, so a test can assert that a hot path allocates nothing (`const AllocationScope scope; ...; REQUIRE(scope.allocations() == 0)`, read into a variable before the assertion, because the assertion macros may allocate). The test target of every module that depends on `foundation` links the library, so its tests may use it. `StressConfig.h` in the same library carries `stressIterations` and `stressSeed` for the stress tests of section 9.
+
 Real implementations that show system UI (`JuceFileExchangeUi`, `JuceBluetoothMidiUi`, `AppleBluetoothPeripheral`, `AppleNetworkMidiSession`) run only the non-interactive cases of their suites (cases tagged `[interactive]` are excluded from automated runs); the interactive behaviour is covered by device scenarios.
 
 ---
@@ -300,7 +302,7 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 | Subject | Module | Threads | Invariants asserted after join |
 |---|---|---|---|
 | `SnapshotSlot` | foundation | 1 publisher/collector (main role), 4 readers | every acquired snapshot is internally consistent (a version stored twice is equal); no snapshot is destroyed while held (destruction counter and ASan); after the final `collect` only the current snapshot is alive |
-| `SpscQueue` | foundation | 1 producer, 1 consumer | consumed sequence is the produced sequence minus counted drops, in order |
+| `SpscQueue` | foundation | 1 producer, 1 consumer | every consumed element is self-consistent; consumed sequence is the produced sequence minus counted drops, in order |
 | `ValueStore` | control_engine | 1 gesture writer (main role), 2 inbound writers | no torn value (every read value is one of the written values); every write sets its dirty bit; a drained dirty bit is reported once; touched flags set by main are never cleared by inbound writers |
 | `Engine::applyIncoming` vs gestures and `publish` | control_engine | main role publishes new `CompiledSurface`s and applies gestures; 2 input threads apply inbound events | no data race; counters equal injected minus applied; outgoing events come only from gestures |
 | Touch versus inbound race | control_engine | main role applies gestures and calls `pullFrame`; 2 input threads apply inbound events to the same channels | after every `pullFrame` (checked on the main-role thread), each touched channel's stored value equals its last gesture value; nothing is sent by the correction |
@@ -314,7 +316,8 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 3. Assertions run after `join`, on recorded results; worker threads only record (preallocated buffers, no Catch2 macros on worker threads).
 4. Inputs are seeded; the seed is printed and settable (`MS_STRESS_SEED`) so a failure can be replayed.
 5. Single-threaded interleavings of the same rules (touch priority, publish during apply) have their own deterministic unit tests; stress tests add race detection, not rule coverage.
-6. A stress test that fails intermittently is a bug, never a retry candidate. CI does not retry tests.
+6. A stress test whose shared payload is copied as a block asserts a torn-copy invariant after `join` (the payload checks itself), because ThreadSanitizer on macOS does not report races through `memcpy`.
+7. A stress test that fails intermittently is a bug, never a retry candidate. CI does not retry tests.
 
 ---
 
