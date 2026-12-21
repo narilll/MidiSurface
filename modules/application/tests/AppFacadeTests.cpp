@@ -319,3 +319,65 @@ TEST_CASE("application: a new knob on CC 3 sends 0 at its minimum and rises cloc
     CHECK(value() == 127);
     at(PointerPhase::up, 44 - 30, 44 + 30);
 }
+
+namespace {
+
+const model::Control& find(const model::Project& p, const std::string& id) {
+    for (const auto& c : p.pages.front().controls) {
+        if (c.id.value() == id) {
+            return c;
+        }
+    }
+    FAIL("no control " << id);
+    std::abort();
+}
+
+int number(const model::Project& p, const std::string& id) {
+    const auto& target = find(p, id).bindings.front().message;
+    if (const auto* cc = std::get_if<model::CcSpec>(&target)) {
+        return cc->controller;
+    }
+    return std::get<model::NoteSpec>(target).note;
+}
+
+}  // namespace
+
+TEST_CASE("application: a new project is the MIDImix-style mixer template", "[unit][application]") {
+    Rig rig;
+    const auto created = rig.app->createProject("Untitled");
+    REQUIRE(created.ok());
+    // openProject runs model and registry validation, the same the library uses on save.
+    const auto opened = rig.app->openProject(created.value(), Mode::edit);
+    INFO((opened.ok() ? std::string{} : opened.error().code));
+    REQUIRE(opened.ok());
+    const auto& project = rig.app->project();
+
+    REQUIRE(project.pages.size() == 1);
+    CHECK(project.pages.front().name == "Mixer");
+    CHECK(project.meta.name == "Untitled");
+    CHECK(project.pages.front().controls.size() == 52);
+
+    CHECK(number(project, "knob-1-a") == 16);
+    CHECK(number(project, "fader-5") == 49);
+    CHECK(number(project, "fader-master") == 62);
+    CHECK(number(project, "mute-3") == 7);
+    CHECK(number(project, "rec-8") == 24);
+    CHECK(number(project, "solo") == 27);
+
+    const auto& variant = project.layoutVariants.front();
+    const auto& placements = project.pages.front().layouts.front().second.placements;
+    REQUIRE(placements.size() == 52);
+    for (std::size_t i = 0; i < placements.size(); ++i) {
+        const auto& a = placements[i].second;
+        CHECK(a.x >= 0);
+        CHECK(a.y >= 0);
+        CHECK(a.x + a.width <= variant.canvasWidth);
+        CHECK(a.y + a.height <= variant.canvasHeight);
+        for (std::size_t j = i + 1; j < placements.size(); ++j) {
+            const auto& b = placements[j].second;
+            const bool apart = a.x + a.width <= b.x || b.x + b.width <= a.x ||
+                               a.y + a.height <= b.y || b.y + b.height <= a.y;
+            CHECK(apart);
+        }
+    }
+}
