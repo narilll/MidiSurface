@@ -84,12 +84,12 @@ void MainWindow::debugStart() {
             3000, [safe = juce::Component::SafePointer<MainWindow>(this), file] {
                 if (safe != nullptr) {
                     // Off the desktop the whole window paints, even where the screen hides it.
+                    // The window itself, so sheets over the content are in the picture.
                     auto* content = safe->getContentComponent();
-                    const auto bounds = content->getScreenBounds();
-                    content->removeFromDesktop();
-                    content->setBounds(bounds.withZeroOrigin());
-                    const auto image =
-                        content->createComponentSnapshot(content->getLocalBounds(), true, 2.F);
+                    const auto area = content->getBoundsInParent();
+                    safe->removeFromDesktop();
+                    safe->setTopLeftPosition(0, 0);
+                    const auto image = safe->createComponentSnapshot(area, true, 2.F);
                     juce::File{file}.deleteFile();
                     juce::FileOutputStream out(juce::File{file});
                     juce::PNGImageFormat().writeImageToStream(image, out);
