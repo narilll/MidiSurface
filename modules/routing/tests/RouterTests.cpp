@@ -35,13 +35,46 @@ std::vector<midi::MidiEvent> drain(Router& r) {
 
 }  // namespace
 
-TEST_CASE("routing: endpoints hide the own virtual ones", "[unit][routing]") {
+TEST_CASE("routing: endpoints list the own virtual ones, flagged", "[unit][routing]") {
     Rig r;
     r.directory.add(kKeys);
     r.directory.add({{"v-1", "MidiSurface"}, Direction::input, true});
     const auto list = r.router.endpoints();
-    REQUIRE(list.size() == 1);
-    CHECK(list[0].ref.name == "Keys");
+    REQUIRE(list.size() == 2);
+    CHECK_FALSE(list[0].ownVirtual);
+    CHECK(list[1].ownVirtual);
+}
+
+// UX-CONN-02, MIDI_SPEC.md §12.2: "MidiSurface (this app)" is a valid choice that opens nothing.
+TEST_CASE("routing: selecting the own virtual ports connects without opening them",
+          "[unit][routing]") {
+    Rig r;
+    REQUIRE(r.router.openVirtualPorts("MidiSurface").ok());
+    const EndpointInfo ownIn{{"v-d", "MidiSurface"}, Direction::input, true};
+    const EndpointInfo ownOut{{"v-s", "MidiSurface"}, Direction::output, true};
+    r.directory.add(ownIn);
+    r.directory.add(ownOut);
+    const auto epoch = r.router.connectionEpoch();
+
+    REQUIRE(r.router.selectInput(ownIn.ref).ok());
+    REQUIRE(r.router.selectOutput(ownOut.ref).ok());
+    CHECK(r.router.inputStatus() == PortStatus::connected);
+    CHECK(r.router.outputStatus() == PortStatus::connected);
+    CHECK(r.receiver.opened.empty());
+    CHECK(r.sender.opened.empty());
+    CHECK(r.router.connectionEpoch() == epoch + 1);
+
+    // Sent once, to the virtual source only.
+    r.router.send(midi::MidiEvent::controlChange(midi::Channel{1}, 0x4A, 0x40).value());
+    REQUIRE(r.sender.sent.size() == 1);
+    CHECK(r.sender.sent[0].handle == r.host.source);
+
+    // After a restart the own ports may carry new identifiers: found again by name.
+    r.directory.remove("v-d");
+    CHECK(r.router.inputStatus() == PortStatus::missing);
+    r.directory.add({{"v-d2", "MidiSurface"}, Direction::input, true});
+    CHECK(r.router.inputStatus() == PortStatus::connected);
+    CHECK(r.router.selectedInput()->identifier == "v-d2");
 }
 
 TEST_CASE("routing: selecting an output opens it and send reaches it", "[unit][routing]") {

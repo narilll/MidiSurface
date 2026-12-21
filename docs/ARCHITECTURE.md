@@ -305,10 +305,10 @@ Each entry names the brief §12 module it implements; together they record the m
 
 ### 5.17 `platform_apple` — adapter
 - **Purpose:** Apple APIs JUCE does not cover (REQ-CONN-003, REQ-CONN-005, REQ-CONN-008, REQ-ARCH-022).
-- **Responsibilities:** `NetworkMidiSession` via `MIDINetworkSession`; `BluetoothPeripheral` (V1) via `CABTMIDILocalPeripheralViewController`.
+- **Responsibilities:** `NetworkMidiSession` via `MIDINetworkSession`; `BluetoothPeripheral` (V1) via `CABTMIDILocalPeripheralViewController`; on Apple platforms the four routing ports straight over CoreMIDI, because JUCE 9 leaves every endpoint of a multi-group UMP device (the network session among them) out of its `MidiInput`/`MidiOutput` lists (device finding 2026-12-21).
 - **Must not:** use JUCE; contain logic beyond API translation.
-- **Types:** `AppleNetworkMidiSession`, `AppleBluetoothPeripheral`.
-- **Depends on:** foundation, application; Apple system frameworks (CoreMIDI, CoreAudioKit, UIKit/AppKit) through Objective-C++ `.mm` files.
+- **Types:** `AppleNetworkMidiSession`, `AppleBluetoothPeripheral`, `CoreMidiBackend`.
+- **Depends on:** foundation, routing, application; Apple system frameworks (CoreMIDI, CoreAudioKit, UIKit/AppKit) through Objective-C++ `.mm` files.
 - **Brief §12:** Platform Abstraction, Transport Adapters.
 - **Tests:** contract suites `contract.NetworkMidiSession`, `contract.BluetoothPeripheral` where automatable on macOS; device scenarios otherwise (REQ-QUAL-011).
 
@@ -356,7 +356,7 @@ A module may include public headers only of the modules listed; CMake links only
 | `application` | application logic | all domain modules and all application-logic modules above |
 | `presentation` | presentation | application and every module below it |
 | `midi_juce` | adapter | foundation, midi, routing; JUCE non-GUI modules (through `ms_juce`) |
-| `platform_apple` | adapter | foundation, application; Apple system frameworks (link items `-framework <Name>`) |
+| `platform_apple` | adapter | foundation, routing, application; Apple system frameworks (link items `-framework <Name>`) |
 | `ui_juce` | adapter | presentation and public types of lower modules; JUCE GUI modules (through `ms_juce`) |
 | `app` | composition | everything; JUCE (through `ms_juce`, ADR-01) |
 
@@ -445,10 +445,10 @@ The header and macro names in AR-4 and AR-6 are the enforced set, not a list of 
 |---|---|---|---|---|---|---|
 | `Clock` | foundation | Monotonic time | any thread incl. MIDI input; `noexcept`, no allocation | `foundation::SteadyClock` | `ManualClock` | `contract.Clock` |
 | `Logger` | foundation | Developer log | main and io-worker only; never MIDI input | `diagnostics::RingLogSink`, `diagnostics::StreamLogSink` | `RecordingLogger` | `contract.Logger` |
-| `EndpointDirectory` | routing | List endpoints, notify changes | main; listener invoked on main | `midi_juce::JuceMidiBackend` | `FakeEndpointDirectory` | `contract.EndpointDirectory` |
-| `MidiSender` | routing | Open outputs, send bytes | main (G3 fallback: one sender thread); never concurrently per handle | `midi_juce::JuceMidiBackend` | `RecordingMidiSender` | `contract.MidiSender` |
-| `MidiReceiver` | routing | Open inputs, deliver bytes | open/close on main; handler on backend thread, serialised per handle; no callback after `close` returns | `midi_juce::JuceMidiBackend` | `ScriptedMidiReceiver` | `contract.MidiReceiver` |
-| `VirtualEndpointHost` | routing | Publish the app's virtual source and destination | main | `midi_juce::JuceMidiBackend` | `FakeVirtualEndpointHost` | `contract.VirtualEndpointHost` |
+| `EndpointDirectory` | routing | List endpoints, notify changes | main; listener invoked on main | `midi_juce::JuceMidiBackend`; on Apple `platform_apple::CoreMidiBackend` | `FakeEndpointDirectory` | `contract.EndpointDirectory` |
+| `MidiSender` | routing | Open outputs, send bytes | main (G3 fallback: one sender thread); never concurrently per handle | `midi_juce::JuceMidiBackend`; on Apple `platform_apple::CoreMidiBackend` | `RecordingMidiSender` | `contract.MidiSender` |
+| `MidiReceiver` | routing | Open inputs, deliver bytes | open/close on main; handler on backend thread, serialised per handle; no callback after `close` returns | `midi_juce::JuceMidiBackend`; on Apple `platform_apple::CoreMidiBackend` | `ScriptedMidiReceiver` | `contract.MidiReceiver` |
+| `VirtualEndpointHost` | routing | Publish the app's virtual source and destination | main | `midi_juce::JuceMidiBackend`; on Apple `platform_apple::CoreMidiBackend` | `FakeVirtualEndpointHost` | `contract.VirtualEndpointHost` |
 | `MidiEventSink` | control_engine | Outgoing typed events | main (G3 fallback: enqueue only); `noexcept` | `application::RouterSink` | `RecordingMidiEventSink` | `contract.MidiEventSink` |
 | `ProjectRepository` | storage | Project library persistence | io-worker only, never concurrent | `storage::FileProjectRepository` | `InMemoryProjectRepository` | `contract.ProjectRepository` |
 | `RuntimeStateStore` | storage | State file per project | io-worker only, never concurrent | `storage::FileRuntimeStateStore` | `InMemoryRuntimeStateStore` | `contract.RuntimeStateStore` |

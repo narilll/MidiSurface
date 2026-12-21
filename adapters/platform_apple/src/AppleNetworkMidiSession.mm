@@ -126,6 +126,20 @@ MIDINetworkConnection* connectionNamed(MIDINetworkSession* session, NSString* na
     }
 }
 
+// The search fails while the local network permission is undecided or denied, and also on a
+// transient mDNS error; NSNetServiceBrowser does not try again by itself.
+- (void)netServiceBrowser:(NSNetServiceBrowser*)browser
+             didNotSearch:(NSDictionary<NSString*, NSNumber*>*)errorDict {
+    [self stopBrowsing];
+    __weak MSNetworkSessionObserver* weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      MSNetworkSessionObserver* strong = weakSelf;
+      if (strong != nil && strong->owner_ != nullptr && MIDINetworkSession.defaultSession.enabled) {
+          [strong startBrowsing];
+      }
+    });
+}
+
 @end
 
 namespace ms::platform_apple {

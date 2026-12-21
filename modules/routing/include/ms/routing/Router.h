@@ -35,7 +35,8 @@ public:
     [[nodiscard]] foundation::Result<void> openVirtualPorts(std::string_view name);
     // The virtual source and destination are open (other apps can reach the app).
     [[nodiscard]] bool virtualPortsOpen() const;
-    // Every endpoint except the app's own virtual ones.
+    // Every listed endpoint; the app's own virtual ones are flagged `ownVirtual`. Selecting one
+    // opens nothing: the app always receives from its destination and sends to its source.
     [[nodiscard]] std::vector<EndpointInfo> endpoints() const;
 
     // nullopt = none. Selecting an endpoint that is not present records it as missing.

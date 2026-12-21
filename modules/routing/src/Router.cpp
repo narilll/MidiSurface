@@ -11,20 +11,21 @@ namespace ms::routing {
 namespace {
 
 // Looks `wanted` up among the listed endpoints of `direction`: by identifier, else exactly one
-// by name; two or more name matches are ambiguous (MIDI_SPEC.md §12.3, RT-01..RT-04).
-std::optional<EndpointRef> find(const std::vector<EndpointInfo>& all, Direction direction,
-                                const EndpointRef& wanted) {
-    std::optional<EndpointRef> byName;
+// by name; two or more name matches are ambiguous (MIDI_SPEC.md §12.3, RT-01..RT-04). The app's
+// own virtual endpoints are candidates too (UX-CONN-02).
+std::optional<EndpointInfo> find(const std::vector<EndpointInfo>& all, Direction direction,
+                                 const EndpointRef& wanted) {
+    std::optional<EndpointInfo> byName;
     int names = 0;
     for (const auto& e : all) {
-        if (e.ownVirtual || e.direction != direction) {
+        if (e.direction != direction) {
             continue;
         }
         if (e.ref.identifier == wanted.identifier) {
-            return e.ref;
+            return e;
         }
         if (e.ref.name == wanted.name && ++names == 1) {
-            byName = e.ref;
+            byName = e;
         }
     }
     return names == 1 ? byName : std::nullopt;
@@ -46,7 +47,7 @@ struct Router::Impl {
     PortStatus inputStatus = PortStatus::unmapped;
     std::optional<InputHandle> inputHandle;
     std::unique_ptr<InputPipeline> inputPipeline;
-    std::optional<EndpointRef> inputOpened;  // what inputHandle was opened on
+    std::optional<EndpointRef> inputOpened;  // what inputHandle was opened on, or the own port
 
     std::optional<EndpointRef> output;
     PortStatus outputStatus = PortStatus::unmapped;
@@ -83,17 +84,23 @@ struct Router::Impl {
             closeInput();
             inputStatus = PortStatus::unmapped;
         } else if (const auto found = find(all, Direction::input, *input)) {
-            input->identifier = found->identifier;  // the stored name stays (RT-01)
-            if (!inputHandle || inputOpened != found) {
+            input->identifier = found->ref.identifier;  // the stored name stays (RT-01)
+            if (inputOpened != found->ref) {
                 closeInput();
-                auto pipeline = std::make_unique<InputPipeline>();
-                if (auto h = receiver.open(*found, *pipeline); h.ok()) {
-                    inputHandle = h.value();
-                    inputPipeline = std::move(pipeline);
-                    inputOpened = *found;
+                // The own virtual destination is always received from: nothing to open
+                // (MIDI_SPEC.md §12.2, no self-loop).
+                if (found->ownVirtual) {
+                    inputOpened = found->ref;
+                } else {
+                    auto pipeline = std::make_unique<InputPipeline>();
+                    if (auto h = receiver.open(found->ref, *pipeline); h.ok()) {
+                        inputHandle = h.value();
+                        inputPipeline = std::move(pipeline);
+                        inputOpened = found->ref;
+                    }
                 }
             }
-            inputStatus = inputHandle ? PortStatus::connected : PortStatus::missing;
+            inputStatus = inputOpened ? PortStatus::connected : PortStatus::missing;
         } else {
             closeInput();
             inputStatus = PortStatus::missing;
@@ -103,16 +110,20 @@ struct Router::Impl {
             closeOutput();
             outputStatus = PortStatus::unmapped;
         } else if (const auto found = find(all, Direction::output, *output)) {
-            output->identifier = found->identifier;  // the stored name stays (RT-01)
-            if (!outputHandle || outputOpened != found) {
+            output->identifier = found->ref.identifier;  // the stored name stays (RT-01)
+            if (outputOpened != found->ref) {
                 closeOutput();
-                if (auto h = sender.open(*found); h.ok()) {
+                // The own virtual source is always sent to: nothing to open (no double send).
+                if (found->ownVirtual) {
+                    outputOpened = found->ref;
+                    ++epoch;
+                } else if (auto h = sender.open(found->ref); h.ok()) {
                     outputHandle = h.value();
-                    outputOpened = *found;
+                    outputOpened = found->ref;
                     ++epoch;
                 }
             }
-            outputStatus = outputHandle ? PortStatus::connected : PortStatus::missing;
+            outputStatus = outputOpened ? PortStatus::connected : PortStatus::missing;
         } else {
             closeOutput();
             outputStatus = PortStatus::missing;
@@ -162,11 +173,7 @@ foundation::Result<void> Router::openVirtualPorts(std::string_view name) {
 
 bool Router::virtualPortsOpen() const { return impl_->virtualSource.has_value(); }
 
-std::vector<EndpointInfo> Router::endpoints() const {
-    auto all = impl_->directory.list();
-    std::erase_if(all, [](const EndpointInfo& e) { return e.ownVirtual; });
-    return all;
-}
+std::vector<EndpointInfo> Router::endpoints() const { return impl_->directory.list(); }
 
 foundation::Result<void> Router::selectInput(std::optional<EndpointRef> endpoint) {
     impl_->input = std::move(endpoint);

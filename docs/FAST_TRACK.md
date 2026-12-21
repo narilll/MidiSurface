@@ -222,6 +222,13 @@ R2-10 (platform_apple, monitor/settings panels)
 - Monitor follows by scroll position, "Paused: N new" shows when scrolled up.
 - Integration test uses endpoints this machine lacks (kept as missing).
 
+iPad fixes (fast/ipad-fixes, device findings of 2026-12-21)
+- Apple builds route MIDI through `platform_apple::CoreMidiBackend` (CoreMIDI, MIDIPacketList
+  calls); `JuceMidiBackend` stays for other hosts. New matrix edge `platform_apple` -> `routing`.
+- Own virtual ports are listed and selectable as "MidiSurface (this app)" (UX-CONN-02); selecting
+  one opens nothing and reports Connected.
+- The Bonjour browse retries every 3 s after `didNotSearch` while the session is enabled.
+
 
 ## Debts
 
@@ -249,8 +256,10 @@ Left by the round-2 integration pass (fast2/integration-report.md)
   is a table. Inspector values shown 0-1.
 - `kWheelScale` (100 on JUCE deltas) is not calibrated on hardware; tune it in smoke step 11.
 - Two `platform_apple` network-session tests skip in the agent shell (`defaultSession` is nil).
-- Review 12 and the network session have no automated test that runs here (JUCE hides own
-  endpoints; `MIDINetworkSession.defaultSession` is nil outside a GUI session).
+- The network session has no automated test that runs here (`MIDINetworkSession.defaultSession`
+  is nil outside a GUI session); own-port flagging is tested on `CoreMidiBackend` only:
+  `JuceMidiBackend` (non-Apple hosts) still misses its own ports in the list on hosts where JUCE
+  prefixes virtual identifiers with "VIRTUAL" (Linux).
 - No view tests for the ui_juce screens; smoke steps (fast2-plan §5) need a person with
   `sendmidi` and `receivemidi`, and an iPad.
 - `EditorCanvasModel` still prunes the selection lazily; the facade no longer emits `changed`

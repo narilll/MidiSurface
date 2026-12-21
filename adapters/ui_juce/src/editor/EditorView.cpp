@@ -1037,7 +1037,7 @@ struct EditorView::Impl final : juce::AsyncUpdater {
     juce::TextButton library{"Library"}, undo{"Undo"}, redo{"Redo"}, select{"Select"},
         duplicate{"Duplicate"}, remove{"Delete"}, grid{"Snap"}, paletteToggle{"Palette"},
         inspectorToggle{"Inspector"}, monitor{"Monitor"}, settings{"Settings"},
-        connections{"Connect"}, play{"Play"};
+        connections{"Connections"}, play{"Play"};
     std::unique_ptr<DragPreview> preview;
     std::string lastError;
     bool showPalette = true, showInspector = true, userToggled = false;

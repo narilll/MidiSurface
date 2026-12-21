@@ -279,10 +279,7 @@ TEST_CASE("application: after a reconnect the same value is sent again", "[unit]
     CHECK(rig.lastSent() == std::vector<std::uint8_t>{0xB0, 0x4A, 0x40});
 }
 
-TEST_CASE("application: the virtual ports report open though endpoints() hides them",
-          "[unit][application]") {
+TEST_CASE("application: the virtual ports report open", "[unit][application]") {
     Rig rig;  // opens them
     CHECK(rig.app->virtualPortsOpen());
-    const auto all = rig.app->endpoints();
-    CHECK(std::none_of(all.begin(), all.end(), [](const auto& e) { return e.ownVirtual; }));
 }
