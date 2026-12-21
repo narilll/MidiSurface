@@ -1,66 +1,155 @@
 #include "ms/editing/Commands.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace ms::editing {
 
 namespace {
 
-// ponytail: contract stub, R2-03 replaces it
-foundation::Error notImplemented() {
+foundation::Error fail(std::string code, std::string message) {
     return foundation::Error{
-        foundation::ErrorCategory::unsupported, "stub.not_implemented", "contract stub", "", {}};
+        foundation::ErrorCategory::validation, std::move(code), std::move(message), "", {}};
+}
+
+// Trims ASCII whitespace; length in UTF-8 code points (continuation bytes not counted).
+foundation::Result<std::string> checkedName(const std::string& raw, std::size_t maxChars) {
+    const auto isSpace = [](char c) { return c == ' ' || (c >= '\t' && c <= '\r'); };
+    auto b = std::find_if_not(raw.begin(), raw.end(), isSpace);
+    auto e = std::find_if_not(raw.rbegin(), std::make_reverse_iterator(b), isSpace).base();
+    std::string name{b, e};
+    const auto chars = static_cast<std::size_t>(std::count_if(name.begin(), name.end(), [](char c) {
+        return (static_cast<unsigned char>(c) & 0xC0) != 0x80;
+    }));
+    if (chars < 1 || chars > maxChars) {
+        return fail("E_LENGTH", "name must have 1-" + std::to_string(maxChars) + " characters");
+    }
+    return name;
+}
+
+foundation::Error unknownPage(const model::PageId& id) {
+    return fail("edit.unknown_page", "no page '" + id.value() + "'");
+}
+
+std::vector<model::Page>::iterator findPage(model::Project& p, const model::PageId& id) {
+    return std::find_if(p.pages.begin(), p.pages.end(),
+                        [&](const auto& pg) { return pg.id == id; });
+}
+
+foundation::Result<std::size_t> variantIndex(const model::Project& p,
+                                             const model::LayoutVariantId& id) {
+    const auto it = std::find_if(p.layoutVariants.begin(), p.layoutVariants.end(),
+                                 [&](const auto& v) { return v.id == id; });
+    if (it == p.layoutVariants.end()) {
+        return fail("edit.unknown_variant", "no layout variant '" + id.value() + "'");
+    }
+    return static_cast<std::size_t>(it - p.layoutVariants.begin());
 }
 
 }  // namespace
 
 AddPageCommand::AddPageCommand(model::PageId id, std::string name)
     : id_(std::move(id)), name_(std::move(name)) {}
-// ponytail: contract stub, R2-03 replaces it
-foundation::Result<model::Project> AddPageCommand::apply(const model::Project& /*p*/) const {
-    return notImplemented();
+foundation::Result<model::Project> AddPageCommand::apply(const model::Project& p) const {
+    auto name = checkedName(name_, 64);
+    if (!name.ok()) {
+        return name.error();
+    }
+    model::Project out = p;
+    if (findPage(out, id_) != out.pages.end()) {
+        return fail("edit.duplicate_page", "page '" + id_.value() + "' exists");
+    }
+    model::Page page;
+    page.id = id_;
+    page.name = std::move(name).value();
+    for (const auto& v : p.layoutVariants) {
+        page.layouts.emplace_back(v.id, model::PageLayout{});
+    }
+    out.pages.push_back(std::move(page));
+    return out;
 }
 
 RenamePageCommand::RenamePageCommand(model::PageId page, std::string name)
     : page_(std::move(page)), name_(std::move(name)) {}
-// ponytail: contract stub, R2-03 replaces it
-foundation::Result<model::Project> RenamePageCommand::apply(const model::Project& /*p*/) const {
-    return notImplemented();
+foundation::Result<model::Project> RenamePageCommand::apply(const model::Project& p) const {
+    auto name = checkedName(name_, 64);
+    if (!name.ok()) {
+        return name.error();
+    }
+    model::Project out = p;
+    const auto it = findPage(out, page_);
+    if (it == out.pages.end()) {
+        return unknownPage(page_);
+    }
+    it->name = std::move(name).value();
+    return out;
 }
 
 MovePageCommand::MovePageCommand(model::PageId page, std::size_t toIndex)
     : page_(std::move(page)), toIndex_(toIndex) {}
-// ponytail: contract stub, R2-03 replaces it
-foundation::Result<model::Project> MovePageCommand::apply(const model::Project& /*p*/) const {
-    static_cast<void>(toIndex_);
-    return notImplemented();
+foundation::Result<model::Project> MovePageCommand::apply(const model::Project& p) const {
+    model::Project out = p;
+    const auto it = findPage(out, page_);
+    if (it == out.pages.end()) {
+        return unknownPage(page_);
+    }
+    model::Page page = std::move(*it);
+    out.pages.erase(it);
+    const auto at = std::min(toIndex_, out.pages.size());  // past the end: last
+    out.pages.insert(out.pages.begin() + static_cast<std::ptrdiff_t>(at), std::move(page));
+    return out;
 }
 
 DeletePageCommand::DeletePageCommand(model::PageId page) : page_(std::move(page)) {}
-// ponytail: contract stub, R2-03 replaces it
-foundation::Result<model::Project> DeletePageCommand::apply(const model::Project& /*p*/) const {
-    return notImplemented();
+foundation::Result<model::Project> DeletePageCommand::apply(const model::Project& p) const {
+    model::Project out = p;
+    const auto it = findPage(out, page_);
+    if (it == out.pages.end()) {
+        return unknownPage(page_);
+    }
+    if (out.pages.size() == 1) {
+        return fail("E_LAST_PAGE", "the last page cannot be deleted");
+    }
+    out.pages.erase(it);
+    return out;
 }
 
 SetGridCommand::SetGridCommand(model::LayoutVariantId variant, model::GridSpec grid)
     : variant_(std::move(variant)), grid_(grid) {}
-// ponytail: contract stub, R2-03 replaces it
-foundation::Result<model::Project> SetGridCommand::apply(const model::Project& /*p*/) const {
-    return notImplemented();
+foundation::Result<model::Project> SetGridCommand::apply(const model::Project& p) const {
+    const auto index = variantIndex(p, variant_);
+    if (!index.ok()) {
+        return index.error();
+    }
+    if (grid_.size != 4 && grid_.size != 8 && grid_.size != 16 && grid_.size != 24) {
+        return fail("E_RANGE", "grid size must be 4, 8, 16 or 24");
+    }
+    model::Project out = p;
+    out.layoutVariants[index.value()].grid = grid_;
+    return out;
 }
 
 SetFitCommand::SetFitCommand(model::LayoutVariantId variant, model::FitMode fit)
     : variant_(std::move(variant)), fit_(fit) {}
-// ponytail: contract stub, R2-03 replaces it
-foundation::Result<model::Project> SetFitCommand::apply(const model::Project& /*p*/) const {
-    static_cast<void>(fit_);
-    return notImplemented();
+foundation::Result<model::Project> SetFitCommand::apply(const model::Project& p) const {
+    const auto index = variantIndex(p, variant_);
+    if (!index.ok()) {
+        return index.error();
+    }
+    model::Project out = p;
+    out.layoutVariants[index.value()].fit = fit_;
+    return out;
 }
 
 RenameProjectCommand::RenameProjectCommand(std::string name) : name_(std::move(name)) {}
-// ponytail: contract stub, R2-03 replaces it
-foundation::Result<model::Project> RenameProjectCommand::apply(const model::Project& /*p*/) const {
-    return notImplemented();
+foundation::Result<model::Project> RenameProjectCommand::apply(const model::Project& p) const {
+    auto name = checkedName(name_, 100);
+    if (!name.ok()) {
+        return name.error();
+    }
+    model::Project out = p;
+    out.meta.name = std::move(name).value();
+    return out;
 }
 
 }  // namespace ms::editing
