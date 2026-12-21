@@ -93,6 +93,20 @@ TEST_CASE("AR-9 reports a port without a contract suite", "[architecture][AR-9]"
     requireOnly("ar9", "AR-9", "ports.txt", 1);
 }
 
+TEST_CASE("AR-9 reports a port without a double", "[architecture][AR-9]") {
+    requireOnly("ar9_nodouble", "AR-9", "ports.txt", 1);
+    // a fake local to one test file is not a double
+    requireOnly("ar9_localfake", "AR-9", "ports.txt", 1);
+}
+
+TEST_CASE("AR-9 reports an implementation whose contract suite is not run",
+          "[architecture][AR-9]") {
+    // the double has no test case "contract.Clock: FakeClock"
+    requireOnly("ar9_norun", "AR-9", "modules/foundation/tests/doubles/FakeClock.h", 3);
+    // a real implementation (two-line head, private base) has none
+    requireOnly("ar9_realnorun", "AR-9", "modules/foundation/src/RealClock.h", 4);
+}
+
 TEST_CASE("AR-10 reports a module without tests", "[architecture][AR-10]") {
     requireOnly("ar10", "AR-10", "manifest.txt", 2);
     // only the composition layer is exempt (its tests are in tests/integration/)

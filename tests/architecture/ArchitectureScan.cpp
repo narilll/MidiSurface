@@ -98,6 +98,126 @@ std::string lower(std::string s) {
 
 std::vector<std::string> components(const std::string& path) { return split(path, '/'); }
 
+struct ClassHead {
+    std::string name;
+    std::vector<std::string> bases;  // unqualified, without template arguments
+    std::string file;
+    int line = 0;
+    bool isDouble = false;
+    bool hasBase(const std::string& port) const {
+        return std::find(bases.begin(), bases.end(), port) != bases.end();
+    }
+};
+
+// The text with // and /* */ comments blanked, string and character literals kept, newlines kept
+// (so offsets map to the same lines). Raw string literals are not recognised.
+std::string stripComments(const std::vector<std::string>& lines) {
+    std::string in;
+    for (const auto& l : lines) {
+        in += l;
+        in += '\n';
+    }
+    std::string out;
+    out.reserve(in.size());
+    for (std::size_t i = 0; i < in.size(); ++i) {
+        const char c = in[i];
+        const char next = i + 1 < in.size() ? in[i + 1] : '\0';
+        if (c == '/' && next == '/') {
+            while (i < in.size() && in[i] != '\n') {
+                ++i;
+            }
+            out += '\n';
+        } else if (c == '/' && next == '*') {
+            const auto close = in.find("*/", i + 2);
+            const auto stop = close == std::string::npos ? in.size() : close + 1;
+            for (; i < stop; ++i) {
+                if (in[i] == '\n') {
+                    out += '\n';
+                }
+            }
+        } else if (c == '"' || c == '\'') {
+            out += c;
+            for (++i; i < in.size() && in[i] != c && in[i] != '\n'; ++i) {
+                out += in[i];
+                if (in[i] == '\\' && i + 1 < in.size()) {
+                    out += in[++i];
+                }
+            }
+            if (i < in.size()) {
+                out += in[i];
+            }
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+// "public ns::A<T>, virtual B" -> {"A", "B"}
+std::vector<std::string> parseBases(const std::string& list) {
+    std::vector<std::string> bases;
+    std::string cur;
+    int depth = 0;
+    const auto flush = [&] {
+        std::stringstream ss(cur);
+        std::string word;
+        std::string last;
+        while (ss >> word) {
+            if (word != "public" && word != "protected" && word != "private" && word != "virtual") {
+                last += word;
+            }
+        }
+        const auto colon = last.rfind(':');
+        if (colon != std::string::npos) {
+            last = last.substr(colon + 1);
+        }
+        if (!last.empty()) {
+            bases.push_back(last);
+        }
+        cur.clear();
+    };
+    for (const char c : list) {
+        if (c == '<') {
+            ++depth;
+        } else if (c == '>') {
+            --depth;
+        } else if (c == ',' && depth == 0) {
+            flush();
+        } else if (depth == 0) {
+            cur += c;
+        }
+    }
+    flush();
+    return bases;
+}
+
+// ponytail: text scan of class heads ("class|struct Name [final] : bases {"); a base hidden
+// behind a macro or an alias is not recognised; use a real parser if that ever happens
+void findClassHeads(const std::string& code, const std::string& file, bool isDouble,
+                    std::vector<ClassHead>& out) {
+    static const std::regex head(
+        R"((\benum\s+)?\b(class|struct)\s+(\[\[[^\]]*\]\]\s*)?(\w+)\s*(final\s*)?:(?!:))");
+    for (auto it = std::sregex_iterator(code.begin(), code.end(), head);
+         it != std::sregex_iterator(); ++it) {
+        if ((*it)[1].matched) {  // enum class X : underlying
+            continue;
+        }
+        const auto from = static_cast<std::size_t>(it->position() + it->length());
+        const auto end = code.find_first_of("{;", from);
+        if (end == std::string::npos || code[end] != '{') {
+            continue;
+        }
+        ClassHead h;
+        h.name = (*it)[4].str();
+        h.bases = parseBases(code.substr(from, end - from));
+        h.file = file;
+        h.line =
+            1 + static_cast<int>(std::count(code.begin(), code.begin() + it->position(), '\n'));
+        h.isDouble = isDouble;
+        out.push_back(std::move(h));
+    }
+}
+
 class Scanner {
 public:
     Scanner(const Config& c, Stats* stats) : cfg_(c), stats_(stats) {}
@@ -447,16 +567,77 @@ private:
         }
     }
 
+    // AR-9 (§6.4): every listed port has a contract suite header, a double, and a test case
+    // "contract.<Port>: <Class>" for every class that derives from it.
     void checkPorts() {
+        std::vector<std::pair<std::string, int>> ports;
         int n = 0;
         for (const auto& l : readLines(cfg_.ports)) {
             ++n;
-            if (l.empty()) {
-                continue;
+            if (!l.empty()) {
+                ports.emplace_back(l, n);
             }
-            if (!fs::exists(cfg_.root / "tests/contract" / (l + "Contract.h"))) {
-                add("AR-9", rel(cfg_.root, cfg_.ports), n,
-                    "port " + l + " has no tests/contract/" + l + "Contract.h");
+        }
+        if (ports.empty()) {
+            return;
+        }
+        std::vector<ClassHead> heads;
+        std::string testText;  // comment-free text of every .cpp and .mm file of the modules
+        for (const auto& m : modules_) {
+            collectPortSources(m, heads, testText);
+        }
+        const std::string portsFile = rel(cfg_.root, cfg_.ports);
+        for (const auto& [port, line] : ports) {
+            if (!fs::exists(cfg_.root / "tests/contract" / (port + "Contract.h"))) {
+                add("AR-9", portsFile, line,
+                    "port " + port + " has no tests/contract/" + port + "Contract.h");
+            }
+            const auto isPort = [&](const std::string& name) {
+                return std::any_of(ports.begin(), ports.end(),
+                                   [&](const auto& p) { return p.first == name; });
+            };
+            bool hasDouble = false;
+            for (const auto& h : heads) {
+                if (!h.hasBase(port) || isPort(h.name)) {
+                    continue;
+                }
+                hasDouble = hasDouble || h.isDouble;
+                if (testText.find("\"contract." + port + ": " + h.name + "\"") ==
+                    std::string::npos) {
+                    add("AR-9", h.file, h.line,
+                        "class " + h.name + " implements " + port +
+                            " but no test case \"contract." + port + ": " + h.name +
+                            "\" runs its contract suite");
+                }
+            }
+            if (!hasDouble) {
+                add("AR-9", portsFile, line,
+                    "port " + port +
+                        " has no double (a class under a module's tests/doubles/ "
+                        "that derives from it)");
+            }
+        }
+    }
+
+    // Class heads of the non-test files and of tests/doubles/, and the code of every test source.
+    void collectPortSources(const Module& m, std::vector<ClassHead>& heads, std::string& testText) {
+        std::vector<fs::path> files;
+        for (const auto& e : fs::recursive_directory_iterator(cfg_.root / m.dir)) {
+            if (e.is_regular_file() && !skipFile(e.path())) {
+                files.push_back(e.path());
+            }
+        }
+        std::sort(files.begin(), files.end());
+        for (const auto& f : files) {
+            const std::string name = rel(cfg_.root, f);
+            const std::string code = stripComments(readLines(f));
+            const bool isDouble = startsWith(name, m.dir + "/tests/doubles/");
+            if (f.extension() == ".cpp" || f.extension() == ".mm") {
+                testText += code;
+                testText += '\n';
+            }
+            if (isDouble || !isTestCode(m, name)) {
+                findClassHeads(code, name, isDouble, heads);
             }
         }
     }
