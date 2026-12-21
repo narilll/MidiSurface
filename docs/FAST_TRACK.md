@@ -260,8 +260,9 @@ Round-2 review findings (fast2/review.md, fast2/fix-report.md)
 - ~~10, 11, 12, 13~~ fixed in C-02 (fast3/C-02-report.md), merge d5d870f: 10 page clamped in
   `publish` (c2cbafe); 11 network session keeps the system connection policy (56840bf); 12 Files
   exposure keys removed (44161d0); 13 view literals are tokens (629b741; `kWheelScale` stays a
-  calibrated constant). Open question from C-02: on iOS the recovery copy is now in the app
-  container only; if it must be user-reachable, the app needs a share-sheet offer after a failed save.
+  calibrated constant). C-02 open question closed by the owner (2026-12-21): the Files app
+  shows the app's folder (`FILE_SHARING_ENABLED` + `LSSupportsOpeningDocumentsInPlace`, reversing
+  fix 12), and on iOS the recovery copy is written to `Documents/MidiSurface/Recovery`.
 
 Left by the round-2 integration pass (fast2/integration-report.md)
 - No stubs and no `[.pending]` tests remain.

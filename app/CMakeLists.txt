@@ -39,9 +39,11 @@ juce_add_gui_app(MidiSurface
     BLUETOOTH_PERMISSION_TEXT "MidiSurface uses Bluetooth to connect to Bluetooth MIDI devices."
     LOCAL_NETWORK_PERMISSION_ENABLED TRUE
     LOCAL_NETWORK_PERMISSION_TEXT "MidiSurface uses the local network for network MIDI sessions."
-    PLIST_TO_MERGE "<plist><dict><key>NSBonjourServices</key><array><string>_apple-midi._udp</string></array></dict></plist>")
-    # No FILE_SHARING_ENABLED / DOCUMENT_BROWSER_ENABLED: import and export use the document picker
-    # and the share sheet, which need neither, and the internal Projects/Settings files stay hidden.
+    FILE_SHARING_ENABLED TRUE
+    PLIST_TO_MERGE "<plist><dict><key>NSBonjourServices</key><array><string>_apple-midi._udp</string></array><key>LSSupportsOpeningDocumentsInPlace</key><true/></dict></plist>")
+    # FILE_SHARING_ENABLED + LSSupportsOpeningDocumentsInPlace make the Files app list
+    # "On My iPad > MidiSurface" (the whole Documents/MidiSurface tree, owner decision 2026-12-21).
+    # No DOCUMENT_BROWSER_ENABLED: the app has no document-based UI.
 target_sources(MidiSurface PRIVATE main/Main.cpp main/MidiSurfaceApplication.cpp)
 target_include_directories(MidiSurface PRIVATE main)
 target_compile_definitions(MidiSurface PRIVATE MS_APP_VERSION="${MS_APP_VERSION}")

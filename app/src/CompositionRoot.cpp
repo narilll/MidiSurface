@@ -97,9 +97,15 @@ void CompositionRoot::closeProject() {
     if (facade.closeProject().ok()) {
         return;
     }
-    // The save failed and the app is quitting: keep the edits in a recovery copy elsewhere.
+    // The save failed and the app is quitting: keep the edits in a recovery copy. On iOS it sits
+    // in Documents/MidiSurface/Recovery, which the Files app shows.
+#if JUCE_IOS
+    const auto dir = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                         .getChildFile("MidiSurface/Recovery");
+#else
     const auto dir = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
                          .getChildFile("MidiSurface Recovery");
+#endif
     static_cast<void>(dir.createDirectory());
     storage::FileProjectRepository recovery(dir.getFullPathName().toStdString(), impl_->types);
     if (const auto saved = recovery.save(facade.project()); !saved.ok()) {
