@@ -179,3 +179,56 @@ TEST_CASE("fast path: inbound B0 4A 00 sets the knob and sends nothing", "[integ
     CHECK(rig.app->live(rig.knob).positions[0] == 0.0);
     CHECK(rig.sender.sent.empty());
 }
+
+TEST_CASE("fast path: learn takes CC 20 from the input, then the knob sends CC 20",
+          "[integration]") {
+    FacadeRig rig;
+    rig.app->enterEdit();
+    REQUIRE(rig.app->armLearn(application::LearnTarget{rig.knob, 0}).ok());
+    rig.host.deliver(std::vector<std::uint8_t>{0xB0, 0x14, 0x40});
+    rig.app->frame();
+    CHECK_FALSE(rig.app->learnTarget().has_value());
+    rig.app->enterPerformance();
+    rig.sender.sent.clear();
+    rig.gesture(100, 20);
+    REQUIRE_FALSE(rig.sender.sent.empty());
+    CHECK(rig.sender.sent.back().bytes[1] == 0x14);
+}
+
+TEST_CASE("fast path: the monitor records the knob out and CC 74 in", "[integration]") {
+    FacadeRig rig;
+    rig.gesture(100, 20);
+    REQUIRE_FALSE(rig.app->monitor().empty());
+    CHECK(rig.app->monitor().back().outgoing);
+    CHECK(rig.app->monitor().back().control == "Cutoff");
+    rig.host.deliver(std::vector<std::uint8_t>{0xB0, 0x4A, 0x00});
+    rig.app->frame();
+    const auto& in = rig.app->monitor().back();
+    CHECK_FALSE(in.outgoing);
+    CHECK(in.event.index == 74);
+    CHECK(in.control == "Cutoff");
+}
+
+TEST_CASE("fast path: an exported project imports as a copy and exports the same pages",
+          "[integration]") {
+    FacadeRig rig;
+    const auto id = rig.app->project().id;
+    REQUIRE(rig.app->closeProject().ok());
+    const auto bytes = rig.app->exportProject(id);
+    REQUIRE(bytes.ok());
+    const auto refused =
+        rig.app->importProject(bytes.value(), application::ImportMode::refuseExisting);
+    REQUIRE_FALSE(refused.ok());
+    CHECK(refused.error().code == "app.import.exists");
+    const auto copy = rig.app->importProject(bytes.value(), application::ImportMode::keepBoth);
+    REQUIRE(copy.ok());
+    CHECK(copy.value().id != id);
+    const auto again = rig.app->exportProject(copy.value().id);
+    REQUIRE(again.ok());
+    const auto a = storage::ProjectCodec::decode(bytes.value(), rig.types);
+    const auto b = storage::ProjectCodec::decode(again.value(), rig.types);
+    REQUIRE(a.ok());
+    REQUIRE(b.ok());
+    CHECK(b.value().project.meta.name == "Demo (imported)");
+    CHECK(b.value().project.pages == a.value().project.pages);
+}
