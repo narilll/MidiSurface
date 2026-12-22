@@ -4,8 +4,10 @@
 #include "ms/presentation/performance/PerformanceSurfaceModel.h"
 #include "ms/ui_juce/chrome/Chrome.h"
 #include "ms/ui_juce/render/Render.h"
+#include "ms/ui_juce/settings/Settings.h"
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <set>
 #include <string>
@@ -21,9 +23,9 @@ constexpr float kWheelScale = 100.F;
 }  // namespace
 
 // The surface fills the safe area below the fixed top strip (UX-PERF-01, -02): numbered page tabs
-// at the left, the scribble strip (UX-PERF-18), the connection status, and the "Hold to edit"
-// and "Hold for projects" controls at the right. Touches on the strip never reach the surface
-// and the reverse (UX-PERF-04).
+// at the left, the scribble strip (UX-PERF-18), the connection status, the Settings tap
+// control, and the "Hold to edit" and "Hold for projects" controls at the right. Touches on the
+// strip never reach the surface and the reverse (UX-PERF-04).
 struct PerformanceView::Impl {
     Impl(PerformanceView& o, UiDeps d)
         : owner(o), deps(d),
@@ -37,10 +39,11 @@ struct PerformanceView::Impl {
     juce::VBlankAttachment vblank;
     std::set<int> surfacePointers;
     int lockPointer = -1;
+    int settingsPointer = -1;  // the pointer pressing the Settings control, -1 when none
     bool wasHeld = false;
 
     // Strip layout, rebuilt when the window, the tabs or the status text change.
-    juce::Rectangle<int> surface, strip, status, scribbleRect, editRect, projectsRect;
+    juce::Rectangle<int> surface, strip, status, scribbleRect, settingsRect, editRect, projectsRect;
     int stripBottom = 0;
     bool compact = false;    // both hold controls show their icon only (narrow window)
     bool statusText = true;  // the port text fits next to the status dot
@@ -61,6 +64,11 @@ struct PerformanceView::Impl {
                     ? 0
                     : px("space.2") + textWidth(legendFont(deps.theme, "type.size.sm"), label)) +
                px("space.3");
+    }
+
+    // Settings: icon-only, the hit area is at least 44 pt wide (and the strip's full height).
+    [[nodiscard]] int settingsWidth() const {
+        return std::max(px("component.chrome.stripControlHeight"), 44);
     }
 
     void layout() {
@@ -85,7 +93,8 @@ struct PerformanceView::Impl {
             compact = step >= 1;
             statusText = step < 2;
             rightW = linkStatusWidth(deps.theme, statusText ? text(shownStatus) : juce::String{}) +
-                     gap + holdWidth("HOLD TO EDIT") + gap + holdWidth("HOLD FOR PROJECTS");
+                     gap + settingsWidth() + gap + holdWidth("HOLD TO EDIT") + gap +
+                     holdWidth("HOLD FOR PROJECTS");
             if (tabsW + (tabs.empty() ? 0 : gap) + scribbleW + gap + rightW <= strip.getWidth()) {
                 break;
             }
@@ -102,6 +111,8 @@ struct PerformanceView::Impl {
         projectsRect = row.removeFromRight(holdWidth("HOLD FOR PROJECTS"));
         row.removeFromRight(gap);
         editRect = row.removeFromRight(holdWidth("HOLD TO EDIT"));
+        row.removeFromRight(gap);
+        settingsRect = row.removeFromRight(settingsWidth());
         row.removeFromRight(gap);
         status = row.removeFromRight(
             linkStatusWidth(deps.theme, statusText ? text(shownStatus) : juce::String{}));
@@ -177,6 +188,41 @@ struct PerformanceView::Impl {
                                             cell, cell};
             g.drawRect(sq.reduced(stroke / 2), stroke);
         }
+    }
+
+    // The `settings` glyph: a ring with eight teeth.
+    void gearGlyph(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c) const {
+        const float stroke = deps.theme.number("stroke.regular");
+        const auto centre = r.getCentre();
+        const float outer = r.getWidth() / 2;
+        const float tooth = outer * 0.3F;
+        g.setColour(c);
+        g.drawEllipse(r.withSizeKeepingCentre(outer * 1.3F, outer * 1.3F), stroke);
+        g.drawEllipse(r.withSizeKeepingCentre(outer * 0.6F, outer * 0.6F), stroke);
+        for (int i = 0; i < 8; ++i) {
+            const float a = juce::MathConstants<float>::twoPi * static_cast<float>(i) / 8.F;
+            const auto dir = juce::Point<float>{std::cos(a), std::sin(a)};
+            g.drawLine({centre + dir * (outer - tooth), centre + dir * outer}, stroke);
+        }
+    }
+
+    // The Settings control: outlined square body and a gear; a plain tap, so no ring or label.
+    void paintSettings(juce::Graphics& g) const {
+        const int h = px("component.chrome.stripControlHeight");
+        const auto body = settingsRect.withSizeKeepingCentre(h, h).toFloat().reduced(0.5F);
+        if (settingsPointer >= 0) {
+            g.setColour(col("color.surface.pressed"));
+            g.fillRoundedRectangle(body, deps.theme.number("radius.sm"));
+        }
+        g.setColour(col("color.border.control"));
+        g.drawRoundedRectangle(body, deps.theme.number("radius.sm"),
+                               deps.theme.number("stroke.hairline"));
+        const float iconSize = deps.theme.number("component.chrome.holdIcon");
+        gearGlyph(g,
+                  settingsRect.toFloat()
+                      .withSizeKeepingCentre(iconSize, iconSize)
+                      .reduced(deps.theme.number("space.half")),
+                  col("color.text.primary"));
     }
 
     // A hold control: outlined body, glyph, progress ring while held, caps label (warning after
@@ -276,6 +322,7 @@ struct PerformanceView::Impl {
                         statusText ? text(shownStatus) : juce::String{},
                         model.connectionProblem() ? "color.state.warning" : "color.text.secondary",
                         lamps.out(), lamps.in());
+        paintSettings(g);
         paintHold(g, editRect, Hold::edit, "HOLD TO EDIT");
         paintHold(g, projectsRect, Hold::projects, "HOLD FOR PROJECTS");
     }
@@ -318,6 +365,11 @@ void PerformanceView::mouseDown(const juce::MouseEvent& e) {
                 return;
             }
         }
+        if (pos.x >= impl_->settingsRect.getX() && pos.x < impl_->settingsRect.getRight()) {
+            impl_->settingsPointer = id;
+            repaint(impl_->settingsRect);
+            return;
+        }
         for (std::size_t i = 0; i < impl_->tabRects.size(); ++i) {
             if (pos.x >= impl_->tabRects[i].getX() && pos.x < impl_->tabRects[i].getRight()) {
                 impl_->model.selectTab(i);
@@ -356,6 +408,13 @@ void PerformanceView::mouseUp(const juce::MouseEvent& e) {
     if (id == impl_->lockPointer) {
         impl_->lockPointer = -1;
         impl_->model.exitUp();
+    }
+    if (id == impl_->settingsPointer) {
+        impl_->settingsPointer = -1;
+        repaint(impl_->settingsRect);
+        if (impl_->settingsRect.contains(e.getPosition())) {
+            showSettings(impl_->deps, *this);
+        }
     }
     if (impl_->surfacePointers.erase(id) > 0) {
         impl_->model.pointer(impl_->input(e, control_engine::PointerPhase::up));
