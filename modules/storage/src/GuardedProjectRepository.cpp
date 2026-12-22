@@ -5,6 +5,7 @@
 #include "ms/model/Operations.h"
 #include "ms/storage/ExchangeSync.h"
 
+#include <iterator>
 #include <utility>
 
 namespace ms::storage {
@@ -25,8 +26,28 @@ GuardedProjectRepository::GuardedProjectRepository(std::filesystem::path directo
                                                    ExchangeLock& lock)
     : directory_(std::move(directory)), types_(types), lock_(lock), inner_(directory_, types) {}
 
+// Saves of `id` stop following a copy, and saves that went to `id` as a copy stop too: the
+// instance now has a base for this file from outside the conflict.
+void GuardedProjectRepository::endRedirects(const std::string& id) {
+    redirect_.erase(id);
+    for (auto it = redirect_.begin(); it != redirect_.end();) {
+        it = it->second == id ? redirect_.erase(it) : std::next(it);
+    }
+}
+
 foundation::Result<std::vector<ProjectSummary>> GuardedProjectRepository::list() {
-    return inner_.list();
+    auto listed = inner_.list();
+    if (listed.ok()) {
+        // What the user is shown is the base of a later remove or save (kept if one exists).
+        for (const auto& summary : listed.value()) {
+            if (!base_.contains(summary.id.value())) {
+                if (const auto h = hashFile(directory_ / (summary.id.value() + ".midisurface"))) {
+                    base_[summary.id.value()] = *h;
+                }
+            }
+        }
+    }
+    return listed;
 }
 
 foundation::Result<LoadedProject> GuardedProjectRepository::load(model::ProjectId id) {
@@ -39,6 +60,7 @@ foundation::Result<LoadedProject> GuardedProjectRepository::load(model::ProjectI
     auto loaded = ProjectCodec::decode(*text, types_);
     if (loaded.ok()) {
         base_[id.value()] = fnv1a64(*text);
+        endRedirects(id.value());  // a fresh load starts a new line of edits on this file
     }
     return loaded;
 }
@@ -63,7 +85,13 @@ foundation::Result<void> GuardedProjectRepository::saveChecked(const model::Proj
                                                                bool isCopy, int depth) {
     const auto id = project.id.value();
     const auto path = directory_ / (id + ".midisurface");
-    const auto current = hashFile(path);
+    const auto read = readExchangeFile(path);
+    if (read.state == FileRead::State::unreadable) {
+        return guardError("storage.exchange.unreadable",
+                          "The project file cannot be read, so nothing was written.", id);
+    }
+    const auto current =
+        read.state == FileRead::State::present ? std::optional{fnv1a64(read.bytes)} : std::nullopt;
     const auto b = base_.find(id);
     if (!current || (b != base_.end() && b->second == *current)) {  // missing: the edit wins
         if (const auto saved = inner_.save(project); !saved.ok()) {
@@ -91,25 +119,35 @@ foundation::Result<void> GuardedProjectRepository::remove(model::ProjectId id) {
     if (!guard.ok()) {
         return guard.error();
     }
-    const auto current = hashFile(directory_ / (id.value() + ".midisurface"));
-    if (!current) {
-        base_.erase(id.value());
+    // After a conflict the instance's edits live in the copy: that is what a remove acts on.
+    const auto redirected = redirect_.find(id.value());
+    const auto target = redirected != redirect_.end() ? model::ProjectId{redirected->second} : id;
+    const auto read = readExchangeFile(directory_ / (target.value() + ".midisurface"));
+    if (read.state == FileRead::State::unreadable) {
+        return guardError("storage.exchange.unreadable",
+                          "The project file cannot be read, so it was kept.", target.value());
+    }
+    if (read.state == FileRead::State::missing) {
+        base_.erase(target.value());
+        redirect_.erase(id.value());
         return {};  // already gone
     }
-    const auto b = base_.find(id.value());
-    if (b == base_.end() || b->second != *current) {
+    const auto b = base_.find(target.value());
+    if (b == base_.end() || b->second != fnv1a64(read.bytes)) {
         return guardError("storage.exchange.remove_stale",
-                          "The project was changed elsewhere, so it was kept.", id.value());
+                          "The project was changed elsewhere, so it was kept.", target.value());
     }
-    if (auto removed = inner_.remove(id); !removed.ok()) {
+    if (auto removed = inner_.remove(target); !removed.ok()) {
         return removed;
     }
-    base_.erase(id.value());
+    base_.erase(target.value());
+    redirect_.erase(id.value());
     return {};
 }
 
 void GuardedProjectRepository::noteBase(const model::ProjectId& id, std::uint64_t hash) {
     base_[id.value()] = hash;
+    endRedirects(id.value());
 }
 
 }  // namespace ms::storage

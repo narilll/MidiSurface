@@ -23,8 +23,12 @@ void LibrarySync::run() {
     const auto result = storage::syncExchange(folders_.app, folders_.exchange, folders_.ledger,
                                               lock_, openProject_(), types_);
     if (!result.ok()) {
-        DBG("library sync failed: " << result.error().message);  // tried again at the next moment
+        // Tried again at the next moment; the libraries only diverge until then.
+        juce::Logger::writeToLog("library sync failed: " + juce::String(result.error().message));
         return;
+    }
+    for (const auto& id : result.value().skipped) {
+        juce::Logger::writeToLog("library sync skipped project " + juce::String(id));
     }
     if (result.value().changedApp) {
         appChanged_();

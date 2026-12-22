@@ -38,16 +38,20 @@ bool idChar(char c) {
            c == '-';
 }
 
-// Project ids found as "<id>.midisurface" in `dir`.
-void collectIds(const fs::path& dir, std::set<std::string>& ids) {
+// Project ids found as "<id>.midisurface" in `dir`; false when the folder cannot be listed.
+// `found` counts the ids of this folder.
+bool collectIds(const fs::path& dir, std::set<std::string>& ids, std::size_t& found) {
     std::error_code ec;
+    found = 0;
     for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
         const auto stem = it->path().stem().string();
         if (it->path().extension() == kExt && !stem.empty() && stem.size() <= 64 &&
             std::all_of(stem.begin(), stem.end(), idChar)) {
             ids.insert(stem);
+            ++found;
         }
     }
+    return !ec;
 }
 
 using Hash = std::optional<std::uint64_t>;
@@ -66,6 +70,8 @@ struct Pass {
     bool put(const fs::path& dir, const std::string& id, const std::optional<std::string>& bytes) {
         const auto path = file(dir, id);
         if (bytes) {
+            std::error_code ignore;
+            fs::create_directories(dir, ignore);  // a replica folder that vanished comes back
             return io::writeAtomic(path, *bytes).ok();
         }
         std::error_code ec;
@@ -84,8 +90,16 @@ struct Pass {
     void one(const std::string& id) {
         const auto pa = file(a, id);
         const auto pe = file(e, id);
-        const auto ba = io::readFile(pa);
-        const auto be = io::readFile(pe);
+        const auto ra = readExchangeFile(pa);
+        const auto re = readExchangeFile(pe);
+        if (ra.state == FileRead::State::unreadable || re.state == FileRead::State::unreadable) {
+            report.skipped.push_back(id);  // never treated as a deletion
+            return;
+        }
+        const std::optional<std::string> ba =
+            ra.state == FileRead::State::present ? std::optional{ra.bytes} : std::nullopt;
+        const std::optional<std::string> be =
+            re.state == FileRead::State::present ? std::optional{re.bytes} : std::nullopt;
         const Hash ha = ba ? Hash{fnv1a64(*ba)} : std::nullopt;
         const Hash he = be ? Hash{fnv1a64(*be)} : std::nullopt;
         const auto it = ledger.find(id);
@@ -163,9 +177,27 @@ std::uint64_t fnv1a64(std::string_view bytes) {
     return h;
 }
 
+FileRead readExchangeFile(const fs::path& file) {
+    FileRead out;
+    std::error_code ec;
+    const auto status = fs::status(file, ec);
+    if (status.type() == fs::file_type::not_found || ec == std::errc::no_such_file_or_directory ||
+        ec == std::errc::not_a_directory) {
+        return out;
+    }
+    auto bytes = ec ? std::nullopt : io::readFile(file);
+    if (!bytes) {
+        out.state = FileRead::State::unreadable;
+        return out;
+    }
+    out.state = FileRead::State::present;
+    out.bytes = std::move(*bytes);
+    return out;
+}
+
 std::optional<std::uint64_t> hashFile(const fs::path& file) {
-    const auto bytes = io::readFile(file);
-    return bytes ? Hash{fnv1a64(*bytes)} : std::nullopt;
+    const auto read = readExchangeFile(file);
+    return read.state == FileRead::State::present ? Hash{fnv1a64(read.bytes)} : std::nullopt;
 }
 
 ExchangeLedger loadLedger(const fs::path& file) {
@@ -207,8 +239,17 @@ foundation::Result<SyncReport> syncExchange(const fs::path& app, const fs::path&
     const auto before = pass.ledger;
 
     std::set<std::string> ids;
-    collectIds(app, ids);
-    collectIds(exchange, ids);
+    std::size_t inApp = 0;
+    std::size_t inExchange = 0;
+    const bool appListed = collectIds(app, ids, inApp);
+    const bool exchangeListed = collectIds(exchange, ids, inExchange);
+    const bool listed = appListed && exchangeListed;
+    // A replica that is gone or empty while the ledger knows several projects is more likely a
+    // reset container than a user deleting everything: merge as with a lost ledger.
+    const bool replicaLost = !listed || (before.size() >= 2 && (inApp == 0 || inExchange == 0));
+    if (replicaLost) {
+        pass.ledger.clear();
+    }
     for (const auto& entry : before) {
         ids.insert(entry.first);
     }

@@ -10,6 +10,11 @@
 
 namespace ms::platform_apple {
 
+namespace {
+constexpr int kAttempts = 100;  // x 10 ms: about 1 s
+constexpr useconds_t kPauseMicros = 10000;
+}  // namespace
+
 FileExchangeLock::FileExchangeLock(const std::filesystem::path& file) : file_(file) {
     std::error_code ignore;
     std::filesystem::create_directories(file.parent_path(), ignore);
@@ -30,16 +35,21 @@ foundation::Result<void> FileExchangeLock::lock() {
                                  file_.string(),
                                  {}};
     }
-    while (::flock(fd_, LOCK_EX) != 0) {
-        if (errno != EINTR) {
-            return foundation::Error{foundation::ErrorCategory::io,
-                                     "platform.exchange_lock.flock_failed",
-                                     "cannot lock the exchange folder",
-                                     file_.string(),
-                                     {}};
+    // Bounded: a holder that is suspended mid-pass must not hang the main thread (suspend()).
+    for (int attempt = 0; attempt < kAttempts; ++attempt) {
+        if (::flock(fd_, LOCK_EX | LOCK_NB) == 0) {
+            return {};
         }
+        if (errno != EWOULDBLOCK && errno != EINTR) {
+            break;
+        }
+        ::usleep(kPauseMicros);
     }
-    return {};
+    return foundation::Error{foundation::ErrorCategory::io,
+                             "platform.exchange_lock.unavailable",
+                             "the exchange folder is locked by another process or cannot be locked",
+                             file_.string(),
+                             {}};
 }
 
 void FileExchangeLock::unlock() {

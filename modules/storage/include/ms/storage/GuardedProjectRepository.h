@@ -19,7 +19,11 @@ namespace ms::storage {
 //  write.
 //    Otherwise a copy "<name> (AUM)" with a new id is written and later saves of the same id go
 //    to that copy, so one conflict makes one copy.
-//  - remove: only when the file matches the base; otherwise it is kept and an Error is returned.
+//  - remove: only when the file matches the base (list and load record it); otherwise it is kept
+//  and
+//    an Error is returned. After a conflict it acts on the copy. A fresh load or noteBase of an id
+//    (or of the copy itself) ends the redirect. A file that cannot be read is never overwritten or
+//    removed.
 class GuardedProjectRepository final : public ProjectRepository {
 public:
     GuardedProjectRepository(std::filesystem::path directory,
@@ -35,6 +39,7 @@ public:
     void noteBase(const model::ProjectId& id, std::uint64_t hash);
 
 private:
+    void endRedirects(const std::string& id);
     [[nodiscard]] foundation::Result<void>
     saveChecked(const model::Project& project, const std::string& origin, bool isCopy, int depth);
 

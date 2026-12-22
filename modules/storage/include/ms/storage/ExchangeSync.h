@@ -20,6 +20,14 @@ namespace ms::storage {
 // Hash of the file's bytes; nullopt when the file is missing or unreadable ("missing" is a value).
 [[nodiscard]] std::optional<std::uint64_t> hashFile(const std::filesystem::path& file);
 
+// A file read that tells "not there" from "cannot be read": only the first may mean a deletion.
+struct FileRead {
+    enum class State { present, missing, unreadable };
+    State state = State::missing;
+    std::string bytes;  // only when present
+};
+[[nodiscard]] FileRead readExchangeFile(const std::filesystem::path& file);
+
 // Ledger: project id -> hash of the file bytes at the last sync. An id not in it was missing.
 using ExchangeLedger = std::map<std::string, std::uint64_t>;
 // A missing or unreadable ledger file is an empty ledger (the safe direction: nothing is deleted).
@@ -38,7 +46,10 @@ struct SyncReport {
 
 // Three-way merge of the app library `app` (A) and the exchange library `exchange` (E) against the
 // ledger file (L) under `lock` (design auv3-design.md §4). `skipId` (the project open in the app)
-// is left alone. Fails only when the lock or the ledger cannot be used. Thread: main.
+// is left alone. A side whose folder is missing or cannot be listed, or is empty while the ledger
+// lists two or more projects, looks like a lost replica: that pass propagates no deletions (copies
+// and merges only, as with a lost ledger). A file that cannot be read is skipped, never "missing".
+// Fails only when the lock or the ledger cannot be used. Thread: main.
 [[nodiscard]] foundation::Result<SyncReport>
 syncExchange(const std::filesystem::path& app, const std::filesystem::path& exchange,
              const std::filesystem::path& ledgerFile, ExchangeLock& lock,

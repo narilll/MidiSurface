@@ -10,6 +10,7 @@
 #include "ms/ui_juce/render/Render.h"
 #include "ms/ui_juce/settings/Settings.h"
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -442,23 +443,32 @@ struct LibraryView::Impl {
             return;
         }
         const auto current = text(model.items()[index].name);
+        const auto id = model.items()[index].id;  // the list may be re-read before the dialog ends
         nameWindow = std::make_unique<juce::AlertWindow>("Rename project", problem,
                                                          juce::MessageBoxIconType::NoIcon, &owner);
         nameWindow->addTextEditor("name", current);
         nameWindow->addButton("Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
         nameWindow->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
         auto* w = nameWindow.get();
-        w->enterModalState(true, juce::ModalCallbackFunction::create([this, w, index](int result) {
+        w->enterModalState(true, juce::ModalCallbackFunction::create([this, w, id](int result) {
                                // deleteWhenDismissed is false, so JUCE leaves the window on screen
                                // after exitModalState: hide it now and destroy it once this
                                // callback has returned.
                                const auto value = w->getTextEditorContents("name");
                                w->setVisible(false);
-                               juce::MessageManager::callAsync([this, index, value, result] {
+                               juce::MessageManager::callAsync([this, id, value, result] {
                                    nameWindow.reset();
                                    if (result != 1) {
                                        return;
                                    }
+                                   const auto& items = model.items();
+                                   const auto at = std::find_if(
+                                       items.begin(), items.end(),
+                                       [&id](const auto& item) { return item.id == id; });
+                                   if (at == items.end()) {
+                                       return;  // deleted meanwhile
+                                   }
+                                   const auto index = static_cast<std::size_t>(at - items.begin());
                                    const auto r = model.rename(index, value.toStdString());
                                    if (!r.ok()) {
                                        rename(index, text(r.error().message));

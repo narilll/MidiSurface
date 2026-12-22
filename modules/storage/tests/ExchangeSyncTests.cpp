@@ -7,6 +7,7 @@
 #include "ms/storage/ProjectCodec.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <sys/stat.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -453,7 +454,9 @@ std::set<std::string> unionOf(const Tokens& x, const Tokens& y) {
 struct Writer {
     GuardedProjectRepository repo;
     std::map<std::string, model::Project> held;  // what this instance last loaded or saved
-    std::set<std::string> mine;                  // tokens it loaded or saved
+    std::map<std::string, std::string>
+        heldToken;  // logical id -> token of `held` (the parent of a save)
+    std::map<std::string, std::string> baseToken;  // file id -> token it holds as that file's base
 };
 
 }  // namespace
@@ -465,8 +468,8 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
         Rig r;
         std::mt19937 rng(seed);
         const auto pick = [&](std::size_t n) { return static_cast<std::size_t>(rng() % n); };
-        Writer w[2] = {{GuardedProjectRepository(r.e, r.types, r.lock), {}, {}},
-                       {GuardedProjectRepository(r.e, r.types, r.lock), {}, {}}};
+        Writer w[2] = {{GuardedProjectRepository(r.e, r.types, r.lock), {}, {}, {}},
+                       {GuardedProjectRepository(r.e, r.types, r.lock), {}, {}, {}}};
         std::set<std::string> live;  // tokens saved and not obsoleted
         int counter = 0;
         const auto next = [&] { return "t" + std::to_string(++counter); };
@@ -477,10 +480,26 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
                 REQUIRE(have.contains(t));
             }
         };
+        // Ids made by the code under test are random, so choices are made by token order, which
+        // depends on the seed only: a failing seed replays.
+        int idCounter = 0;
+        const auto freshId = [&] { return "n" + std::to_string(++idCounter); };
         const auto idFrom = [&](const Tokens& t) {
-            auto it = t.begin();
-            std::advance(it, static_cast<std::ptrdiff_t>(pick(t.size())));
-            return it->first;
+            std::vector<std::pair<int, std::string>> byToken;
+            for (const auto& [id, token] : t) {
+                byToken.emplace_back(std::stoi(token.substr(1)), id);
+            }
+            std::sort(byToken.begin(), byToken.end());
+            return byToken[pick(byToken.size())].second;
+        };
+        const auto heldId = [&](const Writer& me, std::size_t n) {
+            std::vector<std::pair<int, std::string>> byToken;
+            for (const auto& entry : me.held) {
+                byToken.emplace_back(std::stoi(me.heldToken.at(entry.first).substr(1)),
+                                     entry.first);
+            }
+            std::sort(byToken.begin(), byToken.end());
+            return byToken[n % byToken.size()].second;
         };
 
         for (int step = 0; step < 600; ++step) {
@@ -490,7 +509,7 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
             const auto te = tokensOf(r.e, r.types);
             if (op < 22) {  // the app edits (or creates) a project in A
                 const bool fresh = ta.empty() || pick(4) == 0;
-                const auto id = fresh ? model::newProjectId().value() : idFrom(ta);
+                const auto id = fresh ? freshId() : idFrom(ta);
                 auto p = make(id, "n" + std::to_string(counter), next());
                 if (!fresh) {
                     live.erase(ta.at(id));  // overwritten on its own base
@@ -504,54 +523,68 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
             } else if (op < 70) {  // a guarded writer on E
                 auto& me = w[pick(2)];
                 const auto what = pick(10);
-                if (what < 2 && !te.empty()) {  // load
+                std::string newToken;
+                std::optional<std::string> parent;  // the version a save descends from
+                if (what < 2 && !te.empty()) {      // load
                     const auto id = idFrom(te);
                     auto l = me.repo.load(model::ProjectId{id});
                     REQUIRE(l.ok());
                     me.held[id] = l.value().project;
-                    me.mine.insert(te.at(id));
+                    me.heldToken[id] = te.at(id);
+                    me.baseToken[id] = te.at(id);
+                } else if (what ==
+                           2) {  // list: what it shows becomes the base of files it has none for
+                    REQUIRE(me.repo.list().ok());
+                    for (const auto& [id, t] : te) {
+                        me.baseToken.try_emplace(id, t);
+                    }
                 } else if (what < 8) {  // save a held project, or a new one
                     const bool fresh = me.held.empty() || pick(5) == 0;
                     std::string id;
                     model::Project p;
                     if (fresh) {
-                        id = model::newProjectId().value();
+                        id = freshId();
                         p = make(id, "w" + std::to_string(counter));
                     } else {
-                        auto it = me.held.begin();
-                        std::advance(it, static_cast<std::ptrdiff_t>(pick(me.held.size())));
-                        id = it->first;
-                        p = it->second;
+                        id = heldId(me, pick(me.held.size()));
+                        p = me.held.at(id);
                     }
-                    p.meta.author = next();
+                    if (me.heldToken.contains(id)) {
+                        parent = me.heldToken.at(id);
+                    }
+                    newToken = next();
+                    p.meta.author = newToken;
                     p.meta.name = "w" + std::to_string(counter);
-                    const auto before = unionOf(Tokens{}, te);
                     REQUIRE(me.repo.save(p).ok());
-                    const auto after = tokensOf(r.e, r.types);
-                    const auto have = unionOf(Tokens{}, after);
-                    // only a version this writer itself loaded or saved may disappear from E
-                    for (const auto& t : before) {
-                        if (!have.contains(t)) {
-                            REQUIRE(me.mine.contains(t));
-                            live.erase(t);
+                    live.insert(newToken);
+                    me.heldToken[id] = newToken;
+                    me.held[id] = p;       // after a copy, later saves of `id` go to the copy
+                } else if (!te.empty()) {  // remove a held or any listed project
+                    const auto id = (!me.held.empty() && pick(2) == 0) ? heldId(me, 0) : idFrom(te);
+                    (void)me.repo.remove(model::ProjectId{id});  // refused when its base is stale
+                    me.held.erase(id);
+                }
+                // The oracle: a write may replace or delete only the version this writer holds as
+                // that file's base.
+                const auto after = tokensOf(r.e, r.types);
+                for (const auto& [f, t] : te) {
+                    if (!after.contains(f) || after.at(f) != t) {
+                        INFO("file " << f << " lost token " << t << " without being its base");
+                        REQUIRE(me.baseToken.contains(f));
+                        REQUIRE(me.baseToken.at(f) == t);
+                        if (!newToken.empty() && after.contains(f)) {  // overwritten by a save
+                            INFO("save overwrote " << t << " parent " << parent.value_or("none")
+                                                   << " newToken " << newToken << " held "
+                                                   << me.held.size());
+                            REQUIRE(parent == t);
                         }
+                        live.erase(t);
+                        me.baseToken.erase(f);
                     }
-                    live.insert(p.meta.author);
-                    me.mine.insert(p.meta.author);
-                    me.held[id] = p;            // after a copy, later saves of `id` go to the copy
-                } else if (!me.held.empty()) {  // remove
-                    auto it = me.held.begin();
-                    std::advance(it, static_cast<std::ptrdiff_t>(pick(me.held.size())));
-                    const auto id = it->first;
-                    const auto removed = me.repo.remove(model::ProjectId{id});
-                    if (removed.ok()) {
-                        if (te.contains(id)) {
-                            REQUIRE(me.mine.contains(te.at(id)));
-                            live.erase(te.at(id));
-                        }
-                        me.held.erase(it);
-                    } else {
-                        REQUIRE(fs::exists(file(r.e, id)));
+                }
+                for (const auto& [f, t] : after) {
+                    if (!newToken.empty() && t == newToken) {
+                        me.baseToken[f] = t;
                     }
                 }
             } else if (op < 98) {  // a sync pass, sometimes with a project open in the app
@@ -559,7 +592,14 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
                 if (!ta.empty() && pick(5) == 0) {
                     skip = model::ProjectId{idFrom(ta)};
                 }
+                const auto ledgerBefore = slurp(r.ledger);
                 r.pass(skip);
+                if (pick(10) == 0) {  // a crash after the file writes, before the ledger write
+                    std::ofstream(r.ledger, std::ios::binary | std::ios::trunc) << ledgerBefore;
+                    if (ledgerBefore.empty()) {
+                        fs::remove(r.ledger);
+                    }
+                }
             } else {  // the ledger is lost
                 std::error_code ignore;
                 fs::remove(r.ledger, ignore);
@@ -576,4 +616,163 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
         }
         CHECK_FALSE(r.pass().changedApp);
     }
+}
+
+// --- fix round 1 --------------------------------------------------------------------------------
+
+namespace {
+
+// A file nobody can read (the tests do not run as root).
+struct Unreadable {
+    fs::path path;
+    explicit Unreadable(fs::path p) : path(std::move(p)) { ::chmod(path.c_str(), 0); }
+    ~Unreadable() { ::chmod(path.c_str(), 0644); }
+    Unreadable(const Unreadable&) = delete;
+    Unreadable& operator=(const Unreadable&) = delete;
+};
+
+std::size_t countProjects(const fs::path& dir) { return ids(dir).size(); }
+
+}  // namespace
+
+TEST_CASE("guarded: a fresh load ends the redirect, the conflict copy is not overwritten",
+          "[unit][storage]") {
+    Rig r;
+    auto p = make("song", "Song", "v0");
+    REQUIRE(r.exRepo.save(p).ok());
+    GuardedProjectRepository g(r.e, r.types, r.lock);
+    auto mine = g.load(p.id).value().project;
+    rename(r.exRepo, "song", "App edit");  // the app's edit reaches E
+    mine.meta.author = "plugin-edit-1";
+    REQUIRE(g.save(mine).ok());  // stale: copy "(AUM)"
+    const auto copy = otherId(r.e, "song");
+
+    auto fresh = g.load(p.id).value().project;  // reopened: the app's version
+    fresh.meta.author = "plugin-edit-2";
+    REQUIRE(g.save(fresh).ok());
+    CHECK(nameOf(r.e, copy, r.types).ends_with("(AUM)"));
+    const auto tokens = tokensOf(r.e, r.types);
+    CHECK(tokens.at(copy) == "plugin-edit-1");    // the copy is intact
+    CHECK(tokens.at("song") == "plugin-edit-2");  // the new edit went to the project itself
+    CHECK(ids(r.e).size() == 2);
+
+    // noteBase ends it as well
+    GuardedProjectRepository h(r.e, r.types, r.lock);
+    auto q = h.load(model::ProjectId{"song"}).value().project;
+    rename(r.exRepo, "song", "Again elsewhere");
+    q.meta.author = "plugin-edit-3";
+    REQUIRE(h.save(q).ok());
+    REQUIRE(ids(r.e).size() == 3);
+    h.noteBase(model::ProjectId{"song"}, hashFile(file(r.e, "song")).value());
+    q.meta.author = "plugin-edit-4";
+    REQUIRE(h.save(q).ok());
+    CHECK(ids(r.e).size() == 3);
+    CHECK(tokensOf(r.e, r.types).at("song") == "plugin-edit-4");
+}
+
+TEST_CASE("guarded: a remove after a conflict acts on the copy", "[unit][storage]") {
+    Rig r;
+    REQUIRE(r.exRepo.save(make("song", "Song", "v0")).ok());
+    GuardedProjectRepository g(r.e, r.types, r.lock);
+    auto mine = g.load(model::ProjectId{"song"}).value().project;
+    rename(r.exRepo, "song", "App edit");
+    mine.meta.author = "plugin";
+    REQUIRE(g.save(mine).ok());
+    REQUIRE(g.remove(model::ProjectId{"song"}).ok());
+    CHECK(ids(r.e) == std::vector<std::string>{"song"});  // the app's version stays
+}
+
+TEST_CASE("guarded: a listed but never loaded project can be removed", "[unit][storage]") {
+    Rig r;
+    REQUIRE(r.exRepo.save(make("p1", "One")).ok());
+    REQUIRE(r.exRepo.save(make("p2", "Two")).ok());
+    GuardedProjectRepository g(r.e, r.types, r.lock);
+    REQUIRE(g.list().ok());
+    rename(r.exRepo, "p2", "Changed after listing");
+    CHECK(g.remove(model::ProjectId{"p1"}).ok());
+    CHECK_FALSE(fs::exists(file(r.e, "p1")));
+    const auto stale = g.remove(model::ProjectId{"p2"});  // changed since it was shown
+    REQUIRE_FALSE(stale.ok());
+    CHECK(stale.error().code == "storage.exchange.remove_stale");
+}
+
+TEST_CASE("guarded: an unreadable file is not missing, nothing is written or removed",
+          "[unit][storage]") {
+    Rig r;
+    REQUIRE(r.exRepo.save(make("p1", "One", "v0")).ok());
+    GuardedProjectRepository g(r.e, r.types, r.lock);
+    auto p = g.load(model::ProjectId{"p1"}).value().project;
+    const auto before = slurp(file(r.e, "p1"));
+    {
+        const Unreadable locked(file(r.e, "p1"));
+        p.meta.author = "edit";
+        const auto saved = g.save(p);
+        REQUIRE_FALSE(saved.ok());
+        CHECK(saved.error().code == "storage.exchange.unreadable");
+        CHECK_FALSE(g.remove(model::ProjectId{"p1"}).ok());
+    }
+    CHECK(slurp(file(r.e, "p1")) == before);
+    CHECK(ids(r.e).size() == 1);
+}
+
+TEST_CASE("exchange: an emptied exchange folder does not delete the app library",
+          "[unit][storage]") {
+    Rig r;
+    for (const auto* id : {"p1", "p2", "p3"}) {
+        REQUIRE(r.appRepo.save(make(id, id)).ok());
+    }
+    r.pass();
+    fs::remove_all(r.e);  // the group container was reset
+    fs::create_directories(r.e);
+    r.pass();
+    CHECK(countProjects(r.a) == 3);
+    CHECK(countProjects(r.e) == 3);  // copied back
+    fs::remove_all(r.e);             // and gone altogether
+    r.pass();
+    CHECK(countProjects(r.a) == 3);
+    CHECK(countProjects(r.e) == 3);
+}
+
+TEST_CASE("exchange: an emptied app folder does not delete the exchange library",
+          "[unit][storage]") {
+    Rig r;
+    for (const auto* id : {"p1", "p2", "p3"}) {
+        REQUIRE(r.exRepo.save(make(id, id)).ok());
+    }
+    r.pass();
+    fs::remove_all(r.a);
+    fs::create_directories(r.a);
+    r.pass();
+    CHECK(countProjects(r.e) == 3);
+    CHECK(countProjects(r.a) == 3);
+}
+
+TEST_CASE("exchange: deleting the last project is still a deletion", "[unit][storage]") {
+    Rig r;
+    REQUIRE(r.appRepo.save(make("p1", "One")).ok());
+    r.pass();
+    REQUIRE(r.appRepo.remove(model::ProjectId{"p1"}).ok());
+    r.pass();
+    CHECK(countProjects(r.e) == 0);
+}
+
+TEST_CASE("exchange: an unreadable file is skipped, never treated as deleted", "[unit][storage]") {
+    Rig r;
+    REQUIRE(r.appRepo.save(make("p1", "One")).ok());
+    REQUIRE(r.appRepo.save(make("p2", "Two")).ok());
+    r.pass();
+    rename(r.appRepo, "p1", "A edit");
+    const auto ledger = slurp(r.ledger);
+    {
+        const Unreadable locked(file(r.e, "p1"));
+        rename(r.appRepo, "p2", "A edit two");
+        const auto report = r.pass();
+        CHECK(report.skipped == std::vector<std::string>{"p1"});
+        CHECK(fs::exists(file(r.e, "p1")));
+        CHECK(fs::exists(file(r.a, "p1")));
+        CHECK(nameOf(r.e, "p2", r.types) == "A edit two");  // the others go on
+    }
+    r.pass();  // readable again
+    CHECK(nameOf(r.e, "p1", r.types) == "A edit");
+    CHECK(slurp(r.ledger) != ledger);
 }
