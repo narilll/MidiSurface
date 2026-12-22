@@ -448,21 +448,26 @@ struct LibraryView::Impl {
         nameWindow->addButton("Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
         nameWindow->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
         auto* w = nameWindow.get();
-        w->enterModalState(
-            true, juce::ModalCallbackFunction::create([this, w, index](int result) {
-                const auto value = w->getTextEditorContents("name");
-                if (result != 1) {
-                    return;
-                }
-                const auto r = model.rename(index, value.toStdString());
-                if (!r.ok()) {
-                    juce::MessageManager::callAsync(
-                        [this, index, msg = r.error().message] { rename(index, text(msg)); });
-                    return;
-                }
-                refresh();
-            }),
-            false);
+        w->enterModalState(true, juce::ModalCallbackFunction::create([this, w, index](int result) {
+                               // deleteWhenDismissed is false, so JUCE leaves the window on screen
+                               // after exitModalState: hide it now and destroy it once this
+                               // callback has returned.
+                               const auto value = w->getTextEditorContents("name");
+                               w->setVisible(false);
+                               juce::MessageManager::callAsync([this, index, value, result] {
+                                   nameWindow.reset();
+                                   if (result != 1) {
+                                       return;
+                                   }
+                                   const auto r = model.rename(index, value.toStdString());
+                                   if (!r.ok()) {
+                                       rename(index, text(r.error().message));
+                                       return;
+                                   }
+                                   refresh();
+                               });
+                           }),
+                           false);
     }
 
     void duplicate(std::size_t index) {
