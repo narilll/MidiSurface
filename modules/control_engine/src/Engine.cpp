@@ -316,16 +316,21 @@ struct Engine::Impl {
         }
         e.arpRunning = true;
         e.arpStep = 0;
+        // the shared grid is realigned only when nothing else (arp or repeating pad) runs on it
         const bool other =
             std::any_of(controls.begin(), controls.end(),
-                        [&](const ControlEntry& c) { return &c != &e && c.arpRunning; });
+                        [&](const ControlEntry& c) { return &c != &e && c.arpRunning; }) ||
+            std::any_of(held.begin(), held.end(),
+                        [&](const Held& h) { return h.sounding >= 0 && active(h.control); });
         if (!other) {
             ticks.align(now);  // internal tempo: the grid starts at the first note
         }
         const auto pos = ticks.position(now);
         const auto k = arpRateTicks(e);
         e.arpGrid = floorDiv(pos, k) * k;
-        e.arpNext = e.arpGrid + k;
+        // like beat repeat: the next step is the first grid tick more than half a step after the
+        // first note, so a grid tick right after it does not flam
+        e.arpNext = floorDiv(pos + (k / 2) + k, k) * k;
         arpPlay(e, now, pos);
     }
 
@@ -426,7 +431,11 @@ struct Engine::Impl {
             return &h != &pointer && h.sounding >= 0 && active(h.control);
         });
         if (!other) {
-            ticks.align(now);
+            const bool arpRuns = std::any_of(controls.begin(), controls.end(),
+                                             [](const ControlEntry& c) { return c.arpRunning; });
+            if (!arpRuns) {
+                ticks.align(now);
+            }
             e.lastGrid = floorDiv(ticks.position(now), rateTicks(e)) * rateTicks(e);
         }
         // floored position: +1 keeps at least half a step to the next grid tick
@@ -775,7 +784,8 @@ struct Engine::Impl {
                     const auto& keys = controls[owner[b.channel]].held;
                     const auto& latch = controls[owner[b.channel]].latched;
                     for (std::size_t n = 0; n < keys.size(); ++n) {
-                        if (keys.at(n) > 0 || latch.test(n)) {
+                        // with the arp on the set does not sound: only the arp note does
+                        if (!controls[owner[b.channel]].arp && (keys.at(n) > 0 || latch.test(n))) {
                             sendNoteOff(b, now, static_cast<std::uint8_t>(n));
                         }
                     }
@@ -963,6 +973,10 @@ struct Engine::Impl {
                 // Held pads sound on the new bar's downbeat: grid tick 0 is above lastGrid.
                 for (auto& e : controls) {
                     e.lastGrid = -rateTicks(e);
+                    if (e.arpRunning) {  // tick 0 of the new bar is the next arp step
+                        e.arpGrid = -arpRateTicks(e);
+                        e.arpNext = 0;
+                    }
                 }
                 for (auto& h : held) {
                     h.repeatFrom = std::min<std::int64_t>(h.repeatFrom, 0);

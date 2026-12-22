@@ -342,3 +342,177 @@ TEST_CASE("arp: a rate change applies from the next step", "[unit][controls]") {
     CHECK(r.frame(124ms).empty());               // then 1/8 = 12 ticks (the grid at 12)
     CHECK(r.frame(126ms) == "80 3C 40 90 3C 7F");
 }
+
+// ---- review round 1
+
+namespace {
+
+// Keyboard and padGrid side by side (the Live Set Play page), no MIDI clock.
+struct Both : Arp {
+    explicit Both(Props p) : Arp(std::move(p)) {
+        add(control("pg", "padGrid"));
+        bind("pg", "notes", Direction::inout, TargetKind::noteStream, 10);
+        publish();
+    }
+    void padTap(float x, float y) {
+        down("pg", x, y, 8, kGrid);
+        up("pg", x, y, 8, kGrid);
+    }
+    // REPEAT on, rate 1/4 (24 ticks = 500 ms)
+    void repeatQuarter() {
+        padTap(244, 48);
+        const auto r = controls::rateRect(kGrid, 0);
+        padTap(244, r.y + (r.height / 2));
+    }
+    // Advances in 20 ms frames to `to` ms after `from`; the times (ms from `from`) whose output has
+    // `needle`.
+    std::vector<int> times(int from, int to, const std::string& needle) {
+        std::vector<int> out;
+        for (int t = from + 20; t <= to; t += 20) {
+            if (frame(20ms).find(needle) != std::string::npos) {
+                out.push_back(t);
+            }
+        }
+        return out;
+    }
+    static inline const foundation::Size kGrid{272, 272};
+};
+
+}  // namespace
+
+TEST_CASE("arp: starting the arp does not move a running pad repeat", "[unit][controls]") {
+    Both r{props("up", 1, 100, "1/4")};
+    r.repeatQuarter();
+    r.down("pg", 30, 240, 1, Both::kGrid);  // pad 0 (note 36), hits every 500 ms
+    (void)r.sink.take();
+    CHECK(r.times(0, 600, "89 24 40") == std::vector<int>{500});
+    r.toggleArp();
+    r.key(0, 1);  // the arp starts at 600 ms
+    CHECK(r.sink.take() == "90 3C 7F");
+    CHECK(r.times(600, 1100, "89 24 40") == std::vector<int>{1000});  // not 620
+}
+
+TEST_CASE("arp: a pad press does not move a running arp", "[unit][controls]") {
+    Both r{props("up", 1, 100, "1/4")};
+    r.repeatQuarter();
+    r.toggleArp();
+    r.key(0, 1);
+    (void)r.sink.take();
+    CHECK(r.times(0, 300, "90 3C 7F").empty());
+    r.down("pg", 30, 240, 1, Both::kGrid);  // a pad press at 300 ms
+    (void)r.sink.take();
+    CHECK(r.times(300, 1000, "90 3C 7F") == std::vector<int>{500, 1000});  // not 320
+}
+
+TEST_CASE("arp: Start gives the downbeat step even when the last step was tick 0",
+          "[unit][controls]") {
+    Arp r{props("up", 1, 100)};
+    r.key(0, 1);
+    r.key(2, 2);
+    r.clockTicks(0xFA);
+    (void)r.f8();  // tick 0
+    r.toggleArp();
+    CHECK(r.sink.take() == "80 3C 40 80 40 40 90 3C 7F");  // the arp starts on tick 0
+    for (int i = 1; i <= 3; ++i) {
+        CHECK(r.f8().empty());
+    }
+    r.clockTicks(0xFA);
+    CHECK(r.f8() == "80 3C 40 90 40 7F");  // tick 0 of the new bar
+    for (int i = 1; i <= 5; ++i) {
+        CHECK(r.f8().empty());
+    }
+    CHECK(r.f8() == "80 40 40 90 3C 7F");  // tick 6
+}
+
+TEST_CASE("arp: the first step after the first note is more than half a step later",
+          "[unit][controls]") {
+    Arp r{props("up", 1, 100)};
+    r.clockTicks(0xFA);
+    for (int t = 0; t <= 4; ++t) {
+        (void)r.f8();
+    }
+    r.toggleArp();
+    r.key(0, 1);
+    r.key(2, 2);
+    CHECK(r.sink.take() == "90 3C 7F");  // at tick 4
+    for (int t = 5; t <= 11; ++t) {
+        CHECK(r.f8().empty());  // tick 6 is only 2 ticks later: skipped
+    }
+    CHECK(r.f8() == "80 3C 40 90 40 7F");  // tick 12
+}
+
+TEST_CASE("arp: publish ends the arp note: project close, keyboard deleted, binding retargeted",
+          "[unit][controls]") {
+    const auto arping = [](Arp& r) {
+        r.toggleHold();
+        r.toggleArp();
+        r.key(0, 1);
+        r.release(0, 1);
+        CHECK(r.sink.take() == "90 3C 7F");
+    };
+    {
+        Arp r{props("up", 1, 100)};
+        arping(r);
+        r.engine.publish({});
+        CHECK(r.sink.take() == "80 3C 40");
+    }
+    {
+        Arp r{props("up", 1, 100)};
+        arping(r);
+        r.project.pages[0].controls.clear();
+        r.pending.clear();
+        r.publish();
+        CHECK(r.sink.take() == "80 3C 40");
+    }
+    {
+        Arp r{props("up", 1, 100)};
+        arping(r);
+        r.pending[0].midiChannel = 2;
+        r.publish();
+        CHECK(r.sink.take() == "80 3C 40");  // on the old binding
+    }
+}
+
+TEST_CASE("arp: octave + stops the arp without HOLD and keeps it with HOLD", "[unit][controls]") {
+    constexpr float kPlusX = 240;
+    Arp r{props("up", 1, 100)};
+    r.toggleArp();
+    r.key(0, 1);
+    CHECK(r.sink.take() == "90 3C 7F");
+    r.tap(kPlusX);
+    CHECK(r.sink.take() == "80 3C 40");
+    CHECK(r.frame(500ms).empty());
+
+    Arp h{props("up", 1, 100)};
+    h.toggleHold();
+    h.toggleArp();
+    h.key(0, 1);
+    h.release(0, 1);
+    (void)h.sink.take();
+    h.tap(kPlusX);
+    CHECK(h.sink.take().empty());
+    CHECK(h.frame(125ms) == "80 3C 40 90 3C 7F");  // the latched C keeps arping
+}
+
+TEST_CASE("arp: inbound notes never feed the arp", "[unit][controls]") {
+    Arp r{props("up", 1, 50)};
+    r.toggleArp();
+    r.receive(MidiEvent::noteOn(midi::Channel{1}, 62, 100));
+    CHECK(r.sink.take().empty());
+    CHECK(r.frame(500ms).empty());
+}
+
+TEST_CASE("arp: cancelAllPointers ends the arp note; a new project starts with ARP off",
+          "[unit][controls]") {
+    Arp r{props("up", 1, 100)};
+    r.toggleArp();
+    r.key(0, 1);
+    (void)r.sink.take();
+    r.engine.cancelAllPointers();
+    CHECK(r.sink.take() == "80 3C 40");
+    CHECK(r.frame(500ms).empty());
+    CHECK(r.live().arp);
+    r.project.id = model::ProjectId{"p2"};
+    r.publish();
+    CHECK_FALSE(r.live().arp);
+}

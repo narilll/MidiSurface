@@ -94,7 +94,7 @@ public:
     // Forgets the last sent value (lastRaw) of every binding: the next value of each is sent even
     // when equal (MIDI_SPEC §9.2, reconnect).
     void resetSentState();
-    // Seeds the arpeggiator's random mode (tests); there is a fixed default seed.
+    // Seeds the arpeggiator's random mode (tests); random_device otherwise.
     void seedArp(std::uint32_t seed);
     // Beat repeat tempo without a MIDI clock, clamped to 20-300 (default 120). Rebases the grid.
     void setTempo(int bpm);
