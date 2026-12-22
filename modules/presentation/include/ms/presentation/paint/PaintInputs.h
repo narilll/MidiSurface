@@ -34,8 +34,9 @@ struct StaticPaintInput {
     // xyPad axis legends printed under the field, "X · CC31" / "Y · CC32"; "" = none.
     std::string axisX;
     std::string axisY;
-    int lowNote = 0;   // keyboard: lowNote; padGrid: baseNote (unshifted)
-    int highNote = 0;  // keyboard: highNote; padGrid: baseNote + 15
+    int lowNote = 0;    // keyboard: lowNote; padGrid: baseNote (unshifted)
+    int highNote = 0;   // keyboard: highNote; padGrid: baseNote + 15
+    int stepTicks = 0;  // fader with scale steps: one tick per step (N >= 2); else the token count
     friend bool operator==(const StaticPaintInput&, const StaticPaintInput&) = default;
 };
 

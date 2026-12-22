@@ -72,3 +72,29 @@ TEST_CASE("steps: fewer than two labels leave the control continuous", "[unit][c
     r.down("c", 50, 70);
     CHECK(r.value("c") == Catch::Approx(0.3));
 }
+
+TEST_CASE("steps: an absolute knob with two steps drags across both ways", "[unit][controls]") {
+    Rig r;
+    stepped(r, "knob", "Off,On", {{"touchMode", std::string{"absolute"}}});
+    r.down("c", 20, 72);  // lower left: the start of the arc
+    CHECK(r.value("c") == 0.0);
+    for (const auto [x, y] :
+         {std::pair{10.F, 42.F}, {30.F, 10.F}, {55.F, 2.F}, {90.F, 42.F}, {80.F, 72.F}}) {
+        r.move("c", x, y);
+    }
+    CHECK(r.value("c") == 1.0);
+    for (const auto [x, y] :
+         {std::pair{90.F, 42.F}, {55.F, 2.F}, {30.F, 10.F}, {10.F, 42.F}, {20.F, 72.F}}) {
+        r.move("c", x, y);
+    }
+    CHECK(r.value("c") == 0.0);
+}
+
+TEST_CASE("steps: a double tap resets a stepped fader onto a step", "[unit][controls]") {
+    Rig r;
+    stepped(r, "fader", "A,B,C,D", {{"defaultValue", 0.5}, {"doubleTapReset", true}});
+    r.down("c", 50, 0);
+    r.up("c", 50, 0);
+    r.down("c", 50, 0);
+    CHECK(r.value("c") == 2.0 / 3.0);
+}

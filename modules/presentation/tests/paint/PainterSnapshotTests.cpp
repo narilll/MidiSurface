@@ -183,6 +183,13 @@ TEST_CASE("paint: bipolar knob arc runs from 12 o'clock", "[unit][presentation]"
     CHECK(at(0.5F).starts_with("line 44 26.64 44 18 stroke #ECE8DC 2"));  // the detent at 12
 }
 
+TEST_CASE("paint: a stepped fader prints one tick per step", "[unit][presentation]") {
+    auto s = staticInput(64, 240, "Vol", "vertical");
+    s.stepTicks = 4;
+    const auto stat = paintStatic(painter("fader"), s);
+    CHECK(std::count(stat.begin(), stat.end(), '\n') == 1 + 4 + 1);
+}
+
 TEST_CASE("paint: a fader without style.variant draws the cap anatomy", "[unit][presentation]") {
     // Night Desk: `cap` is the default fader look (DATA_MODEL §4.3), slot + cap + printed ticks.
     for (const char* orientation : {"vertical", "horizontal"}) {

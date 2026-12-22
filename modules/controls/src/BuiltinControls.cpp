@@ -386,13 +386,14 @@ private:
         const double theta = std::atan2(g.x - cx, cy - g.y) * 180.0 / std::numbers::pi;
         const double p = (theta + (kKnobSweep / 2)) / kKnobSweep;
         if (ev.phase == PointerPhase::down) {
-            return one(p);  // in the gap: the nearer end
+            return relativeTo(ctx, st, p);  // in the gap: the nearer end
         }
-        const double prev = ctx.positions[0];
+        // A stepped control compares with the unsnapped angle, else two steps never cross.
+        const double prev = stepCount(ctx) >= 2 && st.hasRaw ? st.raw : ctx.positions[0];
         if (p < 0 || p > 1 || std::abs(p - prev) > 0.5) {
-            return one(prev > 0.5 ? 1 : 0);  // never through the gap
+            return relativeTo(ctx, st, prev > 0.5 ? 1 : 0);  // never through the gap
         }
-        return one(p);
+        return relativeTo(ctx, st, p);
     }
 };
 

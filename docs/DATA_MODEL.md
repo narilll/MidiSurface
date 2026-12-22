@@ -362,9 +362,9 @@ Each type is registered in `registry` by `controls` (ARCHITECTURE.md). Its defin
 
 "in" / "input": bindings of display-only types must have `direction: "in"` (S).
 
-### 4.2 `knob` — MVP (REQ-CTRL-001)
+### 4.1a Value scales (fast track)
 
-**§4.1a Value scales (fast track).** `scale` decides how a knob or fader shows its value; the sent MIDI is unchanged. `custom` is `displayMin`..`displayMax` with `decimals` and `unit`. The others ignore those keys except where stated. `v` is the sent 7-bit value: `round(min + position × (max − min))` of the first `value` binding when it is a CC, channel-pressure or note binding with a `range`, else `round(position × 127)`.
+`scale` decides how a knob or fader shows its value; the sent MIDI is unchanged, except for `steps`, which quantizes the position before it is sent. `steps` is a fast-track control behaviour in `controls` and is separate from the V1 `steps` property and its quantization `Q` in the value pipeline (§2.1): if V1 `steps` is added, a control must not use both. `custom` is `displayMin`..`displayMax` with `decimals` and `unit`. The others ignore those keys except where stated. `v` is the sent 7-bit value: with `invert` on the position is mirrored first, then `round(min + position × (max − min))` of the first `value` binding that sends (not `in`-only) when it is a CC, channel-pressure, note or program-change binding with a `range`, else `round(position × 127)`.
 
 | `scale` | Shows |
 |---|---|
@@ -378,6 +378,8 @@ Each type is registered in `registry` by `controls` (ARCHITECTURE.md). Its defin
 | `steps` | the label of the current step from `stepLabels`; the position is quantized to `i/(N−1)` (MIDI_SPEC.md §8.1) |
 
 Enum properties carry a display label next to each id (`arpMode`: Up, Down, Up-Down, As played, Random); the inspector shows labels, the file keeps ids.
+
+### 4.2 `knob` — MVP (REQ-CTRL-001)
 
 Rotary control with end stops. Channels: `value` (`continuous`, 0–1).
 

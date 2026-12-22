@@ -15,8 +15,9 @@ namespace ms::presentation {
                                      double position, double displayMin, double displayMax,
                                      std::string_view stepLabels);
 
-// The 7-bit value the control sends at `position`: the first value binding's range when it is a
-// 7-bit message with one, else round(position * 127) (MIDI_SPEC.md §8.1).
+// The 7-bit value the control sends at `position` (inverted when `invert` is on): the first value
+// binding that sends, when it is a 7-bit message (CC, note, channel pressure, program change)
+// with a range; else round(position * 127) (MIDI_SPEC.md §8.1).
 [[nodiscard]] int sentValue(const model::Control& control, double position);
 
 }  // namespace ms::presentation

@@ -79,14 +79,20 @@ std::string logText(double position, double lo, double hi, std::string_view smal
 }  // namespace
 
 int sentValue(const model::Control& control, double position) {
-    const double p = std::clamp(position, 0.0, 1.0);
+    double p = std::clamp(position, 0.0, 1.0);
+    if (const auto* inv = control.props.find("invert"); inv != nullptr) {
+        if (const auto* on = std::get_if<bool>(inv); on != nullptr && *on) {
+            p = 1.0 - p;  // the engine sends toRaw(1 - p) for an inverted control
+        }
+    }
     for (const auto& b : control.bindings) {
-        if (b.source != "value") {
-            continue;
+        if (b.source != "value" || b.direction == model::Direction::in) {
+            continue;  // an in-only binding sends nothing
         }
         const bool sevenBit = std::holds_alternative<model::CcSpec>(b.message) ||
                               std::holds_alternative<model::ChannelPressureSpec>(b.message) ||
-                              std::holds_alternative<model::NoteSpec>(b.message);
+                              std::holds_alternative<model::NoteSpec>(b.message) ||
+                              std::holds_alternative<model::ProgramChangeSpec>(b.message);
         if (sevenBit && b.range) {
             const double lo = b.range->min;
             const double hi = b.range->max;

@@ -189,9 +189,8 @@ void knobDynamic(const DynamicPaintInput& d, DrawList& out) {
                    Stroke{col(s, "color.text.primary"), num(s, "component.knob.pointerWidth")}});
     if (!d.valueText.empty()) {
         const float row = num(s, "component.knob.valueRowHeight");
-        textRun(out, {0, g.dialRect.bottom(), s.size.width, row},
-                fitValue(d.valueText, s.size.width, s.valueFont.size), s.valueFont, valueInk(d),
-                TextAlign::center);
+        textRun(out, {0, g.dialRect.bottom(), s.size.width, row}, d.valueText, s.valueFont,
+                valueInk(d), TextAlign::center);
     }
     feedbackTick(d, g.dialRect, out);
 }
@@ -238,7 +237,8 @@ void faderStatic(const StaticPaintInput& s, DrawList& out) {
         draw::RoundedRectangle{g.slot, num(s, "radius.sm"), Fill{col(s, "color.control.track")}});
     // Printed scale: tickCount ticks along the travel, beside (vertical) or above the slot; the
     // centre tick of a bipolar fader is twice as long, thicker and lighter.
-    const int ticks = static_cast<int>(num(s, "component.fader.tickCount"));
+    const int ticks =
+        s.stepTicks >= 2 ? s.stepTicks : static_cast<int>(num(s, "component.fader.tickCount"));
     const float tick = num(s, "component.fader.tickLength");
     const float gap = num(s, "component.fader.tickGap");
     for (int i = 0; i < ticks; ++i) {
@@ -322,12 +322,10 @@ void faderDynamic(const DynamicPaintInput& d, DrawList& out) {
     if (!d.valueText.empty()) {
         const float row = num(s, "component.fader.valueRowHeight");
         if (g.vertical) {
-            textRun(out, {0, 0, s.size.width, row},
-                    fitValue(d.valueText, s.size.width, s.valueFont.size), s.valueFont, valueInk(d),
+            textRun(out, {0, 0, s.size.width, row}, d.valueText, s.valueFont, valueInk(d),
                     TextAlign::center);
         } else {
-            textRun(out, {s.size.width / 2, 0, s.size.width / 2, row},
-                    fitValue(d.valueText, s.size.width / 2, s.valueFont.size), s.valueFont,
+            textRun(out, {s.size.width / 2, 0, s.size.width / 2, row}, d.valueText, s.valueFont,
                     valueInk(d), TextAlign::right);
         }
     }

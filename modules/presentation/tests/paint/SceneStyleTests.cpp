@@ -181,3 +181,23 @@ TEST_CASE("paint: a control with an inbound binding shows its feedback", "[unit]
     };
     CHECK(f.drawn(0, req).find("ellipse 112 6 4 4") != std::string::npos);
 }
+
+TEST_CASE("paint: a narrow numeric scale drops its unit, step labels and custom texts keep the cut",
+          "[unit][presentation]") {
+    Fix f;
+    auto vol = control("v", "fader");
+    vol.props = vol.props.with("scale", std::string{"liveVolume"});
+    f.add(vol, {0, 0, 44, 300});
+    const auto text = f.drawn(0, f.request());
+    CHECK(text.find("\"-inf\"") != std::string::npos);
+    CHECK(text.find("\xE2\x80\xA6") == std::string::npos);
+
+    Fix g;
+    auto steps = control("s", "fader");
+    steps.props = steps.props.with("scale", std::string{"steps"})
+                      .with("stepLabels", std::string{"Low Pass, Band Pass"});
+    g.add(steps, {0, 0, 44, 300});
+    const auto cut = g.drawn(0, g.request());
+    CHECK(cut.find("\"Low Pass\"") == std::string::npos);  // cut by the painter, no word dropped
+    CHECK(cut.find("\"Low\"") == std::string::npos);
+}

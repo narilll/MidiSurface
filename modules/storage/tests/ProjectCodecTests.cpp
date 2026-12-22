@@ -119,6 +119,19 @@ TEST_CASE("storage: props keep integers and doubles apart", "[unit][storage]") {
     CHECK(ProjectCodec::encode(p.value(), types) == text);
 }
 
+TEST_CASE("storage: scale and stepLabels props round trip", "[unit][storage]") {
+    const auto types = testRegistry();
+    const auto text = replaced(example("minimal.midisurface"), "\"props\": {}",
+                               "\"props\": {\n            \"scale\": \"steps\",\n            "
+                               "\"stepLabels\": \"Off, Low Pass, High\"\n          }");
+    auto p = decodeStructural(text);
+    REQUIRE(p.ok());
+    const auto& props = p.value().pages.at(0).controls.at(0).props;
+    CHECK(std::get<std::string>(*props.find("scale")) == "steps");
+    CHECK(std::get<std::string>(*props.find("stepLabels")) == "Off, Low Pass, High");
+    CHECK(ProjectCodec::encode(p.value(), types) == text);
+}
+
 TEST_CASE("storage: stage 0 codes", "[unit][storage]") {
     CHECK(firstIssue("{ not json").code == "E_JSON_SYNTAX");
     CHECK(firstIssue("[]").code == "E_NOT_A_PROJECT");

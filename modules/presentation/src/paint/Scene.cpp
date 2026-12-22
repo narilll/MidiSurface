@@ -1,5 +1,7 @@
 #include "ms/presentation/paint/Scene.h"
 
+#include "ms/controls/StepLabels.h"
+#include "ms/presentation/paint/Painters.h"
 #include "ms/presentation/paint/ValueScale.h"
 
 #include <algorithm>
@@ -267,6 +269,10 @@ SurfaceScene buildScene(const SceneRequest& request) {
             s.lowNote = static_cast<int>(number(*def, c, "baseNote", 0));
             s.highNote = s.lowNote + 15;
         }
+        if (c.type == "fader" && text(*def, c, "scale") == "steps") {
+            const auto n = controls::parseStepLabels(text(*def, c, "stepLabels")).size();
+            s.stepTicks = n >= 2 ? static_cast<int>(n) : 0;
+        }
         s.hasInboundBinding =
             std::any_of(c.bindings.begin(), c.bindings.end(), [](const model::Binding& b) {
                 return b.direction == model::Direction::in ||
@@ -279,6 +285,15 @@ SurfaceScene buildScene(const SceneRequest& request) {
         d.state = live.state;
         if (s.showValue) {
             d.valueText = valueText(*def, c, live.position);
+            // A numeric scale that does not fit loses its unit before the painter would cut it;
+            // custom texts and step labels keep the painter's ellipsis.
+            const auto scale = text(*def, c, "scale");
+            if (scale == "liveVolume" || scale == "liveSend" || scale == "percent" ||
+                scale == "hz" || scale == "ms" || scale == "semitones") {
+                const bool half = c.type == "fader" && text(*def, c, "orientation") == "horizontal";
+                d.valueText =
+                    fitValue(d.valueText, half ? s.size.width / 2 : s.size.width, s.valueFont.size);
+            }
         }
         d.pressHighlight = c.type == "button" ? live.position[0] : 0.F;
         d.padLevel = c.type == "drumPad" ? live.position[0] : 0.F;

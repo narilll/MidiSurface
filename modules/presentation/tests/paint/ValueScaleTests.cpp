@@ -30,6 +30,18 @@ std::string text(std::vector<std::pair<std::string, model::PropertyValue>> props
     return valueText(*t.types.find(type), c, {p, 0});
 }
 
+std::string textB(std::vector<std::pair<std::string, model::PropertyValue>> props, double position,
+                  model::Direction dir, std::optional<model::RawRange> range,
+                  model::BindingTarget msg = model::CcSpec{{}, 7}) {
+    static const Types t;
+    model::Control c;
+    c.type = "fader";
+    c.props.entries = std::move(props);
+    c.bindings.push_back({model::BindingId{"b"}, "value", dir, msg, range});
+    const auto p = static_cast<float>(position);
+    return valueText(*t.types.find("fader"), c, {p, 0});
+}
+
 model::PropertyValue s(const char* v) { return std::string{v}; }
 
 // The position that sends CC `v` over 0-127.
@@ -106,4 +118,17 @@ TEST_CASE("scale: a narrow control drops the unit instead of an ellipsis", "[uni
     CHECK(fitValue("-13.8 dB", 50, 14) == "-13.8");
     CHECK(fitValue("2.5 kHz", 30, 14) == "2.5k");
     CHECK(fitValue("-inf dB", 200, 14) == "-inf dB");  // fits: unchanged
+}
+
+TEST_CASE("scale: the readout follows what is sent: invert, in-only bindings, program change",
+          "[unit][presentation]") {
+    CHECK(textB({{"scale", s("liveVolume")}, {"invert", true}}, 1.0, model::Direction::out,
+                std::nullopt) == "-inf dB");  // the top of an inverted fader sends CC 0
+    CHECK(textB({{"scale", s("liveVolume")}, {"invert", true}}, 0.0, model::Direction::out,
+                std::nullopt) == "+6.0 dB");
+    // an in-only binding sends nothing: its range is ignored
+    CHECK(textB({{"scale", s("liveVolume")}}, 1.0, model::Direction::in, model::RawRange{0, 108}) ==
+          "+6.0 dB");
+    CHECK(textB({{"scale", s("liveVolume")}}, 1.0, model::Direction::out, model::RawRange{0, 108},
+                model::ProgramChangeSpec{}) == "0.0 dB");
 }

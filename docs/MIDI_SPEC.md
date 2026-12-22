@@ -462,7 +462,7 @@ All vectors in this table are `V1`.
 
 Within one channel change, bindings are processed in their array order; each emits at most its own sequence (REQ-MAP-006).
 
-**Steps (fast track).** A `knob` or `fader` with `scale` `steps` and 2–16 `stepLabels` (DATA_MODEL.md §4.1a) quantizes its position to `i/(N−1)` on every gesture change: drag (a relative drag accumulates the unquantized position for the gesture), wheel (one step per event), keyboard, reset to the default and spring return. The sent values are therefore evenly spaced over the binding range, endpoints included (N = 4 over 0–127: 0, 42, 85, 127), and dedup sends nothing while the step stays. Incoming values are not quantized; the display shows the label of the nearest step. The value text of the other scales is computed from the sent 7-bit value (the first binding's range), so a narrowed range still reads right.
+**Steps (fast track).** A `knob` or `fader` with `scale` `steps` and 2–16 `stepLabels` (DATA_MODEL.md §4.1a) quantizes its position to `i/(N−1)` on every gesture change: drag (a drag accumulates the unquantized position, or angle for an absolute knob, for the gesture), wheel (one step per event), reset to the default and spring return. The sent values are therefore evenly spaced over the binding range, endpoints included (N = 4 over 0–127: 0, 42, 85, 127), and dedup sends nothing while the step stays. Incoming values are not quantized; the display shows the label of the nearest step. The value text of the other scales is computed from the sent 7-bit value (the first binding's range), so a narrowed range still reads right.
 
 ### 8.2 Button behaviours (`behavior`)
 
