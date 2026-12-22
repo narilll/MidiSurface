@@ -45,6 +45,7 @@ struct BehaviorOutput {
     std::optional<std::uint8_t> note;
     bool noteRelease = false;
     std::optional<int> octave;
+    bool toggleHold = false;  // keyboard: the HOLD cell was pressed (MIDI_SPEC.md §8.3)
 };
 
 // Gestures → value changes and events, one implementation per control type (ARCHITECTURE.md §7.4).

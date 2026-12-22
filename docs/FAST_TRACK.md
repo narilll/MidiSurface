@@ -387,3 +387,4 @@ Night Desk part 2 (fast3, branch `fast/nightdesk2`)
 ## Perform round 2 (fast3)
 
 - P1 clock passthrough: `InputPipeline` queues F8/FA/FB/FC (drops FE, FF, SysEx); `Router::drainInbound` returns them but `receivedCount` skips realtime.
+- P2 keyboard HOLD: `ControlEntry::hold`/`latched` in the engine (session state, not persisted), `BehaviorOutput::toggleHold`, `ControlLive::hold`, `KeyboardLayout::hold` (56 pt, `kHoldButtonWidth`; padGrid's is empty); octave row is now − readout + HOLD, so the + button moved 56 pt left. No new tokens.

@@ -488,17 +488,20 @@ FontSpec noteFont(const StaticPaintInput& s) {
 }
 
 void octaveButton(const DynamicPaintInput& d, Rect r, const char* glyph, bool enabled,
-                  DrawList& out) {
+                  DrawList& out, bool lit = false) {
     const auto& s = *d.control;
     const Rect body = r.inset(num(s, "space.half"));
-    out.commands.emplace_back(
-        draw::RoundedRectangle{body, num(s, "radius.md"), Fill{col(s, "color.surface.raised")}});
+    out.commands.emplace_back(draw::RoundedRectangle{
+        body, num(s, "radius.md"), Fill{lit ? s.slot.base : col(s, "color.surface.raised")}});
     const float bw = num(s, "component.button.borderWidth");
     out.commands.emplace_back(draw::RoundedRectangle{body.inset(bw / 2),
                                                      num(s, "radius.md") - (bw / 2),
                                                      Stroke{col(s, "color.border.default"), bw}});
     textRun(out, body, glyph, s.valueFont,
-            col(s, enabled ? "color.text.primary" : "color.text.disabled"), TextAlign::center);
+            col(s, lit       ? "color.text.onColor"
+                   : enabled ? "color.text.primary"
+                             : "color.text.disabled"),
+            TextAlign::center);
 }
 
 void keyboardDynamic(const DynamicPaintInput& d, DrawList& out) {
@@ -507,6 +510,7 @@ void keyboardDynamic(const DynamicPaintInput& d, DrawList& out) {
     const int shift = 12 * d.octave;
     octaveButton(d, layout.octaveDown, "\xE2\x88\x92", s.lowNote + shift - 12 >= 0, out);
     octaveButton(d, layout.octaveUp, "+", s.highNote + shift + 12 <= 127, out);
+    octaveButton(d, layout.hold, "HOLD", true, out, d.hold);
     textRun(out, layout.readout, controls::noteName(s.lowNote + shift), s.valueFont,
             col(s, "color.text.primary"), TextAlign::center);
 

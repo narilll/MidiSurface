@@ -280,6 +280,7 @@ SurfaceScene buildScene(const SceneRequest& request) {
         d.padLevel = c.type == "drumPad" ? live.position[0] : 0.F;
         d.notes = live.notes;
         d.octave = live.octave;
+        d.hold = live.hold;
 
         ControlVisual visual;
         visual.id = c.id;

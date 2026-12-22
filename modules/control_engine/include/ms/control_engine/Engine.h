@@ -38,8 +38,10 @@ struct ControlLive {
     std::uint8_t channelCount = 0;
     bool touched = false;                              // any pointer holds the control
     std::optional<foundation::TimePoint> lastInbound;  // last applied inbound value (feedback tick)
-    std::bitset<128> notes;  // noteEvents: sounding notes, held by a pointer or lit by inbound
-    int octave = 0;          // noteEvents: octave shift
+    std::bitset<128>
+        notes;          // noteEvents: sounding notes, held by a pointer, latched or lit by inbound
+    int octave = 0;     // noteEvents: octave shift
+    bool hold = false;  // keyboard: HOLD latch on (session state)
     friend bool operator==(const ControlLive&, const ControlLive&) = default;
 };
 

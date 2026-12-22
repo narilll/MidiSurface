@@ -137,6 +137,12 @@ public:
             const int step = layout.octaveDown.contains(ev.position) ? -1
                              : layout.octaveUp.contains(ev.position) ? 1
                                                                      : 0;
+            if (layout.hold.contains(ev.position)) {
+                st.ignore = true;
+                BehaviorOutput out;
+                out.toggleHold = true;
+                return out;
+            }
             const auto key =
                 keyAt(layout.keys, note(ctx, "lowNote"), note(ctx, "highNote"), ev.position);
             if (step != 0 || !key) {

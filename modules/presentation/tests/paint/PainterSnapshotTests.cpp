@@ -371,6 +371,21 @@ TEST_CASE("paint: keyboard lights sounding keys, shows the octave and its limits
     CHECK(top.find("fill #38C8F0") == std::string::npos);
 }
 
+TEST_CASE("paint: keyboard HOLD cell is lit when on", "[unit][presentation]") {
+    auto s = staticInput(384, 200, "");
+    s.lowNote = 60;
+    s.highNote = 72;
+    auto d = dynamicInput(s, 0, ControlVisualState::idle, "");
+    const auto off = paintDynamic(painter("keyboard"), d);
+    CHECK(off.find("\"HOLD\" 15 semibold #") != std::string::npos);
+    CHECK(off.find("\"HOLD\" 15 semibold #121211") == std::string::npos);
+    d.hold = true;
+    const auto on = paintDynamic(painter("keyboard"), d);
+    CHECK(on.find("\"HOLD\" 15 semibold #121211") != std::string::npos);  // text.onColor
+    CHECK(on.find("rrect 330 2 52 28 r3 fill #38C8F0") !=
+          std::string::npos);  // the cell, slot.base
+}
+
 TEST_CASE("paint: padGrid names its pads and lights sounding ones", "[unit][presentation]") {
     auto s = staticInput(240, 272, "");
     s.lowNote = 36;

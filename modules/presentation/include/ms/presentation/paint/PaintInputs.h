@@ -50,6 +50,7 @@ struct DynamicPaintInput {
     float padLevel = 0;        // drum pad: position[0] (fast track: no decay)
     std::bitset<128> notes;    // keyboard, padGrid: sounding notes (shifted)
     int octave = 0;            // keyboard: octave shift
+    bool hold = false;         // keyboard: HOLD latch on
     friend bool operator==(const DynamicPaintInput&, const DynamicPaintInput&) = default;
 };
 

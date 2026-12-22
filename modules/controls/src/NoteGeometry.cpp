@@ -37,16 +37,24 @@ bool isWhiteKey(int note) {
     return pc != 1 && pc != 3 && pc != 6 && pc != 8 && pc != 10;
 }
 
-KeyboardLayout keyboardLayout(foundation::Size size) {
+namespace {
+
+KeyboardLayout rowLayout(foundation::Size size, float holdWidth) {
     const float row = std::min(kOctaveRowHeight, size.height / 2);
     const float button = std::min(kOctaveButtonWidth, size.width / 3);
+    const float hold = std::min(holdWidth, size.width / 4);
     KeyboardLayout l;
     l.octaveDown = {0, 0, button, row};
-    l.octaveUp = {size.width - button, 0, button, row};
-    l.readout = {button, 0, std::max(0.F, size.width - (2 * button)), row};
+    l.octaveUp = {size.width - hold - button, 0, button, row};
+    l.hold = {size.width - hold, 0, hold, row};
+    l.readout = {button, 0, std::max(0.F, size.width - hold - (2 * button)), row};
     l.keys = {0, row, size.width, std::max(0.F, size.height - row)};
     return l;
 }
+
+}  // namespace
+
+KeyboardLayout keyboardLayout(foundation::Size size) { return rowLayout(size, kHoldButtonWidth); }
 
 std::vector<Key> keyboardKeys(foundation::Rect area, int lowNote, int highNote) {
     std::vector<Key> keys;
@@ -91,7 +99,7 @@ std::optional<int> keyAt(foundation::Rect area, int lowNote, int highNote, found
     return std::nullopt;
 }
 
-KeyboardLayout padGridLayout(foundation::Size size) { return keyboardLayout(size); }
+KeyboardLayout padGridLayout(foundation::Size size) { return rowLayout(size, 0); }
 
 foundation::Rect padRect(foundation::Size size, int pad) {
     const auto area = padGridLayout(size).keys;

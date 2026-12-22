@@ -39,6 +39,9 @@ struct ControlEntry {
     // noteEvents (MIDI_SPEC.md §8.3): pointers sounding each note, notes lit by inbound, shift.
     std::array<std::uint8_t, 128> held{};
     std::bitset<128> inbound;
+    // HOLD latch (MIDI_SPEC.md §8.3): a note sounds while held or latched. Session state.
+    bool hold = false;
+    std::bitset<128> latched;
     int octave = 0;
 };
 
@@ -172,15 +175,27 @@ struct Engine::Impl {
     }
 
     // A key held by two pointers sounds once and stops when the last one leaves it.
-    void pressNote(std::size_t index, Held& pointer, std::uint8_t key,
-                   foundation::TimePoint cause) {
+    // `down`: the touch just landed; on a latched key it unlatches instead (silent for the rest).
+    void pressNote(std::size_t index, Held& pointer, std::uint8_t key, foundation::TimePoint cause,
+                   bool down) {
         auto& e = controls[index];
         const int n = static_cast<int>(key) + (e.behavior->shiftStep() * e.octave);
         if (n < 0 || n > 127) {
             return;
         }
+        const auto un = static_cast<std::size_t>(n);
+        if (down && e.latched.test(un)) {
+            e.latched.reset(un);
+            if (e.held.at(un) == 0) {
+                sendNote(e, static_cast<std::uint8_t>(n), false, cause);
+            }
+            pointer.state.ignore = true;
+            pointer.state.key = -1;
+            touchChanged[index] = true;
+            return;
+        }
         pointer.sounding = n;
-        if (e.held.at(static_cast<std::size_t>(n))++ == 0) {
+        if (e.held.at(un)++ == 0 && !e.latched.test(un)) {
             sendNote(e, static_cast<std::uint8_t>(n), true, cause);
         }
         touchChanged[index] = true;
@@ -193,7 +208,11 @@ struct Engine::Impl {
         auto& e = controls[index];
         auto& count = e.held.at(static_cast<std::size_t>(pointer.sounding));
         if (count > 0 && --count == 0) {
-            sendNote(e, static_cast<std::uint8_t>(pointer.sounding), false, cause);
+            if (e.hold) {
+                e.latched.set(static_cast<std::size_t>(pointer.sounding));
+            } else {
+                sendNote(e, static_cast<std::uint8_t>(pointer.sounding), false, cause);
+            }
         }
         pointer.sounding = -1;
         touchChanged[index] = true;
@@ -222,8 +241,38 @@ struct Engine::Impl {
         if (clamped == e.octave) {
             return;
         }
-        allNotesOff(index, cause);
+        if (e.hold) {  // latched notes are absolute: pointer-held ones join them, no note off
+            for (std::size_t n = 0; n < e.held.size(); ++n) {
+                if (e.held.at(n) > 0) {
+                    e.latched.set(n);
+                }
+            }
+            e.held.fill(0);
+            for (auto& h : held) {
+                if (h.control == index) {
+                    h.sounding = -1;
+                }
+            }
+            touchChanged[index] = true;
+        } else {
+            allNotesOff(index, cause);
+        }
         e.octave = clamped;
+    }
+
+    // HOLD off releases every latched note no pointer holds; those still held end at their up.
+    void setHold(std::size_t index, bool on, foundation::TimePoint cause) {
+        auto& e = controls[index];
+        e.hold = on;
+        if (!on) {
+            for (std::size_t n = 0; n < e.latched.size(); ++n) {
+                if (e.latched.test(n) && e.held.at(n) == 0) {
+                    sendNote(e, static_cast<std::uint8_t>(n), false, cause);
+                }
+            }
+            e.latched.reset();
+        }
+        touchChanged[index] = true;
     }
 
     // The outgoing pipeline of one channel (MIDI_SPEC.md §6.1): every out binding in array order.
@@ -289,12 +338,15 @@ struct Engine::Impl {
 
     // `pointer`: the pointer the output came from (none for wheel).
     void apply(std::size_t index, const BehaviorOutput& out, foundation::TimePoint cause,
-               Held* pointer = nullptr) {
+               Held* pointer = nullptr, bool down = false) {
         if (pointer != nullptr && (out.note || out.noteRelease)) {
             releaseNote(index, *pointer, cause);
             if (out.note) {
-                pressNote(index, *pointer, *out.note, cause);
+                pressNote(index, *pointer, *out.note, cause, down);
             }
+        }
+        if (out.toggleHold) {
+            setHold(index, !controls[index].hold, cause);
         }
         if (out.octave) {
             shiftOctave(index, *out.octave, cause);
@@ -373,8 +425,9 @@ struct Engine::Impl {
                 } else if (b.kind == mapping::TargetKind::noteStream &&
                            owner[b.channel] != kNoControl) {
                     const auto& keys = controls[owner[b.channel]].held;
+                    const auto& latch = controls[owner[b.channel]].latched;
                     for (std::size_t n = 0; n < keys.size(); ++n) {
-                        if (keys.at(n) > 0) {
+                        if (keys.at(n) > 0 || latch.test(n)) {
                             sendNoteOff(b, now, static_cast<std::uint8_t>(n));
                         }
                     }
@@ -418,6 +471,10 @@ struct Engine::Impl {
                 e.lastTapAt = controls[old].lastTapAt;
                 e.held = controls[old].held;
                 e.inbound = controls[old].inbound;
+                if (sameProject) {
+                    e.hold = controls[old].hold;
+                    e.latched = controls[old].latched;
+                }
                 // ponytail: a key range edited below the shift is clamped without note offs;
                 // edits happen with every pointer cancelled.
                 if (e.behavior != nullptr) {
@@ -497,7 +554,7 @@ struct Engine::Impl {
                 ev.pointerId, index, PointerState{.last = ev.position, .start = {}, .downTime = {}},
                 ctx.doubleTap ? std::nullopt : std::optional{ev.timestamp}, ev.position});
             const auto out = e.behavior->onPointer(ev, ctx, held.back().state);
-            apply(index, out, ev.timestamp, &held.back());
+            apply(index, out, ev.timestamp, &held.back(), true);
             return;
         }
         if (heldIt == held.end()) {
@@ -601,6 +658,7 @@ struct Engine::Impl {
         }
         for (auto& e : controls) {
             e.held.fill(0);
+            e.latched.reset();
         }
         for (auto& h : held) {
             h.sounding = -1;
@@ -669,7 +727,9 @@ ControlLive Engine::live(const model::ControlId& control) const {
             live.notes.set(n);
         }
     }
+    live.notes |= e.latched;
     live.octave = e.octave;
+    live.hold = e.hold;
     return live;
 }
 

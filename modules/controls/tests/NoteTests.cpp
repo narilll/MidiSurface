@@ -95,11 +95,11 @@ TEST_CASE("keyboard: octave buttons shift by 12, note off first, clamped to 0-12
     withKeyboard(r);
     r.down("kb", whiteX(0), kWhiteY, 1, kKeys);  // C3 held
     CHECK(r.sink.take() == "90 3C 7F");
-    r.down("kb", 370, kRowY, 2, kKeys);  // +
+    r.down("kb", 300, kRowY, 2, kKeys);  // +
     CHECK(r.sink.take() == "80 3C 40");
     CHECK(r.engine.live(model::ControlId{"kb"}).octave == 1);
     CHECK(notesOf(r, "kb").none());
-    r.up("kb", 370, kRowY, 2, kKeys);
+    r.up("kb", 300, kRowY, 2, kKeys);
     r.up("kb", whiteX(0), kWhiteY, 1, kKeys);  // its note already ended
     CHECK(r.sink.take().empty());
     r.down("kb", whiteX(0), kWhiteY, 1, kKeys);
@@ -108,8 +108,8 @@ TEST_CASE("keyboard: octave buttons shift by 12, note off first, clamped to 0-12
     (void)r.sink.take();
 
     for (int i = 0; i < 10; ++i) {
-        r.down("kb", 370, kRowY, 3, kKeys);
-        r.up("kb", 370, kRowY, 3, kKeys);
+        r.down("kb", 300, kRowY, 3, kKeys);
+        r.up("kb", 300, kRowY, 3, kKeys);
     }
     CHECK(r.engine.live(model::ControlId{"kb"}).octave == 4);  // 72 + 48 = 120 <= 127
     for (int i = 0; i < 20; ++i) {
@@ -271,4 +271,178 @@ TEST_CASE("padGrid: bank buttons shift the notes by 16, note off first, clamped 
     CHECK(r.engine.live(model::ControlId{"pg"}).octave == 4);  // 36 + 64 = 100 .. 115
     r.down("pg", 210, 60, 3, kGrid);                           // top-right pad: 51 + 64
     CHECK(r.sink.take() == "99 73 7F");
+}
+
+// ---- keyboard HOLD (MIDI_SPEC.md §8.3): the latch
+
+namespace {
+constexpr float kHoldX = 350;  // HOLD cell: 328..384 of the 384 pt keyboard
+
+void toggleHold(Rig& r) {
+    r.down("kb", kHoldX, kRowY, 9, kKeys);
+    r.up("kb", kHoldX, kRowY, 9, kKeys);
+}
+}  // namespace
+
+TEST_CASE("keyboard HOLD: a released key keeps sounding and stays lit", "[unit][controls]") {
+    Rig r;
+    withKeyboard(r);
+    toggleHold(r);
+    CHECK(r.engine.live(model::ControlId{"kb"}).hold);
+    CHECK(r.sink.take().empty());  // the HOLD cell plays no key
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);
+    r.up("kb", whiteX(0), kWhiteY, 1, kKeys);
+    CHECK(r.sink.take() == "90 3C 7F");
+    CHECK(notesOf(r, "kb").test(60));
+}
+
+TEST_CASE("keyboard HOLD: tapping a latched key sends one note off and the touch is silent",
+          "[unit][controls]") {
+    Rig r;
+    withKeyboard(r);
+    toggleHold(r);
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);
+    r.up("kb", whiteX(0), kWhiteY, 1, kKeys);
+    (void)r.sink.take();
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);
+    CHECK(r.sink.take() == "80 3C 40");
+    r.move("kb", whiteX(1), kWhiteY, 1, kKeys);
+    r.up("kb", whiteX(1), kWhiteY, 1, kKeys);
+    CHECK(r.sink.take().empty());
+    CHECK(notesOf(r, "kb").none());
+}
+
+TEST_CASE("keyboard HOLD off releases latched notes; a held key goes off at its up",
+          "[unit][controls]") {
+    Rig r;
+    withKeyboard(r);
+    toggleHold(r);
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);
+    r.up("kb", whiteX(0), kWhiteY, 1, kKeys);
+    r.down("kb", whiteX(1), kWhiteY, 1, kKeys);
+    r.up("kb", whiteX(1), kWhiteY, 1, kKeys);
+    r.down("kb", whiteX(2), kWhiteY, 1, kKeys);  // still held when HOLD goes off
+    (void)r.sink.take();
+    toggleHold(r);
+    CHECK_FALSE(r.engine.live(model::ControlId{"kb"}).hold);
+    CHECK(r.sink.take() == "80 3C 40 80 3E 40");
+    CHECK(notesOf(r, "kb").test(64));
+    r.up("kb", whiteX(2), kWhiteY, 1, kKeys);
+    CHECK(r.sink.take() == "80 40 40");
+}
+
+TEST_CASE(
+    "keyboard HOLD: a glissando latches the keys it passed; moving onto a latched key is silent",
+    "[unit][controls]") {
+    Rig r;
+    withKeyboard(r);
+    toggleHold(r);
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);
+    r.move("kb", whiteX(1), kWhiteY, 1, kKeys);
+    r.up("kb", whiteX(1), kWhiteY, 1, kKeys);
+    CHECK(r.sink.take() == "90 3C 7F 90 3E 7F");
+    CHECK(notesOf(r, "kb").test(60));
+    CHECK(notesOf(r, "kb").test(62));
+    r.down("kb", whiteX(2), kWhiteY, 1, kKeys);
+    (void)r.sink.take();
+    r.move("kb", whiteX(1), kWhiteY, 1, kKeys);  // onto latched D3: no retrigger, no off
+    CHECK(r.sink.take().empty());
+    r.up("kb", whiteX(1), kWhiteY, 1, kKeys);
+    CHECK(notesOf(r, "kb").test(62));
+}
+
+TEST_CASE("keyboard HOLD: + keeps latched and held notes sounding; off silences them",
+          "[unit][controls]") {
+    Rig r;
+    withKeyboard(r);
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);  // HOLD off: shift silences as before
+    r.down("kb", 300, kRowY, 2, kKeys);
+    CHECK(r.sink.take() == "90 3C 7F 80 3C 40");
+    r.up("kb", 300, kRowY, 2, kKeys);
+    r.up("kb", whiteX(0), kWhiteY, 1, kKeys);
+    toggleHold(r);
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);  // C4 (shifted), held
+    CHECK(r.sink.take() == "90 48 7F");
+    r.down("kb", 300, kRowY, 2, kKeys);  // + with a key held
+    CHECK(r.sink.take().empty());
+    CHECK(r.engine.live(model::ControlId{"kb"}).octave == 2);
+    CHECK(notesOf(r, "kb").test(72));  // latched, absolute note
+    r.up("kb", 300, kRowY, 2, kKeys);
+    r.up("kb", whiteX(0), kWhiteY, 1, kKeys);
+    CHECK(r.sink.take().empty());
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);  // C5 sounds above the drone
+    CHECK(r.sink.take() == "90 54 7F");
+    toggleHold(r);
+    CHECK(r.sink.take() == "80 48 40");  // C5 is still under the finger
+    r.up("kb", whiteX(0), kWhiteY, 1, kKeys);
+    CHECK(r.sink.take() == "80 54 40");
+}
+
+TEST_CASE("keyboard HOLD: cancelAllPointers latches instead of sending note off",
+          "[unit][controls]") {
+    Rig r;
+    withKeyboard(r);
+    toggleHold(r);
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);
+    (void)r.sink.take();
+    r.engine.cancelAllPointers();
+    CHECK(r.sink.take().empty());
+    CHECK(notesOf(r, "kb").test(60));
+}
+
+TEST_CASE("keyboard HOLD: publish keeps hold and latched in one project, ends them otherwise",
+          "[unit][controls]") {
+    Rig r;
+    withKeyboard(r);
+    toggleHold(r);
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);
+    r.up("kb", whiteX(0), kWhiteY, 1, kKeys);
+    (void)r.sink.take();
+    r.publish();  // same project
+    CHECK(r.sink.take().empty());
+    CHECK(r.engine.live(model::ControlId{"kb"}).hold);
+    CHECK(notesOf(r, "kb").test(60));
+    r.project.id = model::ProjectId{"other"};
+    r.publish();
+    CHECK(r.sink.take() == "80 3C 40");
+    CHECK_FALSE(r.engine.live(model::ControlId{"kb"}).hold);
+    CHECK(notesOf(r, "kb").none());
+}
+
+TEST_CASE("keyboard HOLD: a deleted keyboard sends note off for its latched notes",
+          "[unit][controls]") {
+    Rig r;
+    withKeyboard(r);
+    toggleHold(r);
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);
+    r.up("kb", whiteX(0), kWhiteY, 1, kKeys);
+    (void)r.sink.take();
+    r.project.pages[0].controls.clear();
+    r.pending.clear();
+    r.publish();
+    CHECK(r.sink.take() == "80 3C 40");
+}
+
+TEST_CASE("keyboard HOLD: resetSentState forgets latched notes without sending",
+          "[unit][controls]") {
+    Rig r;
+    withKeyboard(r);
+    toggleHold(r);
+    r.down("kb", whiteX(0), kWhiteY, 1, kKeys);
+    r.up("kb", whiteX(0), kWhiteY, 1, kKeys);
+    (void)r.sink.take();
+    r.engine.resetSentState();
+    CHECK(r.sink.take().empty());
+    CHECK(notesOf(r, "kb").none());
+}
+
+TEST_CASE("keyboard HOLD: the cell sits at the right end and padGrid has none",
+          "[unit][controls]") {
+    const auto l = controls::keyboardLayout({240, 120});
+    CHECK(l.hold.x == 184.F);
+    CHECK(l.hold.width == 56.F);
+    CHECK(l.octaveUp.right() == l.hold.x);
+    CHECK(l.readout.width == 96.F);  // the 240 pt minimum
+    CHECK(controls::padGridLayout({240, 272}).hold.width == 0.F);
+    CHECK(controls::padGridLayout({240, 272}).readout.width == 152.F);
 }

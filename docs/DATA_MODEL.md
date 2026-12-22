@@ -471,7 +471,7 @@ Style: `color`, `showValue` (default `false`; last velocity), `font`, `icon` (V1
 
 ### 4.8 `keyboard` — V1 (REQ-CTRL-009; built on the fast track)
 
-Playable keyboard; several keys may be held. − and + buttons in the frame shift the played notes by an octave; the shift is per control runtime state (§9.1), never written to the project file. It has no `label` property: keys carry octave labels, and the editor and monitor identify it by `name`. Channels: `notes` (`noteEvents`). Its bindings use the keyboard binding form (§5.2): `message` is `{ "type": "note" }` with an optional `channel` and no `note` field, because the note number comes from the key; `range` is the velocity range (on-velocity `range.max`). Note numbering: 60 is labelled C3 (DESIGN_SYSTEM.md §11.7 "C3 to C5").
+Playable keyboard; several keys may be held. − and + buttons in the frame shift the played notes by an octave; the shift is per control runtime state (§9.1), never written to the project file. A HOLD cell at the right end of the octave row latches released notes (MIDI_SPEC.md §8.3); it is session state, also not stored. The octave row is − (44 pt), readout, + (44 pt), HOLD (56 pt); the minimum size is unchanged. It has no `label` property: keys carry octave labels, and the editor and monitor identify it by `name`. Channels: `notes` (`noteEvents`). Its bindings use the keyboard binding form (§5.2): `message` is `{ "type": "note" }` with an optional `channel` and no `note` field, because the note number comes from the key; `range` is the velocity range (on-velocity `range.max`). Note numbering: 60 is labelled C3 (DESIGN_SYSTEM.md §11.7 "C3 to C5").
 
 | Key | JSON type | Default | Constraints | Rel. | Brief |
 |---|---|---|---|---|---|

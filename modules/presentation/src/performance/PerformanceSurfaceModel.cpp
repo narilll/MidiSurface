@@ -103,6 +103,7 @@ struct PerformanceSurfaceModel::Impl {
                        static_cast<float>(live.positions[1])};
         in.notes = live.notes;
         in.octave = live.octave;
+        in.hold = live.hold;
         if (live.touched) {
             in.state = ControlVisualState::touched;
         } else if (live.lastInbound && deps.clock.now() - *live.lastInbound < feedbackTick()) {

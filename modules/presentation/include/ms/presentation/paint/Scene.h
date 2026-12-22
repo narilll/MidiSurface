@@ -27,6 +27,7 @@ struct LiveInput {
     ControlVisualState state = ControlVisualState::idle;
     std::bitset<128> notes;  // noteEvents: sounding notes
     int octave = 0;          // noteEvents: octave shift
+    bool hold = false;       // keyboard: HOLD latch on
     friend bool operator==(const LiveInput&, const LiveInput&) = default;
 };
 
