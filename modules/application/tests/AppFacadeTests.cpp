@@ -522,13 +522,24 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     CHECK(project.pages[2].controls[0].type == "keyboard");
     CHECK(project.pages[2].controls[1].type == "padGrid");
 
+    int toggles = 0;
     for (const auto& page : project.pages) {
         for (const auto& c : page.controls) {
             if (c.type == "button") {
-                CHECK(std::get<std::string>(*c.props.find("behavior")) == "momentary");
+                const bool toggle = c.name.starts_with("Mute ") || c.name.starts_with("Solo ") ||
+                                    c.name.starts_with("Arm ") || c.name == "Loop" ||
+                                    c.name == "Metronome" || c.name == "Overdub";
+                CHECK(std::get<std::string>(*c.props.find("behavior")) ==
+                      (toggle ? "toggle" : "momentary"));
+                toggles += toggle ? 1 : 0;
+            }
+            if (c.type == "fader") {
+                const auto* spring = c.props.find("springReturn");
+                CHECK((spring != nullptr && std::get<bool>(*spring)) == (c.name == "Pitch"));
             }
         }
     }
+    CHECK(toggles == 27);
     // Function colours (Night Desk U1) and the de-duplicated Tracks page (U6).
     std::map<std::string, const model::Control*> named;
     for (const auto& page : project.pages) {

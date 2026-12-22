@@ -16,7 +16,7 @@ namespace {
 
 // keyboard 384 × 200: octave row 32 pt, eight white keys 48 pt wide below it.
 const foundation::Size kKeys{384, 200};
-const foundation::Size kGrid{240, 240};  // 60 pt cells
+const foundation::Size kGrid{240, 272};  // bank row 32 pt, then 60 pt cells
 const midi::Channel ch1{1};
 
 float whiteX(int index) { return (static_cast<float>(index) * 48) + 10; }
@@ -158,37 +158,37 @@ TEST_CASE("keyboard: cancel sends note off for every held key", "[unit][controls
 }
 
 TEST_CASE("padGrid: 36 bottom-left, 51 top-right, left to right then upward", "[unit][controls]") {
-    CHECK(controls::padAt(kGrid, {30, 210}) == 0);
-    CHECK(controls::padAt(kGrid, {90, 210}) == 1);
-    CHECK(controls::padAt(kGrid, {30, 150}) == 4);
-    CHECK(controls::padAt(kGrid, {210, 30}) == 15);
-    CHECK(controls::padRect(kGrid, 0) == foundation::Rect{0, 180, 60, 60});
+    CHECK(controls::padAt(kGrid, {30, 240}) == 0);
+    CHECK(controls::padAt(kGrid, {90, 240}) == 1);
+    CHECK(controls::padAt(kGrid, {30, 180}) == 4);
+    CHECK(controls::padAt(kGrid, {210, 60}) == 15);
+    CHECK(controls::padRect(kGrid, 0) == foundation::Rect{0, 212, 60, 60});
     CHECK(controls::noteName(36) == "C1");
     CHECK(controls::noteName(60) == "C3");
     CHECK(controls::noteName(61) == "C#3");
 
     Rig r;
     withGrid(r);
-    r.down("pg", 30, 210, 1, kGrid);
-    r.up("pg", 30, 210, 1, kGrid);
+    r.down("pg", 30, 240, 1, kGrid);
+    r.up("pg", 30, 240, 1, kGrid);
     CHECK(r.sink.take() == "99 24 7F 89 24 40");
-    r.down("pg", 210, 30, 1, kGrid);
-    r.up("pg", 210, 30, 1, kGrid);
+    r.down("pg", 210, 60, 1, kGrid);
+    r.up("pg", 210, 60, 1, kGrid);
     CHECK(r.sink.take() == "99 33 7F 89 33 40");
 }
 
 TEST_CASE("padGrid: two pads held at once; a touch stays on its pad", "[unit][controls]") {
     Rig r;
     withGrid(r);
-    r.down("pg", 30, 210, 1, kGrid);
-    r.down("pg", 90, 210, 2, kGrid);
+    r.down("pg", 30, 240, 1, kGrid);
+    r.down("pg", 90, 240, 2, kGrid);
     CHECK(r.sink.take() == "99 24 7F 99 25 7F");
-    r.move("pg", 210, 30, 1, kGrid);  // no glissando
+    r.move("pg", 210, 60, 1, kGrid);  // no glissando
     CHECK(r.sink.take().empty());
     CHECK(notesOf(r, "pg").count() == 2);
-    r.up("pg", 210, 30, 1, kGrid);
+    r.up("pg", 210, 60, 1, kGrid);
     CHECK(r.sink.take() == "89 24 40");
-    r.up("pg", 90, 210, 2, kGrid);
+    r.up("pg", 90, 240, 2, kGrid);
     CHECK(r.sink.take() == "89 25 40");
 }
 
@@ -197,7 +197,7 @@ TEST_CASE("padGrid: baseNote moves the grid; incoming notes light pads", "[unit]
     r.add(control("pg", "padGrid", {{"baseNote", std::int64_t{48}}}));
     r.bind("pg", "notes", Direction::inout, TargetKind::noteStream, 10);
     r.publish();
-    r.down("pg", 30, 210, 1, kGrid);
+    r.down("pg", 30, 240, 1, kGrid);
     CHECK(r.sink.take() == "99 30 7F");
     r.receive(MidiEvent::noteOn(midi::Channel{10}, 50, 64));
     CHECK(notesOf(r, "pg").test(50));
@@ -238,4 +238,37 @@ TEST_CASE("keyboard: lowNote and highNote must be white keys, high above low", "
                             model::NoteSpec{std::nullopt, std::nullopt}, std::nullopt});
     CHECK(issues(pad) == std::vector<std::string>{
                              "E_MESSAGE_INCOMPATIBLE /pages/0/controls/0/bindings/0/message"});
+}
+
+TEST_CASE("padGrid: bank buttons shift the notes by 16, note off first, clamped to 0-127",
+          "[unit][controls]") {
+    Rig r;
+    withGrid(r);
+    const auto bank = [&](float x) {
+        r.down("pg", x, kRowY, 9, kGrid);
+        r.up("pg", x, kRowY, 9, kGrid);
+    };
+    r.down("pg", 30, 240, 1, kGrid);
+    CHECK(r.sink.take() == "99 24 7F");
+    bank(200);  // + while pad 0 is held
+    CHECK(r.sink.take() == "89 24 40");
+    CHECK(r.engine.live(model::ControlId{"pg"}).octave == 1);
+    r.up("pg", 30, 240, 1, kGrid);
+    CHECK(r.sink.take().empty());
+    r.down("pg", 30, 240, 2, kGrid);
+    CHECK(r.sink.take() == "99 34 7F");  // 36 + 16
+    r.up("pg", 30, 240, 2, kGrid);
+    r.sink.take();
+    bank(20);
+    bank(20);
+    bank(20);
+    CHECK(r.engine.live(model::ControlId{"pg"}).octave == -2);  // 36 - 32 = 4
+    bank(20);
+    CHECK(r.engine.live(model::ControlId{"pg"}).octave == -2);
+    for (int i = 0; i < 8; ++i) {
+        bank(200);
+    }
+    CHECK(r.engine.live(model::ControlId{"pg"}).octave == 4);  // 36 + 64 = 100 .. 115
+    r.down("pg", 210, 60, 3, kGrid);                           // top-right pad: 51 + 64
+    CHECK(r.sink.take() == "99 73 7F");
 }

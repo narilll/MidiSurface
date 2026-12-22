@@ -555,9 +555,18 @@ void padGridDynamic(const DynamicPaintInput& d, DrawList& out) {
     const float radius = num(s, "radius.md");
     const FontSpec font = noteFont(s);
     const float row = font.size * 1.5F;
-    for (int pad = 0; pad < controls::kPadColumns * controls::kPadRows; ++pad) {
+    // The bank row: − and + , the readout of the visible range (one bank is 16 notes).
+    const auto layout = controls::padGridLayout(s.size);
+    const int first = s.lowNote + (controls::kPadCount * d.octave);
+    octaveButton(d, layout.octaveDown, "\xE2\x88\x92", first - controls::kPadCount >= 0, out);
+    octaveButton(d, layout.octaveUp, "+", first + (2 * controls::kPadCount) - 1 <= 127, out);
+    textRun(out, layout.readout,
+            controls::noteName(first) + "\xE2\x80\x93" +
+                controls::noteName(first + controls::kPadCount - 1),
+            s.valueFont, col(s, "color.text.primary"), TextAlign::center);
+    for (int pad = 0; pad < controls::kPadCount; ++pad) {
         const Rect r = controls::padRect(s.size, pad).inset(gap / 2);
-        const int note = s.lowNote + pad;
+        const int note = first + pad;
         const bool on = sounding(d, note);
         out.commands.emplace_back(
             draw::RoundedRectangle{r, radius, Fill{on ? s.slot.bright : s.slot.dim}});

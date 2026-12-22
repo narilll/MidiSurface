@@ -380,14 +380,20 @@ TEST_CASE("paint: keyboard lights sounding keys, shows the octave and its limits
 }
 
 TEST_CASE("paint: padGrid names its pads and lights sounding ones", "[unit][presentation]") {
-    auto s = staticInput(240, 240, "");
+    auto s = staticInput(240, 272, "");
     s.lowNote = 36;
     s.highNote = 51;
     auto d = dynamicInput(s, 0, ControlVisualState::idle, "");
     d.notes.set(36);
     const auto text = paintDynamic(painter("padGrid"), d);
-    CHECK(text.find("rect 2 182 56 56 r3 fill #6AD6F4") != std::string::npos);  // C1, lit
-    CHECK(text.find("text 8 215.5 44 16.5 \"C1\" 11 medium mono #121211") !=
+    CHECK(text.find("rect 2 214 56 56 r3 fill #6AD6F4") != std::string::npos);  // C1, lit
+    CHECK(text.find("text 8 247.5 44 16.5 \"C1\" 11 medium mono #121211") !=
           std::string::npos);                          // bottom-left, value face, onColor while lit
     CHECK(text.find("\"D#2\"") != std::string::npos);  // 51, top-right
+    CHECK(text.find("\"C1\xE2\x80\x93"
+                    "D#2\"") != std::string::npos);  // the bank readout
+    d.octave = 1;
+    CHECK(paintDynamic(painter("padGrid"), d)
+              .find("\"E2\xE2\x80\x93"
+                    "G3\"") != std::string::npos);  // 52..67
 }

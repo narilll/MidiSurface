@@ -92,15 +92,15 @@ registry::ControlTypeDefinition keyboardType() {
 }
 
 registry::ControlTypeDefinition padGridType() {
-    // A pad stays at least 44 pt (192 / 4 minus the gap).
+    // A pad stays at least 44 pt: (224 - the 32 pt bank row) / 4 = 48.
     return {"padGrid",
             "Drum grid 4\u00D7"
             "4",
             {{"notes", ChannelKind::noteEvents}},
             {integer("baseNote", "Base note", kBaseNote, 127 - kPads + 1)},
             {"color"},
-            {240, 240},
-            {192, 192},
+            {240, 272},
+            {192, 224},
             true,
             false};
 }
@@ -171,21 +171,46 @@ public:
     }
 };
 
-// Each pad independent: note on at down, note off at up; a touch stays on its pad.
+// Each pad independent: note on at down, note off at up; a touch stays on its pad. The row on top
+// shifts the grid by one bank of 16 notes.
 class PadGridBehavior final : public ControlBehavior {
 public:
     [[nodiscard]] bool multiTouch() const override { return true; }
+    [[nodiscard]] int shiftStep() const override { return kPads; }
 
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
-        if (ev.phase == PointerPhase::down) {
-            return press(st, note(ctx, "baseNote") + padAt(ev.controlSize, ev.position));
+        if (ev.phase == PointerPhase::up) {
+            return st.ignore ? BehaviorOutput{} : release(st);
         }
-        return ev.phase == PointerPhase::up ? release(st) : BehaviorOutput{};
+        if (st.ignore || ev.phase != PointerPhase::down) {
+            return {};
+        }
+        const auto layout = padGridLayout(ev.controlSize);
+        const int step = layout.octaveDown.contains(ev.position) ? -1
+                         : layout.octaveUp.contains(ev.position) ? 1
+                                                                 : 0;
+        if (step != 0 || !layout.keys.contains(ev.position)) {
+            st.ignore = true;  // a button press, or the readout: no pad for this touch
+            BehaviorOutput out;
+            if (step != 0) {
+                out.octave = clampOctave(ctx, ctx.octave + step);
+            }
+            return out;
+        }
+        return press(st, note(ctx, "baseNote") + padAt(ev.controlSize, ev.position));
     }
 
     BehaviorOutput onCancel(const BehaviorContext& /*ctx*/, PointerState& st) const override {
-        return release(st);
+        return st.ignore ? BehaviorOutput{} : release(st);
+    }
+
+    // Every pad stays within 0-127.
+    [[nodiscard]] int clampOctave(const BehaviorContext& ctx, int shift) const override {
+        const int base = note(ctx, "baseNote");
+        const int lowest = -(base / kPads);
+        const int highest = (127 - (kPads - 1) - base) / kPads;
+        return std::clamp(shift, std::min(lowest, 0), std::max(highest, 0));
     }
 };
 

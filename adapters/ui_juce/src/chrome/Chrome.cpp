@@ -343,6 +343,28 @@ void MsLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool 
                    .withWidth(juce::roundToInt(total - d - gap) + 1);
     }
     g.setColour(text);
+    if (b.getProperties().contains("ms.playIcon")) {
+        // A triangle as tall as the cap height, centred on it, nudged right for optical balance;
+        // the pair triangle + text is centred in the button.
+        constexpr float kCapHeight = 0.7F;  // Barlow Semi Condensed cap height / em
+        const float h = font.getHeightInPoints() * kCapHeight;
+        const float w = h * 0.866F;  // equilateral
+        const float gap = h * 0.6F;
+        const float textW = juce::GlyphArrangement::getStringWidth(font, b.getButtonText());
+        const float x = static_cast<float>(area.getCentreX()) - ((w + gap + textW) / 2);
+        // Cap-height band of the centred text: baseline = centre + (ascent - descent) / 2.
+        const float baseline =
+            static_cast<float>(area.getCentreY()) + ((font.getAscent() - font.getDescent()) / 2);
+        const float top = baseline - h;
+        juce::Path tri;
+        tri.addTriangle(x, top, x, top + h, x + w, top + (h / 2));
+        g.fillPath(
+            tri.createPathWithRoundedCorners(theme_.number("component.chrome.playIconRadius")),
+            juce::AffineTransform::translation(w / 8, 0));
+        area = area.withLeft(juce::roundToInt(x + w + gap));
+        g.drawText(b.getButtonText(), area, juce::Justification::centredLeft, false);
+        return;
+    }
     g.drawFittedText(b.getButtonText(), area, juce::Justification::centred, 1, 1.F);
 }
 

@@ -20,7 +20,7 @@ struct BehaviorContext {
     std::size_t otherPointers = 0;      // pointers holding the control besides this one
     std::array<double, 2> defaults{};   // default positions, by channel declaration order
     bool doubleTap = false;  // on a `down`: the second tap of a double-tap (UI_UX_SPEC.md §1.1)
-    int octave = 0;          // noteEvents: the control's octave shift (runtime state)
+    int octave = 0;          // noteEvents: the control's octave or bank shift (runtime state)
 };
 
 // Per-pointer state, owned by the Engine from `down` to `up` or `cancel`.
@@ -71,6 +71,8 @@ public:
                                                   PointerState& /*state*/) const {
         return {};
     }
+    // noteEvents: the notes one shift step moves the control by (octave 12, a drum bank 16).
+    [[nodiscard]] virtual int shiftStep() const { return 12; }
     // noteEvents: `shift` limited to the shifts the control allows; 0 when it has no octave shift.
     [[nodiscard]] virtual int clampOctave(const BehaviorContext& /*context*/, int /*shift*/) const {
         return 0;

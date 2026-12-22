@@ -279,6 +279,7 @@ ResolvedTheme builtinDark() {
         {"component.chrome.panelRadius", 6.0F},
         {"component.chrome.capsuleHeight", 48.0F},
         {"component.chrome.statusDotDiameter", 10.0F},
+        {"component.chrome.playIconRadius", 1.5F},
         {"component.chrome.cardMinWidth", 240.0F},
         {"component.chrome.cardThumbHeight", 140.0F},
         {"component.chrome.sheetWidth", 640.0F},

@@ -377,3 +377,67 @@ TEST_CASE(
     pointer(r, "n", PointerPhase::down, 0, 0, PointerKind::mouse, {.alt = true});
     CHECK(r.value("n") == Approx(0.25));
 }
+
+TEST_CASE("engine: springReturn returns knob, fader and xyPad to the default on up and cancel",
+          "[unit][controls]") {
+    Rig r;
+    r.add(control("k", "knob", {{"defaultValue", 0.25}, {"springReturn", true}}));
+    r.add(control("b", "fader", {{"defaultValue", 64.0 / 127.0}, {"springReturn", true}}));
+    r.add(control("xy", "xyPad", {{"springReturn", true}}));
+    r.add(control("p", "fader"));  // off: stays
+    r.bind("k", "value", Direction::out, TargetKind::cc, 1, 1);
+    r.bind("b", "value", Direction::out, TargetKind::cc, 1, 7);
+    r.bind("xy", "x", Direction::out, TargetKind::cc, 1, 20);
+    r.bind("xy", "y", Direction::out, TargetKind::cc, 1, 21);
+    r.bind("p", "value", Direction::out, TargetKind::cc, 1, 8);
+    r.publish();
+
+    pointer(r, "k", PointerPhase::down, 50, 200);
+    pointer(r, "k", PointerPhase::move, 50, 90);
+    CHECK(r.value("k") == Approx(0.8));
+    static_cast<void>(r.sink.take());
+    pointer(r, "k", PointerPhase::up, 50, 90);
+    CHECK(r.value("k") == Approx(0.25));
+    CHECK(r.sink.take() == "B0 01 20");  // 0.25 → 32
+
+    pointer(r, "b", PointerPhase::down, 0, 0, PointerKind::touch, {}, kFader);
+    CHECK(r.value("b") == Approx(1.0));
+    static_cast<void>(r.sink.take());
+    pointer(r, "b", PointerPhase::up, 0, 0, PointerKind::touch, {}, kFader);
+    CHECK(r.value("b") == Approx(64.0 / 127.0));  // the bipolar centre
+    CHECK(r.sink.take() == "B0 07 40");
+
+    pointer(r, "xy", PointerPhase::down, 100, 0);
+    static_cast<void>(r.sink.take());
+    pointer(r, "xy", PointerPhase::up, 100, 0);
+    CHECK(r.value("xy", 0) == Approx(0.5));
+    CHECK(r.value("xy", 1) == Approx(0.5));
+    CHECK(r.sink.take() == "B0 14 40 B0 15 40");
+
+    pointer(r, "b", PointerPhase::down, 0, 0, PointerKind::touch, {}, kFader);  // cancel
+    static_cast<void>(r.sink.take());
+    r.engine.cancelAllPointers();
+    CHECK(r.value("b") == Approx(64.0 / 127.0));
+    CHECK(r.sink.take() == "B0 07 40");
+    CHECK_FALSE(r.engine.live(model::ControlId{"b"}).touched);
+
+    pointer(r, "p", PointerPhase::down, 0, 0, PointerKind::touch, {}, kFader);
+    pointer(r, "p", PointerPhase::up, 0, 0, PointerKind::touch, {}, kFader);
+    CHECK(r.value("p") == Approx(1.0));  // springReturn off
+}
+
+TEST_CASE("engine: springReturn does nothing after a reset gesture or on the wheel",
+          "[unit][controls]") {
+    Rig r;
+    r.add(control("f", "fader", {{"defaultValue", 0.25}, {"springReturn", true}}));
+    r.bind("f", "value", Direction::out, TargetKind::cc, 1, 7);
+    r.publish();
+    r.engine.setPosition(model::ControlId{"f"}, "value", 1);
+    wheel(r, "f", 0, -1);
+    CHECK(r.value("f") == Approx(1.0));
+    pointer(r, "f", PointerPhase::down, 0, 0, PointerKind::mouse, {.alt = true}, kFader);
+    static_cast<void>(r.sink.take());
+    pointer(r, "f", PointerPhase::up, 0, 0, PointerKind::mouse, {.alt = true}, kFader);
+    CHECK(r.value("f") == Approx(0.25));
+    CHECK(r.sink.take().empty());
+}

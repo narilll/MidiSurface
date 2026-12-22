@@ -81,10 +81,11 @@ struct Builder {
         bind(c, "value", cc(controller));
     }
     void button(const std::string& name, const std::string& shown, int controller,
-                model::Placement at, const char* colour) {
-        auto& c = add(
-            "button", name, at,
-            model::PropertyBag{}.with("label", shown).with("behavior", std::string{"momentary"}));
+                model::Placement at, const char* colour, bool toggle = false) {
+        auto& c = add("button", name, at,
+                      model::PropertyBag{}
+                          .with("label", shown)
+                          .with("behavior", std::string{toggle ? "toggle" : "momentary"}));
         c.style.color = colour;
         bind(c, "value", cc(controller));
     }
@@ -124,7 +125,9 @@ void perform(Builder& b) {
                                     "palette.red",   "palette.white", "palette.white",
                                     "palette.white", "palette.white", "palette.white"};
     for (int i = 0; i < 9; ++i) {
-        b.button(kTransport[i], kTransport[i], 14 + i, {24 + (i * 109), 40, 104, 72}, kColour[i]);
+        const std::string_view name = kTransport[i];  // states that stay on: toggle
+        b.button(kTransport[i], kTransport[i], 14 + i, {24 + (i * 109), 40, 104, 72}, kColour[i],
+                 name == "Overdub" || name == "Loop" || name == "Metronome");
     }
     b.legend("Macros", {24, 128, 488, 24});
     for (int i = 0; i < 8; ++i) {
@@ -182,9 +185,9 @@ void tracks(Builder& b) {
         b.knob("Send B " + n, "", 78 + i, {x, 220, kWidth, 84}, "palette.violet");
         // 20 pt below Send B: the fader's value row reads apart from Send B's.
         b.fader("Volume " + n, "", Builder::cc(42 + i), {x, 324, kWidth, 268});
-        b.button("Mute " + n, "Mute", 86 + i, {x, 604, kWidth, 44}, "palette.yellow");
-        b.button("Solo " + n, "Solo", 94 + i, {x, 652, kWidth, 44}, "palette.blue");
-        b.button("Arm " + n, "Arm", 102 + i, {x, 700, kWidth, 44}, "palette.red");
+        b.button("Mute " + n, "Mute", 86 + i, {x, 604, kWidth, 44}, "palette.yellow", true);
+        b.button("Solo " + n, "Solo", 94 + i, {x, 652, kWidth, 44}, "palette.blue", true);
+        b.button("Arm " + n, "Arm", 102 + i, {x, 700, kWidth, 44}, "palette.red", true);
     }
 }
 
@@ -202,7 +205,7 @@ void play(Builder& b) {
     pitch.props = pitch.props.with("defaultValue", 8192.0 / 16383.0)
                       .with("displayMin", -8192.0)
                       .with("displayMax", 8191.0);
-    pitch.props = pitch.props.with("doubleTapReset", true);
+    pitch.props = pitch.props.with("doubleTapReset", true).with("springReturn", true);
     pitch.style.fillOrigin = "center";
     b.legend("Mod", {496, 472, 504, 24});
     b.fader("Mod", "", Builder::cc(1), {496, 504, 504, 112}, true);

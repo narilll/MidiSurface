@@ -91,17 +91,22 @@ std::optional<int> keyAt(foundation::Rect area, int lowNote, int highNote, found
     return std::nullopt;
 }
 
+KeyboardLayout padGridLayout(foundation::Size size) { return keyboardLayout(size); }
+
 foundation::Rect padRect(foundation::Size size, int pad) {
-    const float w = size.width / static_cast<float>(kPadColumns);
-    const float h = size.height / static_cast<float>(kPadRows);
+    const auto area = padGridLayout(size).keys;
+    const float w = area.width / static_cast<float>(kPadColumns);
+    const float h = area.height / static_cast<float>(kPadRows);
     const int column = pad % kPadColumns;
     const int rowFromTop = kPadRows - 1 - (pad / kPadColumns);
-    return {static_cast<float>(column) * w, static_cast<float>(rowFromTop) * h, w, h};
+    return {area.x + (static_cast<float>(column) * w),
+            area.y + (static_cast<float>(rowFromTop) * h), w, h};
 }
 
 int padAt(foundation::Size size, foundation::Point p) {
-    const int column = cell(p.x, size.width, kPadColumns);
-    const int rowFromTop = cell(p.y, size.height, kPadRows);
+    const auto area = padGridLayout(size).keys;
+    const int column = cell(p.x - area.x, area.width, kPadColumns);
+    const int rowFromTop = cell(p.y - area.y, area.height, kPadRows);
     return ((kPadRows - 1 - rowFromTop) * kPadColumns) + column;
 }
 

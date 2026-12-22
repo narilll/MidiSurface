@@ -27,7 +27,9 @@ namespace ms::ui_juce {
 //                 a tabBarHeight ivory bar along the bottom); all draw caps legend type;
 //                 absent: a raised button in the button's own colours;
 //   "ms.radius":  a radius token; absent: radius.sm (variants) or radius.md;
-//   "ms.dot":     a colour token of the status dot drawn before the text.
+//   "ms.dot":     a colour token of the status dot drawn before the text;
+//   "ms.playIcon": set (any value): a drawn play triangle before the text (not the ▶ glyph, which
+//                 renders as an emoji on iOS).
 void setLook(juce::Button& b, const char* variant, const char* radiusToken = nullptr);
 void setDot(juce::Button& b, const char* colourToken);  // nullptr removes the dot
 

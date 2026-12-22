@@ -182,6 +182,12 @@ TEST_CASE("application: a keyboard's octave shift is runtime state, not a projec
     demo.pages[0].controls.push_back(kb);
     demo.pages[0].layouts[0].second.placements.emplace_back(kb.id,
                                                             model::Placement{32, 616, 384, 144});
+    model::Control pg{model::ControlId{"pg"}, "padGrid", "Drums", {}, {}, {}, {}};
+    pg.bindings.push_back(model::Binding{
+        model::BindingId{"b2"}, "notes", model::Direction::inout, model::NoteSpec{}, {}});
+    demo.pages[0].controls.push_back(pg);
+    demo.pages[0].layouts[0].second.placements.emplace_back(pg.id,
+                                                            model::Placement{448, 300, 240, 272});
     rig.repo.projects.front() = demo;
     rig.openDemo(Mode::performance);
     const auto press = [&](control_engine::PointerPhase phase, foundation::Point at) {
@@ -195,6 +201,15 @@ TEST_CASE("application: a keyboard's octave shift is runtime state, not a projec
     press(control_engine::PointerPhase::down, {370, 10});  // +
     press(control_engine::PointerPhase::up, {370, 10});
     CHECK(rig.app->live(kb.id).octave == 1);
+    control_engine::PointerEvent bank;  // the drum grid's bank + (a bank is 16 notes)
+    bank.position = {230, 10};
+    bank.controlSize = {240, 272};
+    bank.timestamp = rig.clock.now();
+    bank.phase = control_engine::PointerPhase::down;
+    rig.app->pointer(pg.id, bank);
+    bank.phase = control_engine::PointerPhase::up;
+    rig.app->pointer(pg.id, bank);
+    CHECK(rig.app->live(pg.id).octave == 1);
     press(control_engine::PointerPhase::down, {10, 130});  // the lowest key, now C4
     CHECK(rig.lastSent() == std::vector<std::uint8_t>{0x90, 0x48, 0x7F});
     press(control_engine::PointerPhase::up, {10, 130});
@@ -202,12 +217,14 @@ TEST_CASE("application: a keyboard's octave shift is runtime state, not a projec
     rig.clock.advance(2s);
     rig.app->frame();
     CHECK(rig.runtimeState.states[demo.id.value()].octaves.at("kb") == 1);
+    CHECK(rig.runtimeState.states[demo.id.value()].octaves.at("pg") == 1);
     CHECK_FALSE(rig.app->hasUnsavedChanges());
     REQUIRE(rig.app->closeProject().ok());
     CHECK(rig.repo.projects.front() == demo);  // the project file is untouched
 
     rig.openDemo(Mode::performance);
     CHECK(rig.app->live(kb.id).octave == 1);
+    CHECK(rig.app->live(pg.id).octave == 1);
 }
 
 TEST_CASE("application: the state is written 2 s after a value change, not before",

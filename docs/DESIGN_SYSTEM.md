@@ -831,6 +831,7 @@ Chrome uses the app theme (`builtin.dark`), never the project theme (§13).
 | `motion.duration.scribbleHold` | 1500 ms | Scribble strip hold after the last release |
 | `component.chrome.capsuleHeight` | 48 pt | Bottom row height (editor page tabs) |
 | `component.chrome.statusDotDiameter` | 10 pt | Connection status dot (§12.9) |
+| `component.chrome.playIconRadius` | 1.5 pt | Corner radius of the drawn play triangle before "PLAY" (`ms.playIcon`: cap-height tall, nudged right by ⅛ of its width, gap 0.6 × its height, drawn in the label colour) |
 | `component.chrome.cardMinWidth` | 240 pt | Unused since part 2 (`presentation::cardGrid` kept) |
 | `component.chrome.cardThumbHeight` | 140 pt | Unused since part 2 |
 | `component.chrome.sheetWidth` | 640 pt | Connections sheet width (narrower windows: the body width) |

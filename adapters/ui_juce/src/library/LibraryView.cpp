@@ -79,8 +79,9 @@ public:
         std::function<void(juce::Component&)> menu;
     };
     Row(const design::ResolvedTheme& theme, Hooks hooks) : theme_(theme), hooks_(std::move(hooks)) {
-        play_.setButtonText(juce::String::fromUTF8("\xE2\x96\xB6  PLAY"));
+        play_.setButtonText("PLAY");
         setLook(play_, "primary");
+        play_.getProperties().set("ms.playIcon", true);
         setLook(edit_, "secondary");
         setLook(more_, "secondary");
         edit_.setButtonText("EDIT");

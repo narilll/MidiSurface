@@ -76,6 +76,9 @@ PropertyDescriptor boolean(std::string key, std::string label) {
 PropertyDescriptor doubleTapReset(bool def) {
     return descriptor("doubleTapReset", "Double-tap to reset", PropertyType::boolean, def);
 }
+PropertyDescriptor springReturn() {
+    return descriptor("springReturn", "Return on release", PropertyType::boolean, false);
+}
 PropertyDescriptor choice(std::string key, std::string label, std::string def,
                           std::vector<std::string> allowed) {
     auto d =
@@ -108,7 +111,8 @@ registry::ControlTypeDefinition knobType() {
             "Knob",
             {{"value", ChannelKind::continuous}},
             {label(), displayMin(), displayMax(), decimals(), unit(), defaultValue(), sensitivity(),
-             touchMode("relative"), boolean("invert", "Invert"), doubleTapReset(true)},
+             touchMode("relative"), boolean("invert", "Invert"), doubleTapReset(true),
+             springReturn()},
             {"color", "showValue", "font", "fillOrigin"},
             {88, 106},
             {56, 74},
@@ -121,7 +125,8 @@ registry::ControlTypeDefinition faderType() {
             {{"value", ChannelKind::continuous}},
             {label(), choice("orientation", "Orientation", "vertical", {"vertical", "horizontal"}),
              displayMin(), displayMax(), decimals(), unit(), defaultValue(), sensitivity(),
-             touchMode("absolute"), boolean("invert", "Invert"), doubleTapReset(false)},
+             touchMode("absolute"), boolean("invert", "Invert"), doubleTapReset(false),
+             springReturn()},
             {"color", "showValue", "font", "fillOrigin"},
             {64, 240},
             {44, 44},
@@ -149,7 +154,7 @@ registry::ControlTypeDefinition xyPadType() {
              displayMin("displayMinY"), displayMax("displayMaxY"), decimals(), unit(),
              defaultValue("defaultX", 0.5), defaultValue("defaultY", 0.5), sensitivity(),
              touchMode("absolute"), boolean("invertX", "Invert X"), boolean("invertY", "Invert Y"),
-             doubleTapReset(true)},
+             doubleTapReset(true), springReturn()},
             {"color", "showValue", "font"},
             {240, 258},
             {120, 138},
@@ -249,6 +254,20 @@ std::optional<BehaviorOutput> reset(const PointerEvent& ev, const BehaviorContex
     return out;
 }
 
+// The end of a gesture (`up`, `cancel`): with `springReturn` on, every channel jumps to its
+// default and the value is sent like any change. A reset gesture (`st.ignore`) has done its own.
+BehaviorOutput springBack(const BehaviorContext& ctx, const PointerState& st,
+                          std::size_t channels) {
+    BehaviorOutput out;
+    if (st.ignore || !registry::effectiveBool(ctx.type, ctx.control.props, "springReturn")) {
+        return out;
+    }
+    for (std::size_t c = 0; c < channels; ++c) {
+        out.positions[c] = ctx.defaults[c];
+    }
+    return out;
+}
+
 // Wheel change of p (UX-CTL-07): `delta` in lines, or in points when precise.
 double wheelDelta(const WheelEvent& ev, const BehaviorContext& ctx, double delta) {
     const double fine = ev.modifiers.shift ? kFineFactor : 1;
@@ -266,7 +285,10 @@ public:
         if (auto r = reset(ev, ctx, st, 1)) {
             return *r;
         }
-        if (ev.phase == PointerPhase::up || st.ignore) {
+        if (ev.phase == PointerPhase::up) {
+            return springBack(ctx, st, 1);
+        }
+        if (st.ignore) {
             return {};
         }
         const auto g = geometry(ev, st);
@@ -301,6 +323,9 @@ public:
     BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
         return one(ctx.positions[0] + wheelDelta(ev, ctx, wheelBoth(ev)));
     }
+    BehaviorOutput onCancel(const BehaviorContext& ctx, PointerState& st) const override {
+        return springBack(ctx, st, 1);
+    }
 };
 
 class FaderBehavior final : public ControlBehavior {
@@ -310,7 +335,10 @@ public:
         if (auto r = reset(ev, ctx, st, 1)) {
             return *r;
         }
-        if (ev.phase == PointerPhase::up || st.ignore) {
+        if (ev.phase == PointerPhase::up) {
+            return springBack(ctx, st, 1);
+        }
+        if (st.ignore) {
             return {};
         }
         const auto g = geometry(ev, st);
@@ -329,6 +357,9 @@ public:
     BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
         return one(ctx.positions[0] + wheelDelta(ev, ctx, wheelBoth(ev)));
     }
+    BehaviorOutput onCancel(const BehaviorContext& ctx, PointerState& st) const override {
+        return springBack(ctx, st, 1);
+    }
 };
 
 class XyPadBehavior final : public ControlBehavior {
@@ -338,7 +369,10 @@ public:
         if (auto r = reset(ev, ctx, st, 2)) {
             return *r;
         }
-        if (ev.phase == PointerPhase::up || st.ignore) {
+        if (ev.phase == PointerPhase::up) {
+            return springBack(ctx, st, 2);
+        }
+        if (st.ignore) {
             return {};
         }
         const auto g = geometry(ev, st);
@@ -366,6 +400,9 @@ public:
         out.positions[1] = foundation::clamp01(ctx.positions[1] -
                                                wheelDelta(ev, ctx, static_cast<double>(ev.deltaY)));
         return out;
+    }
+    BehaviorOutput onCancel(const BehaviorContext& ctx, PointerState& st) const override {
+        return springBack(ctx, st, 2);
     }
 };
 

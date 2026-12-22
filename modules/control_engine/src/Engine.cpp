@@ -175,7 +175,7 @@ struct Engine::Impl {
     void pressNote(std::size_t index, Held& pointer, std::uint8_t key,
                    foundation::TimePoint cause) {
         auto& e = controls[index];
-        const int n = static_cast<int>(key) + (12 * e.octave);
+        const int n = static_cast<int>(key) + (e.behavior->shiftStep() * e.octave);
         if (n < 0 || n > 127) {
             return;
         }

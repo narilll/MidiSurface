@@ -376,6 +376,7 @@ Rotary control with end stops. Channels: `value` (`continuous`, 0–1).
 | `touchMode` | string | `"relative"` | `absolute` \| `relative` | MVP | B12 |
 | `invert` | boolean | `false` | | MVP | B9 |
 | `doubleTapReset` | boolean | `true` | double-tap returns to `defaultValue` (UX-CTL-08) | MVP | B7 |
+| `springReturn` | boolean | `false` | "Return on release": when the gesture ends (lift or cancel) the value jumps to `defaultValue` and is sent (UX-CTL-08a; fast track) | fast track | — |
 | `curve` | string | `"linear"` | curve set | V1 | B10 |
 | `steps` | integer | `0` | 0 or 2–1024 | V1 | B11 |
 
@@ -416,6 +417,7 @@ Linear control; vertical and horizontal faders are one type. Channels: `value` (
 | `touchMode` | string | `"absolute"` | `absolute` \| `relative` | MVP | B12 |
 | `invert` | boolean | `false` | | MVP | B9 |
 | `doubleTapReset` | boolean | `false` | double-tap returns to `defaultValue` (UX-CTL-08) | MVP | B7 |
+| `springReturn` | boolean | `false` | "Return on release": when the gesture ends (lift or cancel) the value jumps to `defaultValue` and is sent (UX-CTL-08a; fast track); a bipolar fader returns to its centre | fast track | — |
 | `curve` | string | `"linear"` | curve set | V1 | B10 |
 | `steps` | integer | `0` | 0 or 2–1024 | V1 | B11 |
 
@@ -449,6 +451,7 @@ Two-dimensional pad. Channels: `x` (`continuous`, 0 = left, 1 = right), `y` (`co
 | `touchMode` | string | `"absolute"` | `absolute` \| `relative` | MVP | B12 |
 | `invertX`, `invertY` | boolean | `false` | | MVP | B9 |
 | `doubleTapReset` | boolean | `true` | double-tap returns to `defaultX`, `defaultY` (UX-CTL-08) | MVP | B7 |
+| `springReturn` | boolean | `false` | "Return on release": when the gesture ends both axes jump to `defaultX`, `defaultY` and are sent (UX-CTL-08a; fast track) | fast track | — |
 | `curve` | string | `"linear"` | curve set; both axes | V1 | B10 |
 | `steps` | integer | `0` | 0 or 2–1024; both axes | V1 | B11 |
 
@@ -477,13 +480,13 @@ Style: `color`. White-key width (placement width ÷ white keys) below 36 pt is `
 
 ### 4.8a `padGrid` — fast track (owner's request, 2026-12-21)
 
-"Drum grid 4×4": one control with 16 pads. Channels: `notes` (`noteEvents`); bindings use the keyboard binding form (§5.2), `range.max` is the velocity. Pad notes are `baseNote` … `baseNote + 15`, bottom-left pad = `baseNote`, left to right then upward (MPC layout). Every pad is independent: note on at touch-down, note off at lift; a touch stays on the pad it went down on (no glissando). Incoming notes light their pads.
+"Drum grid 4×4": one control with 16 pads. Channels: `notes` (`noteEvents`); bindings use the keyboard binding form (§5.2), `range.max` is the velocity. Pad notes are `baseNote` … `baseNote + 15`, bottom-left pad = `baseNote`, left to right then upward (MPC layout). Every pad is independent: note on at touch-down, note off at lift; a touch stays on the pad it went down on (no glissando). Incoming notes light their pads. A row on top (− left, readout of the visible range such as `C1–D#2`, + right, as the keyboard's octave row) shifts the whole grid by one bank of 16 notes per step (36–51 → 52–67 …), clamped so every pad stays within 0–127; the shift is runtime state (§9, `octaves`), not a property.
 
 | Key | JSON type | Default | Constraints | Rel. | Brief |
 |---|---|---|---|---|---|
 | `baseNote` | integer | `36` | 0–112 | fast track | — |
 
-Style: `color`. Default size 240 × 240, minimum 192 × 192 (a pad at least 44 pt).
+Style: `color`. Default size 240 × 272, minimum 192 × 224 (the 32 pt bank row, then pads of at least 44 pt).
 
 ### 4.9 `valueDisplay` — V1 (REQ-CTRL-010)
 
@@ -813,7 +816,7 @@ One file per project per device: `<AppPaths::stateDirectory()>/<projectId>.state
 
 **Read:** when the project is opened, after the project is loaded and validated. The state file is a cache, not a document: any problem (unreadable, invalid JSON, other `format`, newer or older `schemaVersion`, wrong `projectId`) discards the whole file with a log entry and the defaults of §4 are used; it never blocks opening the project. Entries for unknown controls or sources and values for non-persistent channels are ignored and dropped at the next write. Values outside [0, 1] are clamped; binary values are rounded to 0 or 1.
 
-`octaves` (optional, fast track): object, control id → integer octave shift of a `keyboard` (−10 to 10, clamped further so every key stays within 0–127); only non-zero shifts are written. A build without this key discards a file that has it (the file is a cache).
+`octaves` (optional, fast track): object, control id → integer octave shift of a `keyboard` or bank shift of a `padGrid` (−10 to 10, clamped further so every key or pad stays within 0–127); only non-zero shifts are written. A build without this key discards a file that has it (the file is a cache).
 
 **Precedence of initial values:** runtime state, else the control's `defaultValue` (`defaultX`/`defaultY`), else 0. Gate and note-event channels always start at 0 / no notes.
 

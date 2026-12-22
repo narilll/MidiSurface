@@ -373,3 +373,7 @@ Night Desk part 2 (fast3, branch `fast/nightdesk2`)
 - The part 1 "not built" items (XY axis legends, strip-number underline, held ring outside the
   frame) are built. Button legends are on the type scale (12/13/15 pt).
 - No view tests: checked by macOS screenshots only (`fast3/ux-shots/nd2-*.png`).
+
+## Spring package (fast3)
+
+- `springReturn` ("Return on release") on knob, fader, xyPad; padGrid bank − / + row (16 notes a step, shift in runtime-state `octaves`, `ControlBehavior::shiftStep`); Live Set: Mute/Solo/Arm/Loop/Metronome/Overdub toggle, Pitch springs; Library PLAY icon drawn (`ms.playIcon`, token `component.chrome.playIconRadius`). Existing installs keep their seeded Live Set.

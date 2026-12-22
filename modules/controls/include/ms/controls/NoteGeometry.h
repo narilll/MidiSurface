@@ -43,10 +43,14 @@ struct Key {
 [[nodiscard]] std::optional<int> keyAt(foundation::Rect area, int lowNote, int highNote,
                                        foundation::Point p);
 
-// ---- padGrid: 4 × 4 cells; pad 0 bottom-left, left to right, then upward (MPC layout)
+// ---- padGrid: the bank row on top as on the keyboard (− / readout / +), then 4 × 4 cells; pad 0
+// bottom-left, left to right, then upward (MPC layout). One bank step shifts the grid by 16 notes.
 
 inline constexpr int kPadColumns = 4;
 inline constexpr int kPadRows = 4;
+inline constexpr int kPadCount = kPadColumns * kPadRows;
+// octaveDown / readout / octaveUp are the bank −, readout and +; `keys` is the pad area.
+[[nodiscard]] KeyboardLayout padGridLayout(foundation::Size size);
 [[nodiscard]] foundation::Rect padRect(foundation::Size size, int pad);
 // The cell under `p`, clamped into the grid.
 [[nodiscard]] int padAt(foundation::Size size, foundation::Point p);
