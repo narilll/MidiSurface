@@ -1096,6 +1096,7 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         };
         connections.onClick = [this] { showConnections(deps.facade, deps.theme, connections); };
         more.onClick = [this] { moreMenu(); };
+        play.getProperties().set("ms.playIcon", true);
         play.onClick = [this] {
             view.grabKeyboardFocus();
             deps.facade.enterPerformance();
@@ -1583,8 +1584,7 @@ struct EditorView::Impl final : juce::AsyncUpdater {
     juce::TextButton library{juce::String::fromUTF8("\xE2\x80\xB9  PROJECTS")}, undo{"UNDO"},
         redo{"REDO"}, select{"SELECT"}, grid{"SNAP"}, paletteToggle{"CONTROLS"},
         inspectorToggle{"INSPECTOR"}, more{juce::String::fromUTF8("\xC2\xB7\xC2\xB7\xC2\xB7")},
-        play{juce::String::fromUTF8("\xE2\x96\xB6  PLAY")}, dupAction{"DUPLICATE"},
-        learnAction{"LEARN"}, deleteAction{"DELETE"};
+        play{"PLAY"}, dupAction{"DUPLICATE"}, learnAction{"LEARN"}, deleteAction{"DELETE"};
     LinkStatusButton connections{deps.theme};
     ActivityLamps lamps;
     ButtonGroup group{deps.theme, nullptr, "color.border.default", false};
@@ -1676,7 +1676,9 @@ void EditorView::resized() {
     bar = bar.withSizeKeepingCentre(bar.getWidth(), h);
     // A strip button: its caps legend plus space.3 a side (JUCE's best width pads by the height).
     const auto best = [&t](juce::TextButton& b, int height) {
-        return std::max(height, b.getBestWidthForHeight(height) - height + px(t, "space.6"));
+        // The drawn play triangle (ms.playIcon) and its gap need room the text width omits.
+        const int icon = b.getProperties().contains("ms.playIcon") ? px(t, "space.4") : 0;
+        return std::max(height, b.getBestWidthForHeight(height) - height + px(t, "space.6") + icon);
     };
     const bool open = i.deps.facade.mode() != application::Mode::library;
     const int title = std::clamp(
