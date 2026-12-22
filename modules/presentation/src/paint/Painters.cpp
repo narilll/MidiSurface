@@ -84,11 +84,6 @@ bool labelShown(const StaticPaintInput& s) {
     return !s.label.empty() && s.size.height - labelRow(s) >= 32.F;
 }
 
-void backdrop(const StaticPaintInput& s, DrawList& out) {
-    out.commands.emplace_back(
-        draw::Rectangle{{0, 0, s.size.width, s.size.height}, Fill{s.backdrop}});
-}
-
 // §9.3, in the top-right corner of `body`.
 void feedbackTick(const DynamicPaintInput& d, const Rect& body, DrawList& out) {
     if (d.state != ControlVisualState::feedback) {
@@ -153,7 +148,6 @@ float knobStart(const StaticPaintInput& s) {
 }
 
 void knobStatic(const StaticPaintInput& s, DrawList& out) {
-    backdrop(s, out);
     const auto g = knobGeometry(s);
     out.commands.emplace_back(draw::Arc{g.centre, g.arcRadius, knobStart(s), -knobStart(s),
                                         Stroke{col(s, "color.control.track"), g.arcWidth}});
@@ -236,7 +230,6 @@ float faderAt(const FaderGeometry& g, float t) {
 }
 
 void faderStatic(const StaticPaintInput& s, DrawList& out) {
-    backdrop(s, out);
     const auto g = faderGeometry(s);
     out.commands.emplace_back(
         draw::RoundedRectangle{g.slot, num(s, "radius.sm"), Fill{col(s, "color.control.track")}});
@@ -338,7 +331,7 @@ void faderDynamic(const DynamicPaintInput& d, DrawList& out) {
 
 // ----------------------------------------------------------------- button
 
-void buttonStatic(const StaticPaintInput& s, DrawList& out) { backdrop(s, out); }
+void buttonStatic(const StaticPaintInput& /*s*/, DrawList& /*out*/) {}
 
 // Off: graphite body, printed border and an unlit lamp strip in the slot's dim. Lit (press or DAW
 // feedback): body base, strip bright, ink onColor. Held by a finger: lit plus an ivory ring
@@ -390,7 +383,6 @@ Rect xyField(const StaticPaintInput& s) {
 
 // A recessed well with printed dots at the grid crossings (§11.5).
 void xyStatic(const StaticPaintInput& s, DrawList& out) {
-    backdrop(s, out);
     const Rect f = xyField(s);
     const float radius = num(s, "radius.md");
     out.commands.emplace_back(
@@ -456,7 +448,7 @@ void xyDynamic(const DynamicPaintInput& d, DrawList& out) {
 
 // ---------------------------------------------------------------- drumPad
 
-void padStatic(const StaticPaintInput& s, DrawList& out) { backdrop(s, out); }
+void padStatic(const StaticPaintInput& /*s*/, DrawList& /*out*/) {}
 
 void padDynamic(const DynamicPaintInput& d, DrawList& out) {
     const auto& s = *d.control;
@@ -580,7 +572,6 @@ void padGridDynamic(const DynamicPaintInput& d, DrawList& out) {
 // ------------------------------------------------------------ label, group
 
 void labelStatic(const StaticPaintInput& s, DrawList& out) {
-    backdrop(s, out);
     if (!s.label.empty()) {
         // Multi-line text is wrapped and truncated by the renderer (no font metrics here).
         out.commands.emplace_back(draw::Text{
@@ -591,7 +582,6 @@ void labelStatic(const StaticPaintInput& s, DrawList& out) {
 // Variant `ruled` (default): a printed legend and a hairline rule along the title row, no box.
 // Variant `filled`: the chrome-coloured box with a subtle outline and the title inside.
 void groupStatic(const StaticPaintInput& s, DrawList& out) {
-    backdrop(s, out);
     const Rect body{0, 0, s.size.width, s.size.height};
     const float rowH = std::min(num(s, "component.group.titleRowHeight"), s.size.height);
     if (s.variant != "filled") {
@@ -618,6 +608,9 @@ void groupStatic(const StaticPaintInput& s, DrawList& out) {
     }
 }
 
+void keyboardStatic(const StaticPaintInput& /*s*/, DrawList& /*out*/) {}
+void padGridStatic(const StaticPaintInput& /*s*/, DrawList& /*out*/) {}
+
 }  // namespace
 
 void registerBuiltinPainters(PainterRegistry& registry) {
@@ -628,8 +621,8 @@ void registerBuiltinPainters(PainterRegistry& registry) {
     registry.add("drumPad", {&padStatic, &padDynamic, ""});
     registry.add("label", {&labelStatic, nullptr, ""});
     registry.add("group", {&groupStatic, nullptr, ""});
-    registry.add("keyboard", {&backdrop, &keyboardDynamic, ""});
-    registry.add("padGrid", {&backdrop, &padGridDynamic, ""});
+    registry.add("keyboard", {&keyboardStatic, &keyboardDynamic, ""});
+    registry.add("padGrid", {&padGridStatic, &padGridDynamic, ""});
 }
 
 std::string formatValue(double position, double displayMin, double displayMax, int decimals,

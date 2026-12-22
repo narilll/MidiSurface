@@ -30,8 +30,7 @@ std::string stat(const Spec& c) {
 
 TEST_CASE("paint: Knob snapshots", "[unit][presentation]") {
     const Spec c{"knob", "", 88, 106, "Cut"};
-    CHECK(stat(c) == R"(rect 0 0 88 106 fill #121211
-arc 44 54 r33.12 -2.36 2.36 stroke #2A2A27 5.76
+    CHECK(stat(c) == R"(arc 44 54 r33.12 -2.36 2.36 stroke #2A2A27 5.76
 ellipse 17.76 27.76 52.48 52.48 fill #1C1C1A
 ellipse 18.26 28.26 51.48 51.48 stroke #36352F 1
 text 0 0 88 18 "CUT" 12 medium #ECE8DC center
@@ -63,8 +62,7 @@ text 0 90 88 16 "64" 15 semibold #938E83 center
 
 TEST_CASE("paint: FaderVertical snapshots", "[unit][presentation]") {
     const Spec c{"fader", "vertical", 64, 240, "Vol"};
-    CHECK(stat(c) == R"(rect 0 0 64 240 fill #121211
-rrect 28 28 8 184 r2 fill #2A2A27
+    CHECK(stat(c) == R"(rrect 28 28 8 184 r2 fill #2A2A27
 line 14 212 20 212 stroke #4A4842 1
 line 14 166 20 166 stroke #4A4842 1
 line 14 120 20 120 stroke #4A4842 1
@@ -106,8 +104,7 @@ text 0 0 64 18 "64" 15 semibold #938E83 center
 
 TEST_CASE("paint: FaderHorizontal snapshots", "[unit][presentation]") {
     const Spec c{"fader", "horizontal", 240, 64, "Vol"};
-    CHECK(stat(c) == R"(rect 0 0 240 64 fill #121211
-rrect 10 37 220 8 r2 fill #2A2A27
+    CHECK(stat(c) == R"(rrect 10 37 220 8 r2 fill #2A2A27
 line 10 23 10 29 stroke #4A4842 1
 line 65 23 65 29 stroke #4A4842 1
 line 120 23 120 29 stroke #4A4842 1
@@ -192,8 +189,8 @@ TEST_CASE("paint: a fader without style.variant draws the cap anatomy", "[unit][
         const auto s = staticInput(64, 240, "Vol", orientation);
         REQUIRE(s.variant.empty());
         const auto stat = paintStatic(painter("fader"), s);
-        CHECK(stat.find("r2 fill #2A2A27") != std::string::npos);            // the 8 pt slot
-        CHECK(std::count(stat.begin(), stat.end(), '\n') == 1 + 1 + 5 + 1);  // + 5 ticks
+        CHECK(stat.find("r2 fill #2A2A27") != std::string::npos);        // the 8 pt slot
+        CHECK(std::count(stat.begin(), stat.end(), '\n') == 1 + 5 + 1);  // + 5 ticks
         const auto dyn =
             paintDynamic(painter("fader"), dynamicInput(s, 0.5F, ControlVisualState::idle, ""));
         CHECK(dyn.find("fill #2E2D29") != std::string::npos);      // the cap body
@@ -227,8 +224,7 @@ TEST_CASE("paint: a held button reads apart from a lit one", "[unit][presentatio
 
 TEST_CASE("paint: Button snapshots", "[unit][presentation]") {
     const Spec c{"button", "momentary", 88, 56, "Go"};
-    CHECK(stat(c) == R"(rect 0 0 88 56 fill #121211
-)");
+    CHECK(stat(c) == R"()");
     CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(rrect 0 0 88 56 r3 fill #1C1C1A
 rrect 0.5 0.5 87 55 r2.5 stroke #36352F 1
 rrect 8 6 72 4 r1 fill #224249
@@ -259,8 +255,7 @@ text 8 0 72 56 "GO" 12 medium #121211 center
 
 TEST_CASE("paint: XyPad snapshots", "[unit][presentation]") {
     const Spec c{"xyPad", "", 240, 258, "XY"};
-    CHECK(stat(c) == R"(rect 0 0 240 258 fill #121211
-rrect 0 0 240 240 r3 fill #0A0A09
+    CHECK(stat(c) == R"(rrect 0 0 240 240 r3 fill #0A0A09
 rrect 0.5 0.5 239 239 r2.5 stroke #36352F 1
 rect 59 59 2 2 fill #938E83
 rect 59 119 2 2 fill #938E83
@@ -308,8 +303,7 @@ text 8 8 224 18 "64" 12 medium mono #ABA699 left
 
 TEST_CASE("paint: DrumPad snapshots", "[unit][presentation]") {
     const Spec c{"drumPad", "", 96, 96, "Kick"};
-    CHECK(stat(c) == R"(rect 0 0 96 96 fill #121211
-)");
+    CHECK(stat(c) == R"()");
     CHECK(dyn(c, 0.F, ControlVisualState::idle) == R"(rrect 0 0 96 96 r3 fill #224249
 text 8 8 80 18 "KICK" 12 medium #ECE8DC left
 text 8 70 80 18 "64" 15 semibold #ECE8DC right
@@ -335,16 +329,14 @@ text 8 70 80 18 "64" 15 semibold #121211 right
 
 TEST_CASE("paint: Label snapshots", "[unit][presentation]") {
     const Spec c{"label", "", 120, 24, "Hello"};
-    CHECK(stat(c) == R"(rect 0 0 120 24 fill #121211
-text 0 0 120 24 "Hello" 12 medium #ECE8DC left
+    CHECK(stat(c) == R"(text 0 0 120 24 "Hello" 12 medium #ECE8DC left
 )");
     CHECK(dyn(c, 0.5F, ControlVisualState::idle).empty());
 }
 
 TEST_CASE("paint: Group snapshots", "[unit][presentation]") {
     const Spec c{"group", "", 320, 240, "Mixer"};
-    CHECK(stat(c) == R"(rect 0 0 320 240 fill #121211
-text 0 0 320 24 "MIXER" 12 medium #ABA699 left rule stroke #36352F 1 gap 8
+    CHECK(stat(c) == R"(text 0 0 320 24 "MIXER" 12 medium #ABA699 left rule stroke #36352F 1 gap 8
 )");
     CHECK(dyn(c, 0.5F, ControlVisualState::idle).empty());
 }

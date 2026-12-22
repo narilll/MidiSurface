@@ -431,7 +431,7 @@ std::vector<Field> projectFields(const model::Project& project, std::size_t page
     out.push_back(
         {"grid.snap", "Snap to grid", Field::Kind::toggle, v.grid.snap ? "true" : "false", {}});
     out.push_back({"fit",
-                   "Fit",
+                   "Canvas fit",
                    Field::Kind::choice,
                    v.fit == model::FitMode::contain ? "contain" : "stretch",
                    {"contain", "stretch"}});

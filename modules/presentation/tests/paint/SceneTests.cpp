@@ -130,7 +130,7 @@ TEST_CASE("paint: buildScene frames a two-control page", "[unit][presentation]")
     CHECK(scene.controls[1].frame == ms::foundation::Rect{300, 100, 88, 56});
 
     const auto knobText = toText(scene.controls[0].drawList);
-    CHECK(knobText.starts_with("rect 0 0 88 106 fill #121211\n"));
+    CHECK_FALSE(knobText.starts_with("rect "));  // no opaque frame: the page backdrop shows
     CHECK(knobText.find("arc 44 54 r33.12 -2.36 0 stroke #FFB224 5.76") !=
           std::string::npos);  // default amber; dial between legend and value rows
     CHECK(knobText.find("\"64\" 13 medium mono #938E83") !=
@@ -187,8 +187,7 @@ TEST_CASE("paint: buildScene draws a group's children over its fill", "[unit][pr
     CHECK(scene.controls[0].id == ControlId{"group-1"});  // container first
     CHECK(toText(scene.controls[0].drawList).find("\"STRIP\"") != std::string::npos);
     CHECK(scene.controls[1].frame == ms::foundation::Rect{16, 32, 88, 106});
-    // a `ruled` group (the default) has no fill: the child's backdrop stays the base surface
-    CHECK(toText(scene.controls[1].drawList).starts_with("rect 0 0 88 106 fill #121211\n"));
+    CHECK_FALSE(toText(scene.controls[1].drawList).starts_with("rect "));
 }
 
 TEST_CASE("paint: scaleDrawing paints at canvas size and scales the whole control",
@@ -201,7 +200,7 @@ TEST_CASE("paint: scaleDrawing paints at canvas size and scales the whole contro
     req.viewport = {512, 384};  // half the 1024 x 768 canvas
     const auto plain = buildScene(req);
     CHECK(plain.drawScale == 1.F);
-    CHECK(toText(plain.controls[0].drawList).starts_with("rect 0 0 44 53 fill"));
+    CHECK_FALSE(toText(plain.controls[0].drawList).empty());
 
     req.scaleDrawing = true;  // Edit Mode: legends and rows shrink with the canvas
     const auto scaled = buildScene(req);
@@ -209,7 +208,7 @@ TEST_CASE("paint: scaleDrawing paints at canvas size and scales the whole contro
     CHECK(scaled.controls[0].frame == ms::foundation::Rect{50, 50, 44, 53});  // hit testing
     CHECK(scaled.bleed == 2.F);  // the held ring, (2 + 2) pt at half size
     const auto text = toText(scaled.controls[0].drawList);
-    CHECK(text.starts_with("rect 0 0 88 106 fill"));                  // the canvas-size drawing
+    CHECK(text.find("text 0 ") != std::string::npos);                 // the canvas-size drawing
     CHECK(text.find("\"CUTOFF\" 12 semibold") != std::string::npos);  // not cut to fit 44 pt
 }
 

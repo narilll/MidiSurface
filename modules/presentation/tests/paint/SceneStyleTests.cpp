@@ -90,7 +90,7 @@ TEST_CASE("paint: a label takes its colour, size, weight and alignment from the 
     }
 }
 
-TEST_CASE("paint: a control inside a filled group sits on the group's surface",
+TEST_CASE("paint: a control inside a filled group draws no opaque frame of its own",
           "[unit][presentation]") {
     Fix f;
     auto group = control("g", "group");
@@ -101,15 +101,8 @@ TEST_CASE("paint: a control inside a filled group sits on the group's surface",
         model::ControlId{"k"}, model::Placement{10, 10, 120, 140});
     const auto scene = buildScene(f.request());
     REQUIRE(scene.controls.size() == 2);
-    const auto inGroup = toText(scene.controls[1].drawList);
-    Fix top;
-    top.add(control("k", "knob"));
-    CHECK(inGroup != toText(buildScene(top.request()).controls[0].drawList));
-
-    // The default `ruled` group draws no box, so its children keep the base surface.
-    f.project.pages[0].controls[0].style.variant.reset();
-    CHECK(toText(buildScene(f.request()).controls[1].drawList) ==
-          toText(buildScene(top.request()).controls[0].drawList));
+    CHECK(toText(scene.controls[0].drawList).starts_with("rrect "));  // the group's fill
+    CHECK_FALSE(toText(scene.controls[1].drawList).starts_with("rect "));
 }
 
 TEST_CASE("paint: readouts of an xy pad, a drum pad and a fader", "[unit][presentation]") {

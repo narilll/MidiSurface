@@ -1107,8 +1107,8 @@ TEST_CASE("editor: inspector shows project fields, one control, or a count", "[u
     CHECK(fields[1] == InspectorModel::Field{"grid.size", "Grid size", Kind::integer, "8", {}});
     CHECK(fields[2] ==
           InspectorModel::Field{"grid.snap", "Snap to grid", Kind::toggle, "true", {}});
-    CHECK(fields[3] ==
-          InspectorModel::Field{"fit", "Fit", Kind::choice, "contain", {"contain", "stretch"}});
+    CHECK(fields[3] == InspectorModel::Field{
+                           "fit", "Canvas fit", Kind::choice, "contain", {"contain", "stretch"}});
     CHECK(inspector.set("grid.size", "eight").error().code == "E_TYPE");
     CHECK(inspector.set("fit", "cover").error().code == "E_ENUM");
     CHECK(inspector.set("nope", "1").error().code == "E_UNKNOWN_KEY");
