@@ -360,6 +360,13 @@ struct LibraryView::Impl {
         juce::PopupMenu m;
         m.addItem("Monitor", [this] { showMonitor(deps, moreButton); });
         m.addItem("Settings", [this] { showSettings(deps, moreButton); });
+        m.addItem("Restore built-in projects", [this] {
+            if (const auto r = model.restoreBuiltins(); !r.ok()) {
+                fail(r.error());
+            } else {
+                refresh();
+            }
+        });
         m.showMenuAsync(juce::PopupMenu::Options{}.withTargetComponent(&moreButton));
     }
 

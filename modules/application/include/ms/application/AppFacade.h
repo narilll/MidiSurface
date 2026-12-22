@@ -172,6 +172,9 @@ public:
                                                          std::string name);
     // "<name> copy", "<name> copy 2", ... (UX-LIB-07); new id; endpoint mapping copied, state not.
     [[nodiscard]] foundation::Result<model::ProjectId> duplicateProject(const model::ProjectId& id);
+    // Saves a fresh copy of every built-in project (new ids; nothing existing is touched, the
+    // seeded record is unchanged); returns how many were added. A save error stops the loop.
+    [[nodiscard]] foundation::Result<std::size_t> restoreBuiltinProjects();
     // An existing id with refuseExisting: Error code "app.import.exists", message = existing name.
     [[nodiscard]] foundation::Result<ImportResult> importProject(std::string_view json,
                                                                  ImportMode mode);

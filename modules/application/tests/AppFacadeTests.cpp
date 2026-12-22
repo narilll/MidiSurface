@@ -53,6 +53,40 @@ TEST_CASE("application: a fresh install is seeded with both built-in projects, o
     CHECK(rig.app->listProjects().value().empty());
 }
 
+TEST_CASE("application: restoring the built-ins adds fresh copies and touches nothing else",
+          "[unit][application]") {
+    Rig rig;
+    rig.settings.stored.seededProjects.reset();
+    rig.restart();
+    REQUIRE(rig.app->listProjects().value().size() == 2);  // fixture + Live Set
+    const auto before = rig.repo.projects;
+    const auto seeded = rig.settings.stored.seededProjects;
+
+    const auto r = rig.app->restoreBuiltinProjects();
+    REQUIRE(r.ok());
+    CHECK(r.value() == 2);
+    REQUIRE(rig.repo.projects.size() == 4);
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        CHECK(rig.repo.projects[i].id == before[i].id);
+        CHECK(rig.repo.projects[i].meta.name == before[i].meta.name);
+    }
+    CHECK(rig.repo.projects[2].meta.name == "MIDI Mixer");
+    CHECK(rig.repo.projects[3].meta.name == "Live Set");
+    CHECK(rig.repo.projects[2].meta.author == "MidiSurface");
+    CHECK(rig.repo.projects[3].meta.author == "MidiSurface");
+    CHECK(rig.repo.projects[2].id != rig.repo.projects[3].id);
+    CHECK(rig.repo.projects[3].id != before[1].id);
+    CHECK(rig.settings.stored.seededProjects == seeded);
+
+    REQUIRE(rig.app->restoreBuiltinProjects().ok());  // again: two more
+    CHECK(rig.repo.projects.size() == 6);
+
+    rig.repo.projects.clear();  // works after the seeded ones were deleted
+    CHECK(rig.app->restoreBuiltinProjects().value() == 2);
+    CHECK(rig.repo.projects.size() == 2);
+    CHECK(rig.settings.stored.seededProjects == seeded);
+}
+
 TEST_CASE("application: an existing library without the key gets only the Live Set",
           "[unit][application]") {
     Rig rig;  // holds the Demo

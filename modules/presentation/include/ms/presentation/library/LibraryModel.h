@@ -57,6 +57,8 @@ public:
     [[nodiscard]] foundation::Result<model::ProjectId>
     createUntitled();  // "Untitled", "Untitled 2"
     [[nodiscard]] foundation::Result<void> rename(std::size_t index, std::string_view name);
+    [[nodiscard]] foundation::Result<std::size_t>
+    restoreBuiltins();  // facade restoreBuiltinProjects
     [[nodiscard]] foundation::Result<model::ProjectId> duplicate(std::size_t index);
     [[nodiscard]] foundation::Result<application::ImportResult>
     importBytes(std::string_view bytes, application::ImportMode mode);

@@ -329,6 +329,10 @@ foundation::Result<void> LibraryModel::rename(std::size_t index, std::string_vie
     return renamed;
 }
 
+foundation::Result<std::size_t> LibraryModel::restoreBuiltins() {
+    return impl_->trackValue(impl_->facade.restoreBuiltinProjects(), true);
+}
+
 foundation::Result<model::ProjectId> LibraryModel::duplicate(std::size_t index) {
     if (index >= impl_->items.size()) {
         return impl_->trackValue<model::ProjectId>(noSuchItem(), false);

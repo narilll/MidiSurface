@@ -300,6 +300,24 @@ foundation::Result<std::vector<storage::ProjectSummary>> AppFacade::listProjects
     return added ? impl_->deps.projects.list() : listed;
 }
 
+foundation::Result<std::size_t> AppFacade::restoreBuiltinProjects() {
+    std::size_t added = 0;
+    std::string names;
+    foundation::Result<std::size_t> out{added};
+    for (const auto& b : kBuiltins) {  // newProject gives each copy a fresh id
+        if (const auto saved = impl_->deps.projects.save(b.make(b.name)); !saved.ok()) {
+            out = saved.error();
+            break;
+        }
+        names += (added++ ? " and " : "") + std::string{b.name};
+    }
+    if (added > 0) {
+        impl_->notice(Notice::Severity::info, "Restored " + names, "builtinsRestored");
+        changed.emit();
+    }
+    return out.ok() ? foundation::Result<std::size_t>{added} : out;
+}
+
 foundation::Result<model::ProjectId> AppFacade::createProject(std::string name) {
     auto project = model::newProject(std::move(name));
     if (const auto saved = impl_->deps.projects.save(project); !saved.ok()) {

@@ -377,3 +377,5 @@ Night Desk part 2 (fast3, branch `fast/nightdesk2`)
 ## Spring package (fast3)
 
 - `springReturn` ("Return on release") on knob, fader, xyPad; padGrid bank − / + row (16 notes a step, shift in runtime-state `octaves`, `ControlBehavior::shiftStep`); Live Set: Mute/Solo/Arm/Loop/Metronome/Overdub toggle, Pitch springs; Library PLAY icon drawn (`ms.playIcon`, token `component.chrome.playIconRadius`). Existing installs keep their seeded Live Set.
+
+- Library "…" menu: "Restore built-in projects" (`AppFacade::restoreBuiltinProjects`) saves fresh copies of the built-ins with new ids; `seededProjects` untouched.
