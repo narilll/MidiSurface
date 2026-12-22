@@ -65,6 +65,9 @@ if(NOT MS_CORE_ONLY)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/app/CMakeLists.txt")
         add_subdirectory(app)
     endif()
+else()
+    # midi_host is a pure adapter (no JUCE, no OS headers): core-only presets build it too.
+    add_subdirectory(adapters/midi_host)
 endif()
 # tools/ is added here when it exists (T-007, T-008), unless MS_CORE_ONLY.
 if(BUILD_TESTING)

@@ -330,6 +330,14 @@ Each entry names the brief §12 module it implements; together they record the m
 - **Brief §12:** Application Core (composition).
 - **Tests:** a smoke test that constructs `CompositionRoot` with the macOS backends and shuts down cleanly (integration).
 
+### 5.20 `midi_host` — adapter
+- **Purpose:** the AUv3 host MIDI bus as the app's MIDI I/O (ADR-21).
+- **Responsibilities:** implement `EndpointDirectory` (empty list), `MidiSender`, `MidiReceiver` and `VirtualEndpointHost` so the unchanged `Router` works inside the plug-in: `createSource` is the host MIDI out, `createDestination` stores the handler fed from the host MIDI in. `send` (main) queues a `Packet` (at most 16 bytes) in an `SpscQueue` of 1024; a larger packet, a full queue, or a host that has not pulled for 100 ms (stale-pull guard) gives `failed`. The render thread calls `pushIncoming` (it takes the role of "midi-input") and `pullOutgoing` once per block; `MidiReceiver::close` waits until no callback runs. `HostClock` turns `{playing, ppqStart, bpm, blockSeconds}` into FA on a stopped→playing edge or a backwards jump, and one F8 per 1/24 beat crossed; nothing while stopped.
+- **Must not:** include JUCE or OS headers; allocate or lock on the render side; interpret MIDI.
+- **Types:** `HostMidiBackend` (implements the four ports), `Packet`, `HostClock`, `HostTransport`.
+- **Depends on:** foundation, midi, routing.
+- **Tests:** send→pull bytes and order, full queue, over-long packet, stale-pull guard, close waits for the callback, `Router` over the backend in both directions, `HostClock` cases, a two-thread stress test (1e6 packets, TSan).
+
 ---
 
 ## 6. Dependency rules and enforcement
@@ -356,6 +364,7 @@ A module may include public headers only of the modules listed; CMake links only
 | `application` | application logic | all domain modules and all application-logic modules above |
 | `presentation` | presentation | application and every module below it |
 | `midi_juce` | adapter | foundation, midi, routing; JUCE non-GUI modules (through `ms_juce`) |
+| `midi_host` | adapter | foundation, midi, routing |
 | `platform_apple` | adapter | foundation, routing, application; Apple system frameworks (link items `-framework <Name>`) |
 | `ui_juce` | adapter | presentation and public types of lower modules; JUCE GUI modules (through `ms_juce`) |
 | `app` | composition | everything; JUCE (through `ms_juce`, ADR-01); the bundled fonts as BinaryData target `ms_fonts` (private, ADR-20) |
@@ -1266,6 +1275,14 @@ Each gate run is recorded in `docs/gates/` (one record per run: date, build, dev
 - **Alternatives:** system UI typeface with tabular digits (the earlier §6.1; looks like a generic app, U-research); Inter 4 (one family, no condensed legends).
 - **Consequences:** about 0.6 MB in the binary; the OFL notices are shown in Settings → Licences and listed in `docs/LICENSING.md` §3; OFL forbids selling the fonts alone, which the app does not do.
 - **Related:** DESIGN_SYSTEM §6.1, PLATFORM_SUPPORT §8.7, `fast3/redesign-proposal.md`.
+
+### ADR-21 — AUv3 MIDI-processor mode: a second composition root over a host-bus MIDI adapter
+- **Status:** Accepted (owner approved the AUv3 design; gate G8 passed, `docs/gates/G8-2026-12-22.md`).
+- **Context:** the app should run inside a host such as AUM as an AUv3 MIDI processor, with its UI as the plug-in window, feedback in from the host and the host transport driving beat repeat.
+- **Decision:** the AUv3 is embedded in the gui app (not built through the Standalone wrapper). A new pure adapter `midi_host` implements the four routing ports over the host MIDI bus, so `Router`, `InputPipeline` and the engine are reused unchanged: the Router's own virtual source maps to host MIDI out, its virtual destination to host MIDI in; the render thread acts as "midi-input" and as the consumer of the outgoing queue. Host transport becomes synthesized MIDI clock (`HostClock`: FA on start, F8 per 1/24 beat) fed through the same inbound path; there is no MIDI thru. The plug-in shares the project library with the app through an App Group folder, synchronised by the app as a three-way merge against a hash ledger (a conflict keeps both, no tombstones, `flock` around writes to the exchange folder, a base check on plug-in writes). Per-instance state lives in the host session.
+- **Alternatives:** a `HostPort` concept in `Router` or `Engine` (changes public ports for nothing); relying only on host MIDI clock (every user would have to route it); sample-accurate output and repeat on the render thread (moves the engine off main).
+- **Consequences:** output latency grows by at most one render block; while the host is stopped the internal tempo is used; FA aligns tick 0 to the start point, not to a bar line; the matrix gains the row `midi_host`; `app` later gains a second root and the `platform_apple` row gains `storage`.
+- **Related:** `fast3/auv3-design.md`, PLATFORM_SUPPORT (AUv3 transport).
 
 ---
 

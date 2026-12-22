@@ -23,6 +23,7 @@ ms_matrix_entry(application    LAYER application_logic DEPENDS ${_ms_domain} ${_
 ms_matrix_entry(presentation   LAYER presentation      DEPENDS ${_ms_domain} ${_ms_logic} application)
 ms_matrix_entry(midi_juce      LAYER adapter           DEPENDS foundation midi routing
                                THIRD_PARTY ms_juce)
+ms_matrix_entry(midi_host      LAYER adapter           DEPENDS foundation midi routing)
 ms_matrix_entry(platform_apple LAYER adapter           DEPENDS foundation routing application
                                APPLE_FRAMEWORKS)
 ms_matrix_entry(ui_juce        LAYER adapter           DEPENDS ${_ms_domain} ${_ms_logic} application presentation
