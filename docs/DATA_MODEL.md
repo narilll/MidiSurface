@@ -364,6 +364,21 @@ Each type is registered in `registry` by `controls` (ARCHITECTURE.md). Its defin
 
 ### 4.2 `knob` — MVP (REQ-CTRL-001)
 
+**§4.1a Value scales (fast track).** `scale` decides how a knob or fader shows its value; the sent MIDI is unchanged. `custom` is `displayMin`..`displayMax` with `decimals` and `unit`. The others ignore those keys except where stated. `v` is the sent 7-bit value: `round(min + position × (max − min))` of the first `value` binding when it is a CC, channel-pressure or note binding with a `range`, else `round(position × 127)`.
+
+| `scale` | Shows |
+|---|---|
+| `percent` | `round(position × 100)` + " %" |
+| `liveVolume` | Ableton Live's Volume dB for CC `v` (128-entry table, `-inf dB`, `-13.8 dB`, `0.0 dB`, `+6.0 dB`) |
+| `liveSend` | the same curve at `x = v/127 × 0.85` (127 is 0 dB); unverified, FAST_TRACK.md debts |
+| `pan` | `p = 2v/127 − 1`, `n = round(|p| × 50)`: "C", "12L", "50R" |
+| `hz`, `ms` | logarithmic `min × (max/min)^position` over `displayMin`..`displayMax` (both > 0; else 20..20000 Hz, 1..10000 ms): "440 Hz", "2.5 kHz", "120 ms", "1.5 s" |
+| `semitones` | `displayMin`..`displayMax` rounded, signed: "+3 st" |
+| `note` | `v` as a note name (as the keyboard readout) |
+| `steps` | the label of the current step from `stepLabels`; the position is quantized to `i/(N−1)` (MIDI_SPEC.md §8.1) |
+
+Enum properties carry a display label next to each id (`arpMode`: Up, Down, Up-Down, As played, Random); the inspector shows labels, the file keeps ids.
+
 Rotary control with end stops. Channels: `value` (`continuous`, 0–1).
 
 | Key | JSON type | Default | Constraints | Rel. | Brief |
@@ -373,6 +388,8 @@ Rotary control with end stops. Channels: `value` (`continuous`, 0–1).
 | `displayMax` | number | `127` | ±1 000 000 | MVP | B6 |
 | `decimals` | integer | `0` | 0–4 | MVP | B5 |
 | `unit` | string | `""` | 0–8 chars | MVP | B5 |
+| `scale` | string | `"custom"` | `custom` \| `percent` \| `liveVolume` \| `liveSend` \| `pan` \| `hz` \| `ms` \| `semitones` \| `note` \| `steps` (fast track, §4.1a) | fast track | — |
+| `stepLabels` | string | `""` | 0–256 chars; with `steps`, 2–16 comma-separated labels (fewer: as `custom`) | fast track | — |
 | `defaultValue` | number | `0` | 0–1 | MVP | B7 |
 | `sensitivity` | number | `1` | 0.1–10 | MVP | B8 |
 | `touchMode` | string | `"relative"` | `absolute` \| `relative` | MVP | B12 |
@@ -414,6 +431,8 @@ Linear control; vertical and horizontal faders are one type. Channels: `value` (
 | `displayMax` | number | `127` | ±1 000 000 | MVP | B6 |
 | `decimals` | integer | `0` | 0–4 | MVP | B5 |
 | `unit` | string | `""` | 0–8 chars | MVP | B5 |
+| `scale` | string | `"custom"` | `custom` \| `percent` \| `liveVolume` \| `liveSend` \| `pan` \| `hz` \| `ms` \| `semitones` \| `note` \| `steps` (fast track, §4.1a) | fast track | — |
+| `stepLabels` | string | `""` | 0–256 chars; with `steps`, 2–16 comma-separated labels (fewer: as `custom`) | fast track | — |
 | `defaultValue` | number | `0` | 0–1 | MVP | B7 |
 | `sensitivity` | number | `1` | 0.1–10 | MVP | B8 |
 | `touchMode` | string | `"absolute"` | `absolute` \| `relative` | MVP | B12 |

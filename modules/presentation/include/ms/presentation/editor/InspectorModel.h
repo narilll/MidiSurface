@@ -38,8 +38,9 @@ public:
         std::string key;  // "name", "x", "y", "width", "height", a property key, "style.color"
         std::string label;
         Kind kind = Kind::text;
-        std::string value;                 // as text; toggle: "true"/"false"
-        std::vector<std::string> choices;  // choice only
+        std::string value;                        // as text; toggle: "true"/"false"
+        std::vector<std::string> choices;         // choice only: the ids (what `set` takes)
+        std::vector<std::string> choiceLabels{};  // choice only: shown; empty: the ids
         friend bool operator==(const Field&, const Field&) = default;
     };
     [[nodiscard]] std::vector<Field> fields() const;  // empty without a selection

@@ -44,6 +44,10 @@ model::PropertyBag momentary() {
     return model::PropertyBag{}.with("behavior", std::string{"momentary"});
 }
 
+model::PropertyBag volume() {
+    return model::PropertyBag{}.with("scale", std::string{"liveVolume"});
+}
+
 // First CC of each strip's knobs A, B, C; the fader is the one after C.
 constexpr std::array<int, 8> kStripCc{16, 20, 24, 28, 46, 50, 54, 58};
 
@@ -71,8 +75,9 @@ model::Project createMixerTemplate(std::string name) {
         items.push_back(
             {control("rec-" + n, "button", "Rec " + n, note(3 + i * 3), "palette.red", momentary()),
              {x, 408, 96, 56}});
-        items.push_back({control("fader-" + n, "fader", "Ch " + n, cc(base + 3), "palette.white"),
-                         {x, 480, 96, 264}});
+        items.push_back(
+            {control("fader-" + n, "fader", "Ch " + n, cc(base + 3), "palette.white", volume()),
+             {x, 480, 96, 264}});
     }
     items.push_back({control("bank-left", "button", "Bank Left", note(25), "palette.white",
                              momentary().with("label", std::string{"Bank <"})),
@@ -82,8 +87,8 @@ model::Project createMixerTemplate(std::string name) {
                      {928, 88, 80, 56}});
     items.push_back({control("solo", "button", "Solo", note(27), "palette.blue", momentary()),
                      {928, 152, 80, 56}});
-    items.push_back(
-        {control("fader-master", "fader", "Master", cc(62), "palette.white"), {928, 480, 80, 264}});
+    items.push_back({control("fader-master", "fader", "Master", cc(62), "palette.white", volume()),
+                     {928, 480, 80, 264}});
 
     project.pages.clear();
     auto& page =

@@ -363,7 +363,7 @@ Owner: `EditorCanvasModel`. Page tabs follow DESIGN_SYSTEM.md §12.5: numbered t
 
 ### 5.9 Inspector — `InspectorModel`
 
-The inspector is generated from the control type's `PropertyDescriptor`s and `StyleKeySpec`s (DATA_MODEL.md §4, §12.4), showing only applicable keys (REQ-CFG-001) whose release is in the build. Sections are always in this order and each can be collapsed (state kept for the app run).
+The inspector is generated from the control type's `PropertyDescriptor`s and `StyleKeySpec`s (DATA_MODEL.md §4, §12.4), showing only applicable keys (REQ-CFG-001); enum properties show their option labels ("Up-Down") and store the ids ("upDown") whose release is in the build. Sections are always in this order and each can be collapsed (state kept for the app run).
 
 | Section | Field (label) | Key | Types | Widget | Rel. |
 |---|---|---|---|---|---|
@@ -376,6 +376,7 @@ The inspector is generated from the control type's `PropertyDescriptor`s and `St
 | Appearance | Colour | `style.color` | all except divider, group | colour picker (DESIGN_SYSTEM.md §12.4) | MVP (custom V1) |
 | Appearance | Show value | `style.showValue` | per DATA_MODEL.md §7.2 | switch | MVP |
 | Appearance | Decimals, Unit | `props.decimals`, `props.unit` | per §4.1 | numeric, text | MVP |
+| Appearance | Scale, Step labels | `props.scale`, `props.stepLabels` | knob, fader (fast track) | combo of labels, text (comma-separated) | fast track |
 | Appearance | Font | `style.font` (size, weight; family V1) | label MVP (REQ-CFG-025); others V1 | menus | MVP / V1 |
 | Appearance | Align | `style.align` | label (MVP, REQ-CFG-025), valueDisplay (V1) | segmented | MVP / V1 |
 | Appearance | Style | `style.variant` | group `filled` MVP; fader, button, led, meter, divider, other group values V1 | segmented or menu | MVP / V1 |

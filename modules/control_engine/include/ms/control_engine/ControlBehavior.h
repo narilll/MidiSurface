@@ -35,7 +35,9 @@ struct PointerState {
     bool fine = false;     // fine adjustment for the rest of the gesture (UX-CTL-04)
     bool ignore = false;   // the rest of the gesture does nothing (after a reset)
     int key = -1;          // noteEvents: the key (unshifted note) this pointer holds; -1 none
-    bool strip = false;    // padGrid: this pointer rests on the rate strip (momentary repeat)
+    double raw = 0;       // knob, fader with steps: the unquantized position during a relative drag
+    bool hasRaw = false;  // `raw` is set
+    bool strip = false;   // padGrid: this pointer rests on the rate strip (momentary repeat)
 };
 
 // How an input event should feel under the finger (haptics), ordered by strength. The Engine

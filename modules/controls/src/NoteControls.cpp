@@ -82,13 +82,15 @@ void keyboardConstraints(const model::Control& c, const std::string& path,
 
 // Arpeggiator props (MIDI_SPEC.md §8.3); the Engine reads them at every step.
 PropertyDescriptor arpChoice(std::string key, std::string label, std::string def,
-                             std::vector<std::string> allowed) {
+                             std::vector<std::string> allowed,
+                             std::vector<std::string> labels = {}) {
     PropertyDescriptor d;
     d.key = std::move(key);
     d.label = std::move(label);
     d.type = PropertyType::enumeration;
     d.defaultValue = std::move(def);
     d.allowedValues = std::move(allowed);
+    d.allowedLabels = std::move(labels);
     return d;
 }
 PropertyDescriptor arpRange(std::string key, std::string label, std::int64_t def, double min,
@@ -111,7 +113,8 @@ registry::ControlTypeDefinition keyboardType() {
             {{"notes", ChannelKind::noteEvents}},
             {integer("lowNote", "Low note", kLowNote, 127),
              integer("highNote", "High note", kHighNote, 127),
-             arpChoice("arpMode", "Arp mode", "up", {"up", "down", "upDown", "asPlayed", "random"}),
+             arpChoice("arpMode", "Arp mode", "up", {"up", "down", "upDown", "asPlayed", "random"},
+                       {"Up", "Down", "Up-Down", "As played", "Random"}),
              arpChoice("arpRate", "Arp rate", "1/16", rateLabels()),
              arpRange("arpOctaves", "Arp octaves", 1, 1, 4),
              arpRange("arpGate", "Arp gate", 50, 10, 100)},

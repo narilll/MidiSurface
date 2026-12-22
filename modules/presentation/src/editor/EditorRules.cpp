@@ -292,10 +292,13 @@ std::vector<Field> inspectorFields(const model::Project& project, const model::C
         return out;
     }
     for (const auto& d : type->properties) {
+        const bool choice = d.type == registry::PropertyType::enumeration;
         out.push_back({d.key, d.label, kindOf(d.type),
                        toText(registry::effectiveProperty(*type, at.control->props, d.key)),
-                       d.type == registry::PropertyType::enumeration ? d.allowedValues
-                                                                     : std::vector<std::string>{}});
+                       choice ? d.allowedValues : std::vector<std::string>{},
+                       choice && d.allowedLabels.size() == d.allowedValues.size()
+                           ? d.allowedLabels
+                           : std::vector<std::string>{}});
     }
     if (hasColorStyle(*type)) {
         Field colour{"style.color",

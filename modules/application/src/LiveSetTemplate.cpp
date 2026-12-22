@@ -63,8 +63,12 @@ struct Builder {
     // `shown` is the caption on the control ("" = none); the name is unique across the project.
     // `colour` is the function colour (Night Desk U1).
     void knob(const std::string& name, const std::string& shown, int controller,
-              model::Placement at, const char* colour, bool bipolar = false) {
+              model::Placement at, const char* colour, bool bipolar = false,
+              const char* scale = nullptr) {
         auto props = model::PropertyBag{};
+        if (scale != nullptr) {
+            props = props.with("scale", std::string{scale});
+        }
         if (!shown.empty()) {
             props = props.with("label", shown);
         }
@@ -91,8 +95,12 @@ struct Builder {
     }
     model::Control& fader(const std::string& name, const std::string& shown,
                           model::BindingTarget message, model::Placement at,
-                          bool horizontal = false, bool bipolar = false) {
+                          bool horizontal = false, bool bipolar = false,
+                          const char* scale = nullptr) {
         auto props = model::PropertyBag{};
+        if (scale != nullptr) {
+            props = props.with("scale", std::string{scale});
+        }
         if (!shown.empty()) {
             props = props.with("label", shown);
         }
@@ -151,7 +159,8 @@ void perform(Builder& b) {
     constexpr const char* kReturns[]{"Return A", "Return B", "Cue", "Master"};
     constexpr const char* kShown[]{"Ret A", "Ret B", "Cue", "Master"};  // the strip is narrow
     for (int i = 0; i < 4; ++i) {
-        b.fader(kReturns[i], kShown[i], Builder::cc(37 + i), {784 + (i * 55), 156, 50, 396});
+        b.fader(kReturns[i], kShown[i], Builder::cc(37 + i), {784 + (i * 55), 156, 50, 396}, false,
+                false, "liveVolume");
     }
     b.legend("Crossfader", {24, 572, 976, 24});
     // End legends A and B printed outside the travel.
@@ -180,11 +189,14 @@ void tracks(Builder& b) {
         const std::int32_t x = kLeft + (i * kPitch);
         b.label(n, {x, 8, kWidth, 28}, "xl", "palette.white");
         b.add("group", "Track " + n + " rule", {x, 36, kWidth, 4});  // the printed underline
-        b.knob("Pan " + n, "", 50 + i, {x, 44, kWidth, 84}, "palette.white", true);
-        b.knob("Send A " + n, "", 70 + i, {x, 132, kWidth, 84}, "palette.violet");
-        b.knob("Send B " + n, "", 78 + i, {x, 220, kWidth, 84}, "palette.violet");
+        b.knob("Pan " + n, "", 50 + i, {x, 44, kWidth, 84}, "palette.white", true, "pan");
+        b.knob("Send A " + n, "", 70 + i, {x, 132, kWidth, 84}, "palette.violet", false,
+               "liveSend");
+        b.knob("Send B " + n, "", 78 + i, {x, 220, kWidth, 84}, "palette.violet", false,
+               "liveSend");
         // 20 pt below Send B: the fader's value row reads apart from Send B's.
-        b.fader("Volume " + n, "", Builder::cc(42 + i), {x, 324, kWidth, 268});
+        b.fader("Volume " + n, "", Builder::cc(42 + i), {x, 324, kWidth, 268}, false, false,
+                "liveVolume");
         b.button("Mute " + n, "Mute", 86 + i, {x, 604, kWidth, 44}, "palette.yellow", true);
         b.button("Solo " + n, "Solo", 94 + i, {x, 652, kWidth, 44}, "palette.blue", true);
         b.button("Arm " + n, "Arm", 102 + i, {x, 700, kWidth, 44}, "palette.red", true);

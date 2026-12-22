@@ -1,5 +1,7 @@
 #include "ms/presentation/paint/Scene.h"
 
+#include "ms/presentation/paint/ValueScale.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -150,6 +152,12 @@ std::string valueText(const registry::ControlTypeDefinition& def, const model::C
         return formatValue(static_cast<double>(position[0]), 0, 127, 0, "");
     }
     if (c.type == "knob" || c.type == "fader") {
+        if (auto scaled = scaledText(text(def, c, "scale"), c, static_cast<double>(position[0]),
+                                     number(def, c, "displayMin", 0),
+                                     number(def, c, "displayMax", 127), text(def, c, "stepLabels"));
+            !scaled.empty()) {
+            return scaled;
+        }
         return formatValue(static_cast<double>(position[0]), number(def, c, "displayMin", 0),
                            number(def, c, "displayMax", 127),
                            static_cast<int>(number(def, c, "decimals", 0)), text(def, c, "unit"));

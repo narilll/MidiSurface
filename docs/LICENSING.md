@@ -33,6 +33,12 @@ Versions are the submodule tags of `external/README.md`; the licence is read fro
 | Barlow Semi Condensed (Medium, SemiBold; fonts) | google/fonts `ofl/barlowsemicondensed`, main | SIL Open Font License 1.1 | `app/resources/fonts/OFL-BarlowSemiCondensed.txt` | `app` (BinaryData `ms_fonts`, ADR-20); notice in Settings → Licences |
 | JetBrains Mono (Medium, Bold; fonts) | v2.304 | SIL Open Font License 1.1 | `app/resources/fonts/OFL-JetBrainsMono.txt` | `app` (BinaryData `ms_fonts`, ADR-20); notice in Settings → Licences |
 
+### Third-party data
+
+| Data | Source | Licence | Used in |
+|---|---|---|---|
+| Ableton Live Volume fader curve, 128 dB values (CC 0–127) | github.com/2slabs/gain-stage, `references/live-fader-curve.tsv` (measured in Live 12.4 beta) | MIT | `modules/presentation/include/ms/presentation/paint/LiveVolumeCurve.h` |
+
 The JUCE licence file points to an SPDX inventory of the third-party software inside JUCE (`external/JUCE/JUCE.spdx.json`). It has not been reviewed for this document (`Unverified`).
 
 ### CI-only tools (not linked into the product, not vendored)

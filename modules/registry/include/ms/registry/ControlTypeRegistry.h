@@ -39,6 +39,8 @@ struct PropertyDescriptor {
     double max = 0;                          // integer and number only; min == max == 0: no range
     std::size_t maxLength = 0;               // string only; 0: no limit
     std::vector<std::string> allowedValues;  // enumeration only
+    // enumeration only; parallel to allowedValues, or empty: the ids are shown
+    std::vector<std::string> allowedLabels{};
     friend bool operator==(const PropertyDescriptor&, const PropertyDescriptor&) = default;
 };
 

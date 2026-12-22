@@ -3,6 +3,7 @@
 #include "NoteControls.h"
 
 #include "ms/control_engine/ControlBehavior.h"
+#include "ms/controls/StepLabels.h"
 #include "ms/foundation/Numeric.h"
 
 #include <algorithm>
@@ -81,10 +82,11 @@ PropertyDescriptor springReturn() {
     return descriptor("springReturn", "Return on release", PropertyType::boolean, false);
 }
 PropertyDescriptor choice(std::string key, std::string label, std::string def,
-                          std::vector<std::string> allowed) {
+                          std::vector<std::string> allowed, std::vector<std::string> labels = {}) {
     auto d =
         descriptor(std::move(key), std::move(label), PropertyType::enumeration, std::move(def));
     d.allowedValues = std::move(allowed);
+    d.allowedLabels = std::move(labels);
     return d;
 }
 
@@ -104,16 +106,26 @@ PropertyDescriptor defaultValue(const std::string& key = "defaultValue", double 
 }
 PropertyDescriptor sensitivity() { return number("sensitivity", "Sensitivity", 1, 0.1, 10); }
 PropertyDescriptor touchMode(const std::string& def) {
-    return choice("touchMode", "Touch mode", def, {"absolute", "relative"});
+    return choice("touchMode", "Touch mode", def, {"absolute", "relative"},
+                  {"Absolute", "Relative"});
 }
+// Value scale (DATA_MODEL.md §4): how a knob or fader shows its value; `custom` is displayMin..Max.
+PropertyDescriptor scale() {
+    return choice("scale", "Scale", "custom",
+                  {"custom", "percent", "liveVolume", "liveSend", "pan", "hz", "ms", "semitones",
+                   "note", "steps"},
+                  {"Custom", "Percent", "dB (Live volume)", "dB (Live send)", "Pan", "Hz (log)",
+                   "Time (log)", "Semitones", "Note name", "Steps"});
+}
+PropertyDescriptor stepLabels() { return text("stepLabels", "Step labels", "", 256); }
 
 registry::ControlTypeDefinition knobType() {
     return {"knob",
             "Knob",
             {{"value", ChannelKind::continuous}},
-            {label(), displayMin(), displayMax(), decimals(), unit(), defaultValue(), sensitivity(),
-             touchMode("relative"), boolean("invert", "Invert"), doubleTapReset(true),
-             springReturn()},
+            {label(), displayMin(), displayMax(), decimals(), unit(), scale(), stepLabels(),
+             defaultValue(), sensitivity(), touchMode("relative"), boolean("invert", "Invert"),
+             doubleTapReset(true), springReturn()},
             {"color", "showValue", "font", "fillOrigin"},
             {88, 106},
             {56, 74},
@@ -124,10 +136,12 @@ registry::ControlTypeDefinition faderType() {
     return {"fader",
             "Fader",
             {{"value", ChannelKind::continuous}},
-            {label(), choice("orientation", "Orientation", "vertical", {"vertical", "horizontal"}),
-             displayMin(), displayMax(), decimals(), unit(), defaultValue(), sensitivity(),
-             touchMode("absolute"), boolean("invert", "Invert"), doubleTapReset(false),
-             springReturn()},
+            {label(),
+             choice("orientation", "Orientation", "vertical", {"vertical", "horizontal"},
+                    {"Vertical", "Horizontal"}),
+             displayMin(), displayMax(), decimals(), unit(), scale(), stepLabels(), defaultValue(),
+             sensitivity(), touchMode("absolute"), boolean("invert", "Invert"),
+             doubleTapReset(false), springReturn()},
             {"color", "showValue", "font", "fillOrigin"},
             {64, 240},
             {44, 44},
@@ -139,7 +153,8 @@ registry::ControlTypeDefinition buttonType() {
             "Button",
             {{"value", ChannelKind::binary}},
             {label(),
-             choice("behavior", "Behaviour", "momentary", {"momentary", "toggle", "trigger"}),
+             choice("behavior", "Behaviour", "momentary", {"momentary", "toggle", "trigger"},
+                    {"Momentary", "Toggle", "Trigger"}),
              integer("defaultValue", "Default value", 0, 0, 1)},
             {"color", "font"},
             {88, 56},
@@ -223,6 +238,36 @@ BehaviorOutput one(double p) {
     return out;
 }
 
+// Scale `steps` (DATA_MODEL.md §4): the number of steps, 0 when the control is not stepped.
+std::size_t stepCount(const BehaviorContext& ctx) {
+    if (prop(ctx, "scale") != "steps") {
+        return 0;
+    }
+    return parseStepLabels(prop(ctx, "stepLabels")).size();
+}
+double snap(double p, std::size_t n) {
+    const auto last = static_cast<double>(n - 1);
+    return std::round(foundation::clamp01(p) * last) / last;
+}
+// Every answer of a stepped knob or fader lands on a step (MIDI_SPEC.md §8.1).
+BehaviorOutput stepped(const BehaviorContext& ctx, BehaviorOutput out) {
+    if (const auto n = stepCount(ctx); n >= 2 && out.positions[0]) {
+        out.positions[0] = snap(*out.positions[0], n);
+    }
+    return out;
+}
+// The start of a relative move: a stepped control keeps the unquantized position for the gesture,
+// so that small moves add up to a step.
+double relativeBase(const BehaviorContext& ctx, const PointerState& st) {
+    return stepCount(ctx) >= 2 && st.hasRaw ? st.raw : ctx.positions[0];
+}
+BehaviorOutput relativeTo(const BehaviorContext& ctx, PointerState& st, double p) {
+    if (stepCount(ctx) >= 2) {
+        st.raw = foundation::clamp01(p);
+        st.hasRaw = true;
+    }
+    return one(p);
+}
 // Factor of a relative movement (UX-CTL-04): Shift is fine; a touch that stays within kFineSlop
 // for kFineHold before it moves is fine for the rest of the gesture.
 double fineFactor(const PointerEvent& ev, PointerState& st) {
@@ -279,10 +324,36 @@ double wheelBoth(const WheelEvent& ev) {
     return static_cast<double>(ev.deltaX) - static_cast<double>(ev.deltaY);
 }
 
+// Wheel on a stepped control: one step per event, up and right increase.
+BehaviorOutput wheelStep(const WheelEvent& ev, const BehaviorContext& ctx, std::size_t n) {
+    const double d = wheelBoth(ev);
+    if (d == 0) {
+        return {};
+    }
+    const double now =
+        std::round(foundation::clamp01(ctx.positions[0]) * static_cast<double>(n - 1));
+    return one((now + (d > 0 ? 1 : -1)) / static_cast<double>(n - 1));
+}
+
 class KnobBehavior final : public ControlBehavior {
 public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
+        return stepped(ctx, pointer(ev, ctx, st));
+    }
+    BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
+        if (const auto n = stepCount(ctx); n >= 2) {
+            return wheelStep(ev, ctx, n);
+        }
+        return one(ctx.positions[0] + wheelDelta(ev, ctx, wheelBoth(ev)));
+    }
+    BehaviorOutput onCancel(const BehaviorContext& ctx, PointerState& st) const override {
+        return stepped(ctx, springBack(ctx, st, 1));
+    }
+
+private:
+    static BehaviorOutput pointer(const PointerEvent& ev, const BehaviorContext& ctx,
+                                  PointerState& st) {
         if (auto r = reset(ev, ctx, st, 1)) {
             return *r;
         }
@@ -300,7 +371,9 @@ public:
             if (ev.phase == PointerPhase::down) {
                 return {};
             }
-            return one(ctx.positions[0] + ((g.dx - g.dy) * sens(ctx) * fine / kKnobDragDistance));
+            return relativeTo(ctx, st,
+                              relativeBase(ctx, st) +
+                                  ((g.dx - g.dy) * sens(ctx) * fine / kKnobDragDistance));
         }
         // Absolute: the angle around the dial (DESIGN_SYSTEM §11.1: centred between the legend
         // row on top, present with a label, and the value row below), 0° at 12 o'clock, clockwise.
@@ -321,18 +394,27 @@ public:
         }
         return one(p);
     }
-    BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
-        return one(ctx.positions[0] + wheelDelta(ev, ctx, wheelBoth(ev)));
-    }
-    BehaviorOutput onCancel(const BehaviorContext& ctx, PointerState& st) const override {
-        return springBack(ctx, st, 1);
-    }
 };
 
 class FaderBehavior final : public ControlBehavior {
 public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
+        return stepped(ctx, pointer(ev, ctx, st));
+    }
+    BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
+        if (const auto n = stepCount(ctx); n >= 2) {
+            return wheelStep(ev, ctx, n);
+        }
+        return one(ctx.positions[0] + wheelDelta(ev, ctx, wheelBoth(ev)));
+    }
+    BehaviorOutput onCancel(const BehaviorContext& ctx, PointerState& st) const override {
+        return stepped(ctx, springBack(ctx, st, 1));
+    }
+
+private:
+    static BehaviorOutput pointer(const PointerEvent& ev, const BehaviorContext& ctx,
+                                  PointerState& st) {
         if (auto r = reset(ev, ctx, st, 1)) {
             return *r;
         }
@@ -351,15 +433,9 @@ public:
                 return {};
             }
             const double along = vertical ? -g.dy : g.dx;
-            return one(ctx.positions[0] + (along * sens(ctx) * fine / length));
+            return relativeTo(ctx, st, relativeBase(ctx, st) + (along * sens(ctx) * fine / length));
         }
         return one(vertical ? 1.0 - (g.y / length) : g.x / length);
-    }
-    BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
-        return one(ctx.positions[0] + wheelDelta(ev, ctx, wheelBoth(ev)));
-    }
-    BehaviorOutput onCancel(const BehaviorContext& ctx, PointerState& st) const override {
-        return springBack(ctx, st, 1);
     }
 };
 

@@ -4,6 +4,7 @@
 
 #include "ms/application/AppFacade.h"
 #include "ms/application/NetworkMidiSession.h"
+#include "ms/controls/BuiltinControls.h"
 #include "ms/editing/Commands.h"
 #include "ms/editing/DocumentHistory.h"
 #include "ms/model/Operations.h"
@@ -1201,4 +1202,25 @@ TEST_CASE("editor: page background fields and edits through the inspector", "[un
     CHECK(s.facade.project().pages.front().background.dim == 0.4);
     REQUIRE(inspector.set("page.background.image", "").ok());
     CHECK(field(inspector.fields(), "page.background.image")->value.empty());
+}
+
+TEST_CASE("editor: enum properties show labels and keep their ids", "[unit]") {
+    registry::ControlTypeRegistry types;
+    control_engine::BehaviorRegistry behaviors;
+    controls::registerBuiltinControls(types, behaviors);
+    const auto theme = testTheme();
+    auto p = model::newProject("T");
+    const auto& v = p.layoutVariants.front();
+    auto kb = editing::newControl(*types.find("keyboard"), p);
+    kb.props = kb.props.with("arpMode", std::string{"upDown"});
+    p.pages.front() = model::withPlacement(p.pages.front(), v.id, kb.id, {0, 0, 384, 200});
+    p.pages.front().controls.push_back(kb);
+    const auto fields = editor::inspectorFields(p, kb.id, types, theme);
+    const auto* mode = field(fields, "arpMode");
+    REQUIRE(mode != nullptr);
+    CHECK(mode->value == "upDown");  // the id: what the JSON keeps and `set` takes
+    REQUIRE(mode->choices.size() == mode->choiceLabels.size());
+    const auto at =
+        std::find(mode->choices.begin(), mode->choices.end(), "upDown") - mode->choices.begin();
+    CHECK(mode->choiceLabels[static_cast<std::size_t>(at)] == "Up-Down");
 }

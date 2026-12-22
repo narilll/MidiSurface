@@ -743,3 +743,37 @@ TEST_CASE("application: the repeat tempo is clamped, stored and used by the engi
     CHECK(hits(300) == 3);  // on, then off + on
     CHECK(hits(120) == 1);  // on only
 }
+
+TEST_CASE("application: the built-in templates show volume faders, sends and pans in dB and pan",
+          "[unit][application]") {
+    Rig rig;
+    rig.repo.projects.clear();
+    rig.settings.stored.seededProjects.reset();
+    rig.restart();
+    const auto listed = rig.app->listProjects();
+    REQUIRE(listed.ok());
+    const auto scale = [](const model::Project& p, std::size_t page, const std::string& id) {
+        for (const auto& c : p.pages[page].controls) {
+            if (c.id.value() == id || c.name == id) {
+                const auto* v = c.props.find("scale");
+                return v != nullptr ? std::get<std::string>(*v) : std::string{};
+            }
+        }
+        return std::string{"missing"};
+    };
+    REQUIRE(rig.app->openProject(listed.value().front().id, Mode::edit).ok());
+    auto project = rig.app->project();
+    CHECK(scale(project, 0, "fader-1") == "liveVolume");
+    CHECK(scale(project, 0, "fader-master") == "liveVolume");
+    REQUIRE(rig.app->openProject(listed.value()[1].id, Mode::edit).ok());
+    project = rig.app->project();
+    for (int i = 1; i <= 8; ++i) {
+        const auto n = std::to_string(i);
+        CHECK(scale(project, 1, "Volume " + n) == "liveVolume");
+        CHECK(scale(project, 1, "Send A " + n) == "liveSend");
+        CHECK(scale(project, 1, "Send B " + n) == "liveSend");
+        CHECK(scale(project, 1, "Pan " + n) == "pan");
+    }
+    CHECK(scale(project, 0, "Master") == "liveVolume");
+    CHECK(scale(project, 0, "Crossfader").empty());
+}

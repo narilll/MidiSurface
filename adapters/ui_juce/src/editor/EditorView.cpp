@@ -716,22 +716,25 @@ private:
 
     juce::ComboBox& combo(std::string key, const std::vector<std::string>& items,
                           const std::string& current, juce::Rectangle<int> b,
-                          std::function<void(const juce::String&)> commit) {
+                          std::function<void(const juce::String&)> commit,
+                          const std::vector<std::string>& labels = {}) {
         auto& c = *combos_.emplace_back(std::make_unique<juce::ComboBox>());
         focusables_.emplace_back(std::move(key), &c);
         estyle::styleCombo(c, theme_);
         int id = 1;
         for (const auto& it : items) {
-            c.addItem(it, id);
+            c.addItem(labels.size() == items.size() ? labels[static_cast<std::size_t>(id - 1)] : it,
+                      id);
             if (it == current) {
                 c.setSelectedId(id, juce::dontSendNotification);
             }
             ++id;
         }
         c.setBounds(b);
-        c.onChange = [this, &c, commit = std::move(commit)] {
-            if (!dead_) {
-                commit(c.getText());
+        c.onChange = [this, &c, items, commit = std::move(commit)] {
+            if (!dead_) {  // the id of the chosen item (the text is its label)
+                const auto at = static_cast<std::size_t>(c.getSelectedId() - 1);
+                commit(at < items.size() ? juce::String(items[at]) : c.getText());
             }
         };
         addAndMakeVisible(c);
@@ -766,10 +769,11 @@ private:
         }
         case Field::Kind::choice:
             if (f.choices.size() <= 3) {  // the label above, the options across the panel
-                segmented(f.choices, f.value, {m, y + ih, width_ - (2 * m), ih}, commit);
+                segmented(f.choices, f.value, {m, y + ih, width_ - (2 * m), ih}, commit,
+                          f.choiceLabels);
                 y += ih;
             } else {
-                combo("field:" + f.key, f.choices, f.value, b, commit);
+                combo("field:" + f.key, f.choices, f.value, b, commit, f.choiceLabels);
             }
             break;
         case Field::Kind::text:
@@ -804,7 +808,8 @@ private:
 
     // A segmented control (§12.3): one option lit ivory; a tap commits the option.
     void segmented(const std::vector<std::string>& options, const std::string& current,
-                   juce::Rectangle<int> b, std::function<void(const juce::String&)> commit) {
+                   juce::Rectangle<int> b, std::function<void(const juce::String&)> commit,
+                   const std::vector<std::string>& labels = {}) {
         const int n = static_cast<int>(options.size());
         const int line = px(theme_, "stroke.hairline");
         for (int k = 0; k < n; ++k) {
@@ -813,7 +818,11 @@ private:
             const int x1 = b.getX() + (b.getWidth() * (k + 1) / n);
             auto& t = *buttons_.emplace_back(std::make_unique<ScrollSafe<juce::TextButton>>(
                 o == "inout" ? juce::String("IN+OUT")
-                             : juce::String::fromUTF8(o.c_str()).toUpperCase()));
+                             : juce::String::fromUTF8((labels.size() == options.size()
+                                                           ? labels[static_cast<std::size_t>(k)]
+                                                           : o)
+                                                          .c_str())
+                                   .toUpperCase()));
             setLook(t, o == current ? "primary" : "secondary");
             t.setBounds(x0 - (k > 0 ? line : 0), b.getY(), x1 - x0 + (k > 0 ? line : 0),
                         b.getHeight());
