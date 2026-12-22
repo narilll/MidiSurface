@@ -190,12 +190,13 @@ struct Engine::Impl {
 
     // A key held by two pointers sounds once and stops when the last one leaves it.
     // `down`: the touch just landed; on a latched key it unlatches instead (silent for the rest).
-    void pressNote(std::size_t index, Held& pointer, std::uint8_t key, foundation::TimePoint cause,
+    // Returns true when the touch unlatched a key instead of playing it.
+    bool pressNote(std::size_t index, Held& pointer, std::uint8_t key, foundation::TimePoint cause,
                    bool down) {
         auto& e = controls[index];
         const int n = static_cast<int>(key) + (e.behavior->shiftStep() * e.octave);
         if (n < 0 || n > 127) {
-            return;
+            return false;
         }
         const auto un = static_cast<std::size_t>(n);
         if (down && e.latched.test(un)) {
@@ -206,7 +207,7 @@ struct Engine::Impl {
             pointer.state.ignore = true;
             pointer.state.key = -1;
             touchChanged[index] = true;
-            return;
+            return true;
         }
         pointer.sounding = n;
         if (e.held.at(un)++ == 0 && !e.latched.test(un)) {
@@ -216,6 +217,7 @@ struct Engine::Impl {
             armRepeat(index, pointer);
         }
         touchChanged[index] = true;
+        return false;
     }
 
     [[nodiscard]] static int rateTicks(const ControlEntry& e) {
@@ -416,10 +418,22 @@ struct Engine::Impl {
         }
     }
 
-    void setGesture(std::size_t channel, double position, foundation::TimePoint cause) {
+    // Returns `step` when a continuous channel crosses or lands on its default inside (0, 1), or
+    // reaches 0 or 1 from inside (the detent and the end stops).
+    Feel setGesture(std::size_t channel, double position, foundation::TimePoint cause) {
         const double previous = values->value(channel);
         values->set(channel, position, ValueOrigin::gesture());
-        runOutgoing(channel, previous, values->value(channel), cause);
+        const double now = values->value(channel);
+        runOutgoing(channel, previous, now, cause);
+        if (compiled()->channels[channel].kind != registry::ChannelKind::continuous ||
+            previous == now) {
+            return Feel::none;
+        }
+        const double def = compiled()->channels[channel].defaultValue;
+        const bool detent = def > 0 && def < 1 && previous != def &&
+                            (now == def || (previous - def) * (now - def) < 0);
+        const bool stop = (now <= 0 && previous > 0) || (now >= 1 && previous < 1);
+        return detent || stop ? Feel::step : Feel::none;
     }
 
     void endPulse(ControlEntry& e, foundation::TimePoint cause) {
@@ -429,13 +443,15 @@ struct Engine::Impl {
         }
     }
 
-    // `pointer`: the pointer the output came from (none for wheel).
-    void apply(std::size_t index, const BehaviorOutput& out, foundation::TimePoint cause,
+    // `pointer`: the pointer the output came from (none for wheel). Returns the output's Feel;
+    // the wheel plays nothing.
+    Feel apply(std::size_t index, const BehaviorOutput& out, foundation::TimePoint cause,
                Held* pointer = nullptr, bool down = false) {
+        Feel feel = out.feel;
         if (pointer != nullptr && (out.note || out.noteRelease)) {
             releaseNote(index, *pointer, cause);
-            if (out.note) {
-                pressNote(index, *pointer, *out.note, cause, down);
+            if (out.note && pressNote(index, *pointer, *out.note, cause, down)) {
+                feel = Feel::step;  // a tap that unlatches a key
             }
         }
         if (out.toggleHold) {
@@ -459,9 +475,10 @@ struct Engine::Impl {
         }
         for (std::size_t c = 0; c < e.count; ++c) {
             if (const auto& position = out.positions[c]; position) {
-                setGesture(e.first + c, *position, cause);
+                feel = std::max(feel, setGesture(e.first + c, *position, cause));
             }
         }
+        return pointer != nullptr ? feel : Feel::none;
     }
 
     void setTouched(std::size_t index, bool touched) {
@@ -473,17 +490,18 @@ struct Engine::Impl {
     }
 
     // Ends one held pointer: up or cancel. `heldIndex` is into `held`.
-    void release(std::size_t heldIndex, const PointerEvent* up, foundation::TimePoint cause) {
+    Feel release(std::size_t heldIndex, const PointerEvent* up, foundation::TimePoint cause) {
         Held h = held[heldIndex];
         held.erase(held.begin() + static_cast<std::ptrdiff_t>(heldIndex));
         auto& e = controls[h.control];
         const auto ctx = context(h.control, e.pointers - 1);
         const auto out = up != nullptr ? e.behavior->onPointer(*up, ctx, h.state)
                                        : e.behavior->onCancel(ctx, h.state);
-        apply(h.control, out, cause, &h);
+        const auto feel = apply(h.control, out, cause, &h);
         if (--e.pointers == 0) {
             setTouched(h.control, false);
         }
+        return feel;
     }
 
     // The new outgoing binding with `old`'s binding id and an unchanged target, if any.
@@ -629,10 +647,10 @@ struct Engine::Impl {
         }
     }
 
-    void pointer(const model::ControlId& id, const PointerEvent& ev) {
+    Feel pointer(const model::ControlId& id, const PointerEvent& ev) {
         const auto index = find(id);
         if (index == kNoControl) {
-            return;
+            return Feel::none;
         }
         auto& e = controls[index];
         const auto heldIt = std::find_if(held.begin(), held.end(), [&](const Held& h) {
@@ -641,7 +659,7 @@ struct Engine::Impl {
         if (ev.phase == PointerPhase::down) {
             if (e.behavior == nullptr || heldIt != held.end() ||
                 (e.pointers > 0 && !e.behavior->multiTouch())) {
-                return;
+                return Feel::none;
             }
             if (e.pointers++ == 0) {
                 setTouched(index, true);
@@ -656,11 +674,10 @@ struct Engine::Impl {
                 ev.pointerId, index, PointerState{.last = ev.position, .start = {}, .downTime = {}},
                 ctx.doubleTap ? std::nullopt : std::optional{ev.timestamp}, ev.position});
             const auto out = e.behavior->onPointer(ev, ctx, held.back().state);
-            apply(index, out, ev.timestamp, &held.back(), true);
-            return;
+            return apply(index, out, ev.timestamp, &held.back(), true);
         }
         if (heldIt == held.end()) {
-            return;
+            return Feel::none;
         }
         const auto heldIndex = static_cast<std::size_t>(heldIt - held.begin());
         const double slop = ev.kind == PointerKind::touch ? kTouchSlop : kPointerSlop;
@@ -675,10 +692,9 @@ struct Engine::Impl {
             const auto out =
                 e.behavior->onPointer(ev, context(index, e.pointers - 1), heldIt->state);
             heldIt->state.last = ev.position;
-            apply(index, out, ev.timestamp, &*heldIt);
-        } else {
-            release(heldIndex, ev.phase == PointerPhase::up ? &ev : nullptr, ev.timestamp);
+            return apply(index, out, ev.timestamp, &*heldIt);
         }
+        return release(heldIndex, ev.phase == PointerPhase::up ? &ev : nullptr, ev.timestamp);
     }
 
     void cancelAll() {
@@ -834,8 +850,8 @@ Engine::~Engine() = default;
 
 void Engine::publish(EngineSnapshot snapshot) { impl_->publish(std::move(snapshot)); }
 
-void Engine::pointer(const model::ControlId& control, const PointerEvent& event) {
-    impl_->pointer(control, event);
+Feel Engine::pointer(const model::ControlId& control, const PointerEvent& event) {
+    return impl_->pointer(control, event);
 }
 
 void Engine::cancelAllPointers() { impl_->cancelAll(); }

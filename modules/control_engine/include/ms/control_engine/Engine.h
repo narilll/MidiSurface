@@ -70,7 +70,9 @@ public:
     // Keeps values by (control, channel); new channels start at their default.
     void publish(EngineSnapshot snapshot);
     // `event` is control-local (InputEvents.h). An unknown control is ignored.
-    void pointer(const model::ControlId& control, const PointerEvent& event);
+    // Returns the strongest Feel of the event (haptics); a continuous channel moved by the
+    // pointer adds `step` at its default and at its end stops.
+    Feel pointer(const model::ControlId& control, const PointerEvent& event);
     // Releases every pointer: momentary off, note off.
     void cancelAllPointers();
     // Match table, touch priority, inverse pipeline; sends nothing back.

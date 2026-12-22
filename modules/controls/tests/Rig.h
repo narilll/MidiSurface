@@ -137,9 +137,10 @@ struct Rig {
                         std::make_shared<const mapping::CompiledSurface>(compileByHand())});
     }
 
-    void pointer(const std::string& id, PointerPhase phase, float x, float y,
-                 control_engine::PointerId pointerId = 1, foundation::Size size = {100, 100},
-                 PointerKind kind = PointerKind::touch) {
+    control_engine::Feel pointer(const std::string& id, PointerPhase phase, float x, float y,
+                                 control_engine::PointerId pointerId = 1,
+                                 foundation::Size size = {100, 100},
+                                 PointerKind kind = PointerKind::touch) {
         PointerEvent ev;
         ev.pointerId = pointerId;
         ev.phase = phase;
@@ -147,19 +148,19 @@ struct Rig {
         ev.controlSize = size;
         ev.timestamp = clock.now();
         ev.kind = kind;
-        engine.pointer(model::ControlId{id}, ev);
+        return engine.pointer(model::ControlId{id}, ev);
     }
-    void down(const std::string& id, float x = 0, float y = 0, control_engine::PointerId p = 1,
-              foundation::Size size = {100, 100}) {
-        pointer(id, PointerPhase::down, x, y, p, size);
+    control_engine::Feel down(const std::string& id, float x = 0, float y = 0,
+                              control_engine::PointerId p = 1, foundation::Size size = {100, 100}) {
+        return pointer(id, PointerPhase::down, x, y, p, size);
     }
-    void move(const std::string& id, float x, float y, control_engine::PointerId p = 1,
-              foundation::Size size = {100, 100}) {
-        pointer(id, PointerPhase::move, x, y, p, size);
+    control_engine::Feel move(const std::string& id, float x, float y,
+                              control_engine::PointerId p = 1, foundation::Size size = {100, 100}) {
+        return pointer(id, PointerPhase::move, x, y, p, size);
     }
-    void up(const std::string& id, float x = 0, float y = 0, control_engine::PointerId p = 1,
-            foundation::Size size = {100, 100}) {
-        pointer(id, PointerPhase::up, x, y, p, size);
+    control_engine::Feel up(const std::string& id, float x = 0, float y = 0,
+                            control_engine::PointerId p = 1, foundation::Size size = {100, 100}) {
+        return pointer(id, PointerPhase::up, x, y, p, size);
     }
 
     void receive(const midi::MidiEvent::Made& event, const model::LogicalPortId& port = kMain) {

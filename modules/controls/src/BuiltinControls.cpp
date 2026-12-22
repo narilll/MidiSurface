@@ -22,6 +22,7 @@ namespace {
 using control_engine::BehaviorContext;
 using control_engine::BehaviorOutput;
 using control_engine::ControlBehavior;
+using control_engine::Feel;
 using control_engine::PointerEvent;
 using control_engine::PointerKind;
 using control_engine::PointerPhase;
@@ -415,10 +416,13 @@ public:
         const auto behavior = prop(ctx, "behavior");
         if (ev.phase == PointerPhase::down) {
             if (behavior == "toggle") {
-                return one(ctx.positions[0] > 0 ? 0 : 1);
+                auto out = one(ctx.positions[0] > 0 ? 0 : 1);
+                out.feel = Feel::toggle;
+                return out;
             }
             auto out = one(1);
             out.pulse = behavior == "trigger";
+            out.feel = Feel::press;
             return out;
         }
         if (ev.phase == PointerPhase::up && behavior == "momentary" && ctx.otherPointers == 0) {
@@ -446,7 +450,9 @@ public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& /*st*/) const override {
         if (ev.phase == PointerPhase::down) {
-            return one(1);
+            auto out = one(1);
+            out.feel = Feel::press;
+            return out;
         }
         if (ev.phase == PointerPhase::up && ctx.otherPointers == 0) {
             return one(0);

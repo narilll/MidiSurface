@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 
 namespace ms::control_engine {
@@ -35,6 +36,10 @@ struct PointerState {
     int key = -1;          // noteEvents: the key (unshifted note) this pointer holds; -1 none
 };
 
+// How an input event should feel under the finger (haptics), ordered by strength. The Engine
+// returns the strongest of an event from `Engine::pointer`; inbound MIDI and repeat never feel.
+enum class Feel : std::uint8_t { none, step, press, toggle };
+
 // A behaviour's answer: new positions by channel, and the trigger pulse.
 struct BehaviorOutput {
     std::array<std::optional<double>, 2> positions;
@@ -48,6 +53,7 @@ struct BehaviorOutput {
     bool toggleHold = false;    // keyboard: the HOLD cell was pressed (MIDI_SPEC.md §8.3)
     bool toggleRepeat = false;  // padGrid: the REPEAT cell was pressed
     bool nextRate = false;      // padGrid: the RATE cell was pressed (next rate, wraps)
+    Feel feel = Feel::none;     // button, pad or key press, toggle, octave/HOLD/RPT/RATE step
 };
 
 // Gestures → value changes and events, one implementation per control type (ARCHITECTURE.md §7.4).

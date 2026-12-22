@@ -17,6 +17,7 @@ namespace {
 using control_engine::BehaviorContext;
 using control_engine::BehaviorOutput;
 using control_engine::ControlBehavior;
+using control_engine::Feel;
 using control_engine::PointerEvent;
 using control_engine::PointerPhase;
 using control_engine::PointerState;
@@ -110,6 +111,7 @@ BehaviorOutput press(PointerState& st, int key) {
     st.key = key;
     BehaviorOutput out;
     out.note = static_cast<std::uint8_t>(key);
+    out.feel = Feel::press;
     return out;
 }
 
@@ -142,6 +144,7 @@ public:
                 st.ignore = true;
                 BehaviorOutput out;
                 out.toggleHold = true;
+                out.feel = Feel::step;
                 return out;
             }
             const auto key =
@@ -151,6 +154,7 @@ public:
                 BehaviorOutput out;
                 if (step != 0) {
                     out.octave = clampOctave(ctx, ctx.octave + step);
+                    out.feel = *out.octave != ctx.octave ? Feel::step : Feel::none;
                 }
                 return out;
             }
@@ -202,8 +206,12 @@ public:
             BehaviorOutput out;
             out.toggleRepeat = layout.repeat.contains(ev.position);
             out.nextRate = layout.rate.contains(ev.position);
+            if (out.toggleRepeat || out.nextRate) {
+                out.feel = Feel::step;
+            }
             if (step != 0) {
                 out.octave = clampOctave(ctx, ctx.octave + step);
+                out.feel = *out.octave != ctx.octave ? Feel::step : Feel::none;
             }
             return out;
         }
