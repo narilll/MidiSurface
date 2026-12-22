@@ -51,7 +51,7 @@ inline model::CcSpec cc(std::uint8_t controller) { return model::CcSpec{{}, cont
             model::LayoutVariantId{"default"}, "Default", 1024, 768, model::FitMode::contain, {}});
     }
     if (project.pages.empty()) {
-        project.pages.push_back(model::Page{model::PageId{"page-1"}, "Page 1", {}, {}});
+        project.pages.push_back(model::Page{model::PageId{"page-1"}, "Page 1", {}, {}, {}});
     }
     const auto variant = project.layoutVariants.front().id;
 

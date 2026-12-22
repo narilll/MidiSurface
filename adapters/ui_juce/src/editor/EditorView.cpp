@@ -18,6 +18,8 @@
 #include "ms/ui_juce/render/Render.h"
 #include "ms/ui_juce/settings/Settings.h"
 
+#include <juce_gui_extra/juce_gui_extra.h>
+
 #include <algorithm>
 #include <array>
 #include <functional>
@@ -56,7 +58,7 @@ public:
     }
 
     void paint(juce::Graphics& g) override {
-        renderScene(g, model_.scene());
+        renderScene(g, model_.scene(), &backdrop_);
         const auto& o = model_.overlay();
         const auto accent = col(theme_, "palette.amber.base");
         const auto selected = col(theme_, "color.state.selected");
@@ -192,6 +194,7 @@ private:
     std::function<void(juce::Point<int>)> contextMenu_;
     std::optional<juce::MouseEvent> pressed_;
     bool suppressUp_ = false;
+    BackdropCache backdrop_;
     juce::VBlankAttachment vblank_;
 };
 
@@ -361,6 +364,86 @@ private:
     bool chosen_;
 };
 
+// The page colour popup: a colour selector and a DEFAULT button. The colour is committed as one
+// edit when the popup closes (not on every drag step).
+class ColourPopup final : public juce::Component, private juce::ChangeListener {
+public:
+    ColourPopup(const design::ResolvedTheme& theme, juce::Colour initial,
+                std::function<void(const std::string&)> commit)
+        : selector_(juce::ColourSelector::showColourspace | juce::ColourSelector::showSliders, 4,
+                    0),
+          commit_(std::move(commit)) {
+        const int w = px(theme, "component.chrome.inspectorWidth");
+        const int h = px(theme, "component.chrome.inputHeight");
+        const int m = px(theme, "space.2");
+        selector_.setCurrentColour(initial, juce::dontSendNotification);
+        selector_.addChangeListener(this);
+        selector_.setBounds(0, 0, w, w);
+        addAndMakeVisible(selector_);
+        reset_.setButtonText("DEFAULT");
+        reset_.setBounds(m, w + m, w - (2 * m), h);
+        reset_.onClick = [this] {
+            changed_ = false;
+            commit_("");
+            if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) {
+                box->dismiss();
+            }
+        };
+        addAndMakeVisible(reset_);
+        setSize(w, w + h + (2 * m));
+    }
+    ~ColourPopup() override {
+        selector_.removeChangeListener(this);
+        if (changed_) {
+            commit_("#" + selector_.getCurrentColour().toDisplayString(false).toStdString());
+        }
+    }
+
+private:
+    void changeListenerCallback(juce::ChangeBroadcaster*) override { changed_ = true; }
+
+    juce::ColourSelector selector_;
+    juce::TextButton reset_;
+    std::function<void(const std::string&)> commit_;
+    bool changed_ = false;
+};
+
+// The page colour field: a well showing the colour (or "Default"); a tap opens the popup.
+class ColourWell : public juce::TextButton {
+public:
+    ColourWell(const design::ResolvedTheme& theme, const std::string& hex) : theme_(theme) {
+        if (hex.size() == 7) {
+            colour_ = toColour({channel(hex, 1), channel(hex, 3), channel(hex, 5), 255});
+            custom_ = true;
+        }
+        setTitle("Page colour");
+    }
+    static std::uint8_t channel(const std::string& hex, std::size_t at) {
+        return static_cast<std::uint8_t>(std::stoi(hex.substr(at, 2), nullptr, 16));
+    }
+    [[nodiscard]] juce::Colour colour() const {
+        return custom_ ? colour_ : col(theme_, "color.surface.base");
+    }
+    void paintButton(juce::Graphics& g, bool /*highlighted*/, bool /*down*/) override {
+        const auto r = getLocalBounds().toFloat().reduced(estyle::num(theme_, "stroke.hairline"));
+        g.setColour(colour());
+        g.fillRoundedRectangle(r, estyle::num(theme_, "radius.sm"));
+        g.setColour(col(theme_, "color.border.control"));
+        g.drawRoundedRectangle(r, estyle::num(theme_, "radius.sm"),
+                               estyle::num(theme_, "stroke.hairline"));
+        if (!custom_) {
+            g.setColour(col(theme_, "color.text.secondary"));
+            g.setFont(legendFont(theme_, "type.size.xs"));
+            g.drawText("DEFAULT", getLocalBounds(), juce::Justification::centred, false);
+        }
+    }
+
+private:
+    const design::ResolvedTheme& theme_;
+    juce::Colour colour_;
+    bool custom_ = false;
+};
+
 // Inspector fields and binding rows of the selection, rebuilt as a whole by the owner.
 class RightPanel final : public juce::Component {
 public:
@@ -375,6 +458,7 @@ public:
         std::function<void(juce::Component&)> connections;
         std::function<void(const std::string&)> error;  // "" clears
         std::function<void()> changed;                  // request a rebuild
+        std::function<void()> chooseImage;              // the page image file chooser
     };
     struct Content {
         std::string title;
@@ -418,6 +502,24 @@ public:
             if (f.key == "style.color") {
                 addSwatches(f, y);
                 continue;
+            }
+            if (!c.hasControl && f.key.starts_with("page.background.")) {
+                if (current == nullptr) {
+                    current = "PAGE";
+                    section(current, y);
+                }
+                if (f.key == "page.background.color") {
+                    addBackgroundColour(f, y);
+                    continue;
+                }
+                if (f.key == "page.background.image") {
+                    addBackgroundImage(f, y);
+                    continue;
+                }
+                if (f.key == "page.background.dim") {
+                    addDim(f, y);
+                    continue;
+                }
             }
             addField(f, y);
         }
@@ -724,6 +826,77 @@ private:
         }
     }
 
+    int labelWidth() const { return (width_ - (2 * px(theme_, "space.2"))) * 2 / 5; }
+
+    void addBackgroundColour(const Field& f, int& y) {
+        const int m = px(theme_, "space.2");
+        const int ih = px(theme_, "component.chrome.inputHeight");
+        label(f.label, {m, y, labelWidth(), ih}, "color.text.secondary");
+        auto& well =
+            *wells_.emplace_back(std::make_unique<ScrollSafe<ColourWell>>(theme_, f.value));
+        well.setBounds(m + labelWidth(), y, width_ - (2 * m) - labelWidth(), ih);
+        well.onClick = [this, &well, key = f.key] {
+            if (dead_) {
+                return;
+            }
+            // The popup outlives a rebuild of the panel, so it holds copies of the hooks.
+            auto popup = std::make_unique<ColourPopup>(
+                theme_, well.colour(),
+                [set = hooks_.setField, error = hooks_.error, changed = hooks_.changed,
+                 key](const std::string& v) {
+                    const auto r = set(key, v);
+                    error(r.ok() ? std::string{} : r.error().message);
+                    changed();
+                });
+            juce::CallOutBox::launchAsynchronously(std::move(popup), well.getScreenBounds(),
+                                                   nullptr);
+        };
+        addAndMakeVisible(well);
+        y += px(theme_, "component.chrome.rowHeight");
+    }
+
+    void addBackgroundImage(const Field& f, int& y) {
+        const int m = px(theme_, "space.2");
+        const int ih = px(theme_, "component.chrome.inputHeight");
+        const int g = px(theme_, "space.1");
+        label(f.label, {m, y, labelWidth(), ih}, "color.text.secondary");
+        auto r = juce::Rectangle<int>{m + labelWidth(), y, width_ - (2 * m) - labelWidth(), ih};
+        const bool has = f.value == "set";
+        const int half = (r.getWidth() - g) / 2;
+        button(juce::String::fromUTF8("CHOOSE\xE2\x80\xA6"), has ? r.removeFromLeft(half) : r,
+               [this] { hooks_.chooseImage(); });
+        if (has) {
+            r.removeFromLeft(g);
+            button("REMOVE", r, [this, key = f.key] { report(hooks_.setField(key, "")); });
+        }
+        y += px(theme_, "component.chrome.rowHeight");
+    }
+
+    // Dim 0-100 %: a slider committing when the drag ends.
+    void addDim(const Field& f, int& y) {
+        const int m = px(theme_, "space.2");
+        const int ih = px(theme_, "component.chrome.inputHeight");
+        label(f.label, {m, y, labelWidth(), ih}, "color.text.secondary");
+        auto& sl = *sliders_.emplace_back(std::make_unique<juce::Slider>(
+            juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight));
+        sl.setRange(0, 100, 1);
+        sl.setValue(std::stod(f.value), juce::dontSendNotification);
+        sl.setTextValueSuffix(" %");
+        sl.setColour(juce::Slider::trackColourId, col(theme_, "color.accent.default"));
+        sl.setColour(juce::Slider::thumbColourId, col(theme_, "color.text.primary"));
+        sl.setColour(juce::Slider::textBoxTextColourId, col(theme_, "color.text.primary"));
+        sl.setColour(juce::Slider::textBoxOutlineColourId,
+                     col(theme_, "color.surface.base").withAlpha(0.F));
+        sl.setBounds(m + labelWidth(), y, width_ - (2 * m) - labelWidth(), ih);
+        sl.onDragEnd = [this, &sl, key = f.key] {
+            if (!dead_) {
+                report(hooks_.setField(key, std::to_string(juce::roundToInt(sl.getValue()))));
+            }
+        };
+        addAndMakeVisible(sl);
+        y += px(theme_, "component.chrome.rowHeight");
+    }
+
     // The colour slots as swatches, seven to a row, the chosen one ringed; its name below.
     void addSwatches(const Field& f, int& y) {
         const int m = px(theme_, "space.2");
@@ -871,6 +1044,8 @@ private:
     std::vector<std::unique_ptr<juce::ComboBox>> combos_;
     std::vector<std::unique_ptr<juce::ToggleButton>> toggles_;
     std::vector<std::unique_ptr<juce::TextButton>> buttons_;
+    std::vector<std::unique_ptr<juce::Slider>> sliders_;
+    std::vector<std::unique_ptr<ColourWell>> wells_;
     std::vector<std::shared_ptr<Widgets>> widgets_;
     std::vector<std::pair<std::string, juce::Component*>> focusables_;
     std::vector<std::pair<int, juce::String>> sections_;
@@ -1248,6 +1423,69 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         }
     }
 
+    // ponytail: the stored image is capped at 2048 px on the long side and re-encoded at JPEG
+    // quality 0.85 (PNG with alpha stays PNG), about 0.3-1 MB per page; raise only if photos look
+    // soft on a 12.9" iPad, and move large images out of the project file if size matters.
+    static constexpr int kBackgroundLongSide = 2048;
+    static constexpr float kBackgroundJpegQuality = 0.85F;
+
+    void chooseBackgroundImage() {
+        chooser =
+            std::make_unique<juce::FileChooser>(juce::String::fromUTF8("Choose image\xE2\x80\xA6"),
+                                                juce::File(), "*.jpg;*.jpeg;*.png;*.heic");
+        chooser->launchAsync(
+            juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& fc) {
+                const auto url = fc.getURLResult();
+                if (url.isEmpty()) {
+                    return;
+                }
+                const auto encoded = encodeBackground(url);
+                const auto r = encoded.isEmpty()
+                                   ? foundation::Result<void>{foundation::Error{
+                                         foundation::ErrorCategory::validation,
+                                         "E_IMAGE",
+                                         "The image can't be read",
+                                         "",
+                                         {}}}
+                                   : inspector.set("page.background.image", encoded.toStdString());
+                lastError = r.ok() ? std::string{} : r.error().message;
+                triggerAsyncUpdate();
+            });
+    }
+
+    // Decoded, downscaled and re-encoded as base64; empty when JUCE cannot decode the file.
+    [[nodiscard]] juce::String encodeBackground(const juce::URL& url) const {
+        auto in = url.createInputStream(
+            juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress));
+        if (!in) {
+            return {};
+        }
+        juce::MemoryBlock bytes;
+        in->readIntoMemoryBlock(bytes);
+        auto image = juce::ImageFileFormat::loadFrom(bytes.getData(), bytes.getSize());
+        if (!image.isValid()) {
+            return {};
+        }
+        const int longSide = std::max(image.getWidth(), image.getHeight());
+        if (longSide > kBackgroundLongSide) {
+            const float k = static_cast<float>(kBackgroundLongSide) / static_cast<float>(longSide);
+            image = image.rescaled(
+                std::max(1, juce::roundToInt(static_cast<float>(image.getWidth()) * k)),
+                std::max(1, juce::roundToInt(static_cast<float>(image.getHeight()) * k)),
+                juce::Graphics::highResamplingQuality);
+        }
+        juce::MemoryOutputStream out;
+        if (image.hasAlphaChannel()) {
+            juce::PNGImageFormat().writeImageToStream(image, out);
+        } else {
+            juce::JPEGImageFormat jpeg;
+            jpeg.setQuality(kBackgroundJpegQuality);
+            jpeg.writeImageToStream(image, out);
+        }
+        return juce::Base64::toBase64(out.getData(), out.getDataSize());
+    }
+
     void closeProject() {
         view.grabKeyboardFocus();
         static_cast<void>(deps.facade.closeProject());  // a failure stays open with a notice
@@ -1382,6 +1620,7 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         };
         h.error = [this](const std::string& e) { lastError = e; };
         h.changed = [this] { triggerAsyncUpdate(); };
+        h.chooseImage = [this] { chooseBackgroundImage(); };
         shownLearn = bindings.learnView();
         const auto sel = canvasModel.selection();
         Shown now{canvasModel.selectedControls(),

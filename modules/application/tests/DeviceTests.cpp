@@ -147,7 +147,7 @@ TEST_CASE("application: values and page are restored on open", "[unit][applicati
     Rig rig;
     REQUIRE(rig.app->listProjects().ok());
     auto demo = rig.repo.projects.front();
-    demo.pages.push_back(model::Page{model::PageId{"page-2"}, "Page 2", {}, {}});
+    demo.pages.push_back(model::Page{model::PageId{"page-2"}, "Page 2", {}, {}, {}});
     rig.repo.projects.front() = demo;
     auto& state = rig.runtimeState.states[demo.id.value()];
     state.currentPage = "page-2";
@@ -255,7 +255,7 @@ TEST_CASE("application: the state is written on page switch, close and suspend",
     Rig rig;
     REQUIRE(rig.app->listProjects().ok());
     auto demo = rig.repo.projects.front();
-    demo.pages.push_back(model::Page{model::PageId{"page-2"}, "Page 2", {}, {}});
+    demo.pages.push_back(model::Page{model::PageId{"page-2"}, "Page 2", {}, {}, {}});
     REQUIRE(rig.app->openProjectFromMemory(demo, Mode::performance).ok());
     const auto saves = rig.runtimeState.saves;
     rig.app->setCurrentPage(1);

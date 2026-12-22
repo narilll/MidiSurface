@@ -226,7 +226,7 @@ model::Project createLiveSetTemplate(std::string name) {
         b.prefix = "p" + std::to_string(n + 1) + "-";
         fill(b);
         auto& page = project.pages.emplace_back(
-            model::Page{model::PageId{"page-" + std::to_string(++n)}, pageName, {}, {}});
+            model::Page{model::PageId{"page-" + std::to_string(++n)}, pageName, {}, {}, {}});
         model::PageLayout layout;
         for (auto& [c, placement] : b.items) {
             layout.placements.emplace_back(c.id, placement);

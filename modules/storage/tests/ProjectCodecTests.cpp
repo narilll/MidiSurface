@@ -400,3 +400,37 @@ TEST_CASE("storage: a note without `note` is the keyboard form and round trips",
     CHECK(ProjectCodec::encode(p.value(), types) == text);
     CHECK(ProjectCodec::decode(text, types).ok());
 }
+
+TEST_CASE("storage: a page background round-trips and is omitted when empty", "[unit][storage]") {
+    const auto types = testRegistry();
+    auto text = example("minimal.midisurface");
+    const std::string anchor = "      \"name\": \"Page 1\",\n";
+    const auto at = text.find(anchor);
+    REQUIRE(at != std::string::npos);
+    auto p = decodeStructural(text);
+    REQUIRE(p.ok());
+    CHECK(ProjectCodec::encode(p.value(), types).find("background") == std::string::npos);
+
+    auto bg = p.value();
+    bg.pages[0].background.color = "#112233";
+    bg.pages[0].background.image = std::make_shared<const std::string>("AAECAw==");
+    bg.pages[0].background.fit = model::BackgroundFit::contain;
+    bg.pages[0].background.dim = 0.75;
+    const auto encoded = ProjectCodec::encode(bg, types);
+    CHECK(encoded.find("\"background\": {") != std::string::npos);
+    const auto back = decodeStructural(encoded);
+    REQUIRE(back.ok());
+    CHECK(back.value() == bg);
+    CHECK(ProjectCodec::encode(back.value(), types) == encoded);  // canonical
+
+    // defaults are not written; a lower-case colour is written in upper case
+    bg.pages[0].background.image = nullptr;
+    bg.pages[0].background.fit = model::BackgroundFit::cover;
+    bg.pages[0].background.dim = 0.4;
+    bg.pages[0].background.color = "#abcdef";
+    const auto small = ProjectCodec::encode(bg, types);
+    CHECK(small.find("#ABCDEF") != std::string::npos);
+    const auto block = small.substr(small.find("\"background\""), 60);
+    CHECK(block.find("\"fit\"") == std::string::npos);
+    CHECK(block.find("\"dim\"") == std::string::npos);
+}

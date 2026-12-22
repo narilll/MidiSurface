@@ -251,3 +251,33 @@ TEST_CASE("editing: duplicate offsets a multi selection as one block", "[unit][e
     CHECK(*placementOf(out.pages[0], kVariant, ControlId{"knob-4"}) ==
           Placement{208, 18, 100, 100});
 }
+
+TEST_CASE("editing: setting a page background is validated and undoable", "[unit][editing]") {
+    const Project p = newProject("T");
+    PageBackground bg;
+    bg.color = "#aabbcc";
+    bg.image = std::make_shared<const std::string>("AAECAw==");
+    bg.dim = 0.6;
+    const auto out = SetPageBackgroundCommand(p.pages[0].id, bg).apply(p);
+    REQUIRE(out.ok());
+    CHECK(*out.value().pages[0].background.color == "#AABBCC");
+    CHECK(out.value().pages[0].background.dim == 0.6);
+    bg.color = "blue";
+    CHECK(SetPageBackgroundCommand(p.pages[0].id, bg).apply(p).error().code == "E_PATTERN");
+    bg.color = std::nullopt;
+    bg.dim = 1.5;
+    CHECK(SetPageBackgroundCommand(p.pages[0].id, bg).apply(p).error().code == "E_RANGE");
+    CHECK(SetPageBackgroundCommand(PageId{"nope"}, PageBackground{}).apply(p).error().code ==
+          "edit.unknown_page");
+
+    ms::registry::ControlTypeRegistry const types;
+    DocumentHistory h{p, types};
+    bg.dim = 0.5;
+    bg.color = "#112233";
+    REQUIRE(h.apply(SetPageBackgroundCommand{p.pages[0].id, bg}).ok());
+    CHECK_FALSE(h.current().pages[0].background.empty());
+    h.undo();
+    CHECK(h.current().pages[0].background.empty());
+    h.redo();
+    CHECK(*h.current().pages[0].background.color == "#112233");
+}

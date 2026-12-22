@@ -222,7 +222,7 @@ TEST_CASE("application: a page switch releases held pads", "[unit][application]"
     Rig rig;
     REQUIRE(rig.app->listProjects().ok());
     auto demo = rig.repo.projects.front();
-    demo.pages.push_back(model::Page{model::PageId{"page-2"}, "Page 2", {}, {}});
+    demo.pages.push_back(model::Page{model::PageId{"page-2"}, "Page 2", {}, {}, {}});
     REQUIRE(rig.app->openProjectFromMemory(demo, Mode::performance).ok());
     const model::ControlId pad{"drumPad-1"};
     rig.app->pointer(pad, rig.event(control_engine::PointerPhase::down, 10, 10));

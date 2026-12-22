@@ -1,5 +1,6 @@
 #include "ms/ui_juce/render/Render.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace ms::ui_juce {
@@ -122,8 +123,68 @@ void renderDrawList(juce::Graphics& g, const presentation::DrawList& list,
     }
 }
 
-void renderScene(juce::Graphics& g, const presentation::SurfaceScene& scene) {
+namespace {
+
+// The image placed in a canvas-sized layer by `fit`, then the dim overlay over the image only.
+juce::Image fitImage(const juce::Image& src, juce::Rectangle<int> canvas,
+                     const presentation::SceneBackdrop& backdrop) {
+    juce::Image layer(juce::Image::ARGB, canvas.getWidth(), canvas.getHeight(), true);
+    const auto box = layer.getBounds().toFloat();
+    const auto size = src.getBounds().toFloat();
+    juce::Rectangle<float> dest = box;
+    if (backdrop.fit != model::BackgroundFit::stretch) {
+        const float sx = box.getWidth() / size.getWidth();
+        const float sy = box.getHeight() / size.getHeight();
+        const float scale =
+            backdrop.fit == model::BackgroundFit::cover ? std::max(sx, sy) : std::min(sx, sy);
+        dest = size.withZeroOrigin()
+                   .transformedBy(juce::AffineTransform::scale(scale))
+                   .withCentre(box.getCentre());
+    }
+    juce::Graphics lg(layer);
+    lg.reduceClipRegion(layer.getBounds());
+    lg.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    lg.drawImage(src, dest, juce::RectanglePlacement::stretchToFit);
+    lg.setColour(toColour(backdrop.dimColour));
+    lg.fillRect(dest.getIntersection(box));
+    return layer;
+}
+
+}  // namespace
+
+void BackdropCache::paint(juce::Graphics& g, const presentation::SurfaceScene& scene) {
+    const auto& b = scene.backdrop;
+    if (b.image == nullptr) {
+        return;
+    }
+    if (b.image != source_) {  // decode once per distinct image
+        source_ = b.image;
+        decoded_ = {};
+        fitted_ = {};
+        juce::MemoryOutputStream bytes;
+        if (juce::Base64::convertFromBase64(bytes, juce::String(*b.image))) {
+            decoded_ = juce::ImageFileFormat::loadFrom(bytes.getData(), bytes.getDataSize());
+        }
+    }
+    const auto& cr = scene.layout.canvasRect;
+    const auto canvas = juce::Rectangle<float>{cr.x, cr.y, cr.width, cr.height}.toNearestInt();
+    if (!decoded_.isValid() || canvas.isEmpty()) {
+        return;
+    }
+    if (!fitted_.isValid() || canvas != fittedRect_ || !(b == fittedFor_)) {
+        fitted_ = fitImage(decoded_, canvas, b);
+        fittedRect_ = canvas;
+        fittedFor_ = b;
+    }
+    g.drawImageAt(fitted_, canvas.getX(), canvas.getY());
+}
+
+void renderScene(juce::Graphics& g, const presentation::SurfaceScene& scene,
+                 BackdropCache* backdrop) {
     g.fillAll(toColour(scene.background));
+    if (backdrop != nullptr) {
+        backdrop->paint(g, scene);
+    }
     for (const auto& control : scene.controls) {
         const juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(

@@ -90,11 +90,17 @@ inspectorCommand(const model::Project& project, const model::ControlId& control,
                  std::string_view value);
 
 // Inspector fields of the project (empty selection, UX-SEL-09): "project.name", "grid.size",
-// "grid.snap", "fit" (choices "contain", "stretch") of the first layout variant.
-[[nodiscard]] std::vector<InspectorModel::Field> projectFields(const model::Project& project);
-// The command that sets project field `key` to the text `value`.
+// "grid.snap", "fit" (choices "contain", "stretch") of the first layout variant, then the backdrop
+// of page `page`: "page.background.color" ("#RRGGBB" or ""), "page.background.image" ("" or
+// "set"), and with an image "page.background.fit" (cover, contain, stretch) and
+// "page.background.dim" (integer percent).
+[[nodiscard]] std::vector<InspectorModel::Field> projectFields(const model::Project& project,
+                                                               std::size_t page);
+// The command that sets project field `key` to the text `value`; "page.background.image" takes the
+// base64 text of the image, "" removes it.
 [[nodiscard]] foundation::Result<std::unique_ptr<editing::EditCommand>>
-projectCommand(const model::Project& project, std::string_view key, std::string_view value);
+projectCommand(const model::Project& project, std::size_t page, std::string_view key,
+               std::string_view value);
 // "Page n" with the smallest n >= 1 no page is named.
 [[nodiscard]] std::string newPageName(const model::Project& project);
 

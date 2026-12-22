@@ -3,6 +3,7 @@
 #include "ms/foundation/Id.h"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -163,11 +164,32 @@ struct PageLayout {
     friend bool operator==(const PageLayout&, const PageLayout&) = default;
 };
 
+enum class BackgroundFit : std::uint8_t { cover, contain, stretch };
+
+// Page backdrop (DATA_MODEL §3.5). `color` is "#RRGGBB"; `image` is the base64 of the encoded image
+// bytes, never decoded here. The image is shared and immutable so copies of a Project (history,
+// scene per frame) stay cheap and the renderer can key its decoded cache on the pointer.
+struct PageBackground {
+    static constexpr double kDefaultDim = 0.4;
+    std::optional<std::string> color;
+    std::shared_ptr<const std::string> image;  // null: none
+    BackgroundFit fit = BackgroundFit::cover;
+    double dim = kDefaultDim;  // 0..1, drawn over the image only
+
+    [[nodiscard]] bool empty() const { return !color && (image == nullptr || image->empty()); }
+    friend bool operator==(const PageBackground& a, const PageBackground& b) {
+        const bool sameImage = a.image == b.image ||
+                               (a.image != nullptr && b.image != nullptr && *a.image == *b.image);
+        return a.color == b.color && sameImage && a.fit == b.fit && a.dim == b.dim;
+    }
+};
+
 struct Page {
     PageId id;
     std::string name;
     std::vector<Control> controls;
     std::vector<std::pair<LayoutVariantId, PageLayout>> layouts;
+    PageBackground background;
     friend bool operator==(const Page&, const Page&) = default;
 };
 

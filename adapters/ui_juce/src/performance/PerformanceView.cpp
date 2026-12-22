@@ -49,6 +49,7 @@ struct PerformanceView::Impl {
     std::string shownStatus;
     std::optional<presentation::PerformanceSurfaceModel::Scribble> shownScribble;
     ActivityLamps lamps;
+    BackdropCache backdrop;
 
     int px(const char* token) const { return juce::roundToInt(deps.theme.number(token)); }
     juce::Colour col(const char* token) const { return toColour(deps.theme.colour(token)); }
@@ -299,7 +300,7 @@ void PerformanceView::paint(juce::Graphics& g) {
         const juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(impl_->surface);
         g.setOrigin(impl_->surface.getPosition());
-        renderScene(g, impl_->model.scene());
+        renderScene(g, impl_->model.scene(), &impl_->backdrop);
     }
     impl_->paintStripChrome(g);
 }

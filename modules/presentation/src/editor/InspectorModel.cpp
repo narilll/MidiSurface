@@ -55,7 +55,7 @@ std::vector<InspectorModel::Field> InspectorModel::fields() const {
         return {};
     }
     if (m.selection.empty()) {
-        return editor::projectFields(m.facade.project());
+        return editor::projectFields(m.facade.project(), m.facade.currentPage());
     }
     return editor::inspectorFields(m.facade.project(), m.selection.front(), m.types, m.theme);
 }
@@ -69,10 +69,11 @@ foundation::Result<void> InspectorModel::set(std::string_view key, std::string_v
                                  "",
                                  {}};
     }
-    auto command = m.selection.empty()
-                       ? editor::projectCommand(m.facade.project(), key, value)
-                       : editor::inspectorCommand(m.facade.project(), m.selection.front(), m.types,
-                                                  key, value);
+    auto command =
+        m.selection.empty()
+            ? editor::projectCommand(m.facade.project(), m.facade.currentPage(), key, value)
+            : editor::inspectorCommand(m.facade.project(), m.selection.front(), m.types, key,
+                                       value);
     if (!command.ok()) {
         return std::move(command).error();
     }

@@ -228,3 +228,22 @@ TEST_CASE("paint: an XY pad prints its axis bindings under the field", "[unit][p
     CHECK(text.find("\"X \xC2\xB7 CC31\" 11 medium mono #938E83 left") != std::string::npos);
     CHECK(text.find("\"Y \xC2\xB7 CC32\" 11 medium mono #938E83 right") != std::string::npos);
 }
+
+TEST_CASE("paint: a page background sets the colour and carries the image",
+          "[unit][presentation]") {
+    Project p = project({}, {});
+    Fixture const f;
+    CHECK(buildScene(f.request(p)).background == f.theme.colour("color.surface.base"));
+    CHECK(buildScene(f.request(p)).backdrop.image == nullptr);
+
+    p.pages[0].background.color = "#336699";
+    CHECK(buildScene(f.request(p)).background == ms::design::Rgba{0x33, 0x66, 0x99, 255});
+
+    p.pages[0].background.image = std::make_shared<const std::string>("AAECAw==");
+    p.pages[0].background.fit = BackgroundFit::stretch;
+    p.pages[0].background.dim = 0.5;
+    const auto scene = buildScene(f.request(p));
+    CHECK(scene.backdrop.image == p.pages[0].background.image);  // shared, not copied
+    CHECK(scene.backdrop.fit == BackgroundFit::stretch);
+    CHECK(scene.backdrop.dimColour.a == 128);
+}

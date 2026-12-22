@@ -86,7 +86,8 @@ model::Project createMixerTemplate(std::string name) {
         {control("fader-master", "fader", "Master", cc(62), "palette.white"), {928, 480, 80, 264}});
 
     project.pages.clear();
-    auto& page = project.pages.emplace_back(model::Page{model::PageId{"page-1"}, "Mixer", {}, {}});
+    auto& page =
+        project.pages.emplace_back(model::Page{model::PageId{"page-1"}, "Mixer", {}, {}, {}});
     model::PageLayout layout;
     for (const auto& [c, placement] : items) {
         layout.placements.emplace_back(c.id, placement);

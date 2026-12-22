@@ -157,6 +157,21 @@ private:
     std::string name_;
 };
 
+// Replaces the page's backdrop; colour "#RRGGBB" (E_PATTERN), dim 0-1 (E_RANGE).
+class SetPageBackgroundCommand final : public EditCommand {
+public:
+    SetPageBackgroundCommand(model::PageId page, model::PageBackground background);
+    [[nodiscard]] foundation::Result<model::Project>
+    apply(const model::Project& project) const override;
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return "edit.setPageBackground";
+    }
+
+private:
+    model::PageId page_;
+    model::PageBackground background_;
+};
+
 // Moves the page to `toIndex` (0-based, in the list after removal).
 class MovePageCommand final : public EditCommand {
 public:

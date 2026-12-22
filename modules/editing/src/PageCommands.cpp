@@ -1,6 +1,7 @@
 #include "ms/editing/Commands.h"
 
 #include <algorithm>
+#include <cctype>
 #include <utility>
 
 namespace ms::editing {
@@ -82,6 +83,37 @@ foundation::Result<model::Project> RenamePageCommand::apply(const model::Project
         return unknownPage(page_);
     }
     it->name = std::move(name).value();
+    return out;
+}
+
+SetPageBackgroundCommand::SetPageBackgroundCommand(model::PageId page,
+                                                   model::PageBackground background)
+    : page_(std::move(page)), background_(std::move(background)) {}
+foundation::Result<model::Project> SetPageBackgroundCommand::apply(const model::Project& p) const {
+    const auto isHex = [](const std::string& c) {
+        return c.size() == 7 && c[0] == '#' &&
+               std::all_of(c.begin() + 1, c.end(),
+                           [](unsigned char ch) { return std::isxdigit(ch) != 0; });
+    };
+    if (background_.color && !isHex(*background_.color)) {
+        return foundation::Error{
+            foundation::ErrorCategory::validation, "E_PATTERN", "colour must be #RRGGBB", "", {}};
+    }
+    if (!(background_.dim >= 0.0 && background_.dim <= 1.0)) {
+        return foundation::Error{
+            foundation::ErrorCategory::validation, "E_RANGE", "dim must be 0 to 1", "", {}};
+    }
+    model::Project out = p;
+    const auto it = findPage(out, page_);
+    if (it == out.pages.end()) {
+        return unknownPage(page_);
+    }
+    it->background = background_;
+    if (it->background.color) {  // canonical upper case
+        for (auto& ch : *it->background.color) {
+            ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        }
+    }
     return out;
 }
 

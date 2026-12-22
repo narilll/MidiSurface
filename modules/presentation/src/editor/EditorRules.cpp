@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <memory>
 #include <set>
 #include <string>
 #include <utility>
@@ -392,10 +393,37 @@ inspectorCommand(const model::Project& project, const model::ControlId& control,
         std::make_unique<editing::SetPropertyCommand>(control, std::string{key}, std::move(v))};
 }
 
-std::vector<Field> projectFields(const model::Project& project) {
+std::vector<Field> projectFields(const model::Project& project, std::size_t page) {
     std::vector<Field> out{{"project.name", "Name", Field::Kind::text, project.meta.name, {}}};
-    if (project.layoutVariants.empty()) {
+    std::vector<Field> pageOut;
+    if (page < project.pages.size()) {
+        const auto& bg = project.pages[page].background;
+        const bool image = bg.image != nullptr && !bg.image->empty();
+        pageOut.push_back(
+            {"page.background.color", "Colour", Field::Kind::text, bg.color.value_or(""), {}});
+        pageOut.push_back(
+            {"page.background.image", "Image", Field::Kind::text, image ? "set" : "", {}});
+        if (image) {
+            pageOut.push_back({"page.background.fit",
+                               "Image fit",
+                               Field::Kind::choice,
+                               bg.fit == model::BackgroundFit::contain   ? "contain"
+                               : bg.fit == model::BackgroundFit::stretch ? "stretch"
+                                                                         : "cover",
+                               {"cover", "contain", "stretch"}});
+            pageOut.push_back({"page.background.dim",
+                               "Dim",
+                               Field::Kind::integer,
+                               std::to_string(std::lround(bg.dim * 100.0)),
+                               {}});
+        }
+    }
+    const auto done = [&] {
+        out.insert(out.end(), pageOut.begin(), pageOut.end());
         return out;
+    };
+    if (project.layoutVariants.empty()) {
+        return done();
     }
     const auto& v = project.layoutVariants.front();
     out.push_back(
@@ -407,14 +435,48 @@ std::vector<Field> projectFields(const model::Project& project) {
                    Field::Kind::choice,
                    v.fit == model::FitMode::contain ? "contain" : "stretch",
                    {"contain", "stretch"}});
-    return out;
+    return done();
 }
 
 foundation::Result<std::unique_ptr<editing::EditCommand>>
-projectCommand(const model::Project& project, std::string_view key, std::string_view value) {
+projectCommand(const model::Project& project, std::size_t page, std::string_view key,
+               std::string_view value) {
     if (key == "project.name") {
         return std::unique_ptr<editing::EditCommand>(
             std::make_unique<editing::RenameProjectCommand>(trimmed(value)));
+    }
+    if (key.starts_with("page.background.")) {
+        if (page >= project.pages.size()) {
+            return invalid("E_REF_PAGE", "no current page", std::string{key});
+        }
+        auto bg = project.pages[page].background;
+        const auto text = trimmed(value);
+        if (key == "page.background.color") {
+            bg.color = text.empty() ? std::nullopt : std::optional<std::string>(text);
+        } else if (key == "page.background.image") {
+            bg.image = value.empty() ? nullptr : std::make_shared<const std::string>(value);
+        } else if (key == "page.background.fit") {
+            if (text != "cover" && text != "contain" && text != "stretch") {
+                return invalid("E_ENUM", "Must be cover, contain or stretch", std::string{key});
+            }
+            bg.fit = text == "contain"   ? model::BackgroundFit::contain
+                     : text == "stretch" ? model::BackgroundFit::stretch
+                                         : model::BackgroundFit::cover;
+        } else if (key == "page.background.dim") {
+            const auto percent = parseRowInteger(value, key);
+            if (!percent.ok()) {
+                return percent.error();
+            }
+            if (percent.value() < 0 || percent.value() > 100) {
+                return invalid("E_RANGE", "Dim is 0 to 100", std::string{key});
+            }
+            bg.dim = static_cast<double>(percent.value()) / 100.0;
+        } else {
+            return invalid("E_UNKNOWN_KEY", "unknown page field", std::string{key});
+        }
+        return std::unique_ptr<editing::EditCommand>(
+            std::make_unique<editing::SetPageBackgroundCommand>(project.pages[page].id,
+                                                                std::move(bg)));
     }
     if (project.layoutVariants.empty()) {
         return invalid("E_UNKNOWN_KEY", "project has no layout variant", std::string{key});

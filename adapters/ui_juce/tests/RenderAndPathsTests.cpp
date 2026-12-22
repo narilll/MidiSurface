@@ -40,6 +40,41 @@ TEST_CASE("adapter: renderScene draws a knob scene into an image", "[adapter][ui
     CHECK(image.getPixelAt(50, 20) != ui_juce::toColour(background));
 }
 
+TEST_CASE("adapter: the backdrop image is fitted, dimmed and drawn under the controls",
+          "[adapter][ui_juce]") {
+    const juce::ScopedJuceInitialiser_GUI juceInit;
+    // A 4x2 solid red PNG, base64-encoded the way the editor stores it.
+    juce::Image red(juce::Image::RGB, 4, 2, true);
+    {
+        juce::Graphics g(red);
+        g.fillAll(juce::Colour(255, 0, 0));
+    }
+    juce::MemoryOutputStream png;
+    juce::PNGImageFormat().writeImageToStream(red, png);
+
+    SurfaceScene scene;
+    scene.background = {0, 0, 255, 255};
+    scene.layout.canvasRect = {0, 0, 100, 100};
+    scene.backdrop.image = std::make_shared<const std::string>(
+        juce::Base64::toBase64(png.getData(), png.getDataSize()).toStdString());
+    scene.backdrop.dimColour = {0, 0, 0, 0};
+    ui_juce::BackdropCache cache;
+    const auto draw = [&] {
+        juce::Image image(juce::Image::ARGB, 100, 100, true);
+        juce::Graphics g(image);
+        ui_juce::renderScene(g, scene, &cache);
+        return image;
+    };
+    scene.backdrop.fit = model::BackgroundFit::cover;
+    CHECK(draw().getPixelAt(50, 5) == juce::Colour(255, 0, 0));  // covers the whole canvas
+    scene.backdrop.fit = model::BackgroundFit::contain;
+    const auto contained = draw();  // 100x50 centred: bands above and below show the colour
+    CHECK(contained.getPixelAt(50, 50) == juce::Colour(255, 0, 0));
+    CHECK(contained.getPixelAt(50, 5) == juce::Colour(0, 0, 255));
+    scene.backdrop.dimColour = {0, 0, 0, 255};
+    CHECK(draw().getPixelAt(50, 50) == juce::Colour(0, 0, 0));
+}
+
 TEST_CASE("adapter: JuceAppPaths directories exist after construction", "[adapter][ui_juce]") {
     const ui_juce::JuceAppPaths paths;
     for (const auto& dir : {paths.projectsDirectory(), paths.stateDirectory(),

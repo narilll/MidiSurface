@@ -274,6 +274,8 @@ Toolbar buttons show a tooltip after 500 ms of pointer hover: action name plus s
 | UX-SEL-07 | ⌘A selects all controls of the scope. Tab / ⇧Tab replaces the selection with the next / previous control of the scope in draw order (wrapping). |
 | UX-SEL-08 | The selection is cleared on page switch, on entering Performance Mode and when its controls are deleted. After undo or redo the selection becomes the controls the command changed that exist in the resulting document. |
 | UX-SEL-09 | The inspector always shows the selection (section 5.9); an empty selection shows the Project view. |
+| UX-SEL-11 | The Project view ends with a PAGE section for the current page: Colour (a well opening a colour selector, committed when it closes, with DEFAULT to clear), Image (CHOOSE… opens the Files picker for jpg, jpeg, png, heic; REMOVE), and, with an image, Image fit (cover, contain, stretch) and Dim 0–100 % (committed when the drag ends). Every change is one undoable edit. |
+| UX-PERF-30 | A page's backdrop is drawn in Performance and Edit Mode alike: the page colour (else the base surface) over the whole surface, then the image fitted to the layout canvas rectangle, then the dim overlay over the image, then the controls. The image is decoded once and kept pre-fitted at canvas size. |
 | UX-SEL-10 | **Selection bar.** While a selection exists and no marquee is drawn, a floating bar sits `space.2` above the selection's bounding box, centred on it (below it when there is no room above), kept inside the canvas: Duplicate, Learn (single selection only), Delete. It follows the selection every frame. |
 
 ### 5.4 Gesture state machine

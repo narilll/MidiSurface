@@ -1100,7 +1100,9 @@ TEST_CASE("editor: inspector shows project fields, one control, or a count", "[u
     InspectorModel inspector{s.facade, s.types, s.theme};
     CHECK(inspector.title() == "Project");
     const auto fields = inspector.fields();
-    REQUIRE(fields.size() == 4);
+    REQUIRE(fields.size() == 6);  // name, grid, snap, fit, then the page's colour and image
+    CHECK(fields[4].key == "page.background.color");
+    CHECK(fields[5].key == "page.background.image");
     CHECK(fields[0] == InspectorModel::Field{"project.name", "Name", Kind::text, "Test", {}});
     CHECK(fields[1] == InspectorModel::Field{"grid.size", "Grid size", Kind::integer, "8", {}});
     CHECK(fields[2] ==
@@ -1174,4 +1176,28 @@ TEST_CASE("editor: learn waits for MIDI with an input connected", "[unit]") {
     bindings.setSelection(kKnob1);
     REQUIRE(bindings.learn(std::nullopt).ok());
     CHECK(bindings.learnView().text == "Waiting for MIDI\u2026");
+}
+
+TEST_CASE("editor: page background fields and edits through the inspector", "[unit]") {
+    Session s;
+    InspectorModel inspector{s.facade, s.types, s.theme};
+    REQUIRE(field(inspector.fields(), "page.background.color") != nullptr);
+    CHECK(field(inspector.fields(), "page.background.color")->value.empty());
+    CHECK(field(inspector.fields(), "page.background.fit") == nullptr);  // only with an image
+    REQUIRE(inspector.set("page.background.color", "#336699").ok());
+    REQUIRE(inspector.set("page.background.image", "AAECAw==").ok());
+    CHECK(field(inspector.fields(), "page.background.image")->value == "set");
+    REQUIRE(inspector.set("page.background.fit", "contain").ok());
+    REQUIRE(inspector.set("page.background.dim", "25").ok());
+    const auto& bg = s.facade.project().pages.front().background;
+    CHECK(*bg.color == "#336699");
+    CHECK(bg.fit == model::BackgroundFit::contain);
+    CHECK(bg.dim == 0.25);
+    CHECK(field(inspector.fields(), "page.background.dim")->value == "25");
+    CHECK(inspector.set("page.background.dim", "101").error().code == "E_RANGE");
+    CHECK(inspector.set("page.background.fit", "tile").error().code == "E_ENUM");
+    s.facade.undo();  // the dim edit alone
+    CHECK(s.facade.project().pages.front().background.dim == 0.4);
+    REQUIRE(inspector.set("page.background.image", "").ok());
+    CHECK(field(inspector.fields(), "page.background.image")->value.empty());
 }

@@ -212,3 +212,21 @@ TEST_CASE("storage: optional message kinds, directions, styles and fits survive 
     REQUIRE(again.ok());
     CHECK(ProjectCodec::encode(again.value(), types()) == text);
 }
+
+TEST_CASE("storage: page background validation", "[unit][storage]") {
+    const auto with = [](const std::string& body) {
+        return replaced(kMinimal, "      \"name\": \"Page 1\",\n",
+                        "      \"name\": \"Page 1\",\n      \"background\": {" + body + "},\n");
+    };
+    CHECK(codes(with("\"color\": \"#102030\", \"image\": \"AAECAw==\", \"fit\": \"stretch\", "
+                     "\"dim\": 1"))
+              .empty());
+    CHECK(has(with("\"color\": \"red\""), "E_LENGTH"));
+    CHECK(has(with("\"color\": \"#12345G\""), "E_PATTERN"));
+    CHECK(has(with("\"image\": \"not base64!\""), "E_PATTERN"));
+    CHECK(has(with("\"image\": \"AAE\""), "E_PATTERN"));
+    CHECK(has(with("\"fit\": \"tile\""), "E_ENUM"));
+    CHECK(has(with("\"dim\": 1.5"), "E_RANGE"));
+    CHECK(has(with("\"dim\": \"x\""), "E_TYPE"));
+    CHECK(has(with("\"blur\": 3"), "E_UNKNOWN_KEY"));
+}

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <string_view>
@@ -171,6 +172,19 @@ SurfaceScene buildScene(const SceneRequest& request) {
     scene.background = theme.colour("color.surface.base");
     if (request.page >= project.pages.size() || project.layoutVariants.empty()) {
         return scene;
+    }
+    const auto& bg = project.pages[request.page].background;
+    if (bg.color && bg.color->size() == 7) {  // "#RRGGBB", validated on load and in the command
+        const auto channel = [&](std::size_t at) {
+            return static_cast<std::uint8_t>(std::stoi(bg.color->substr(at, 2), nullptr, 16));
+        };
+        scene.background = {channel(1), channel(3), channel(5), 255};
+    }
+    if (bg.image != nullptr && !bg.image->empty()) {
+        scene.backdrop.image = bg.image;
+        scene.backdrop.fit = bg.fit;
+        scene.backdrop.dimColour = theme.colour("color.surface.sunken");
+        scene.backdrop.dimColour.a = static_cast<std::uint8_t>(std::lround(bg.dim * 255.0));
     }
     scene.layout = layout::resolvePage(project, request.page, project.layoutVariants.front().id,
                                        request.viewport);

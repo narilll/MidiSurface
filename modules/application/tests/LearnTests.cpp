@@ -207,7 +207,7 @@ TEST_CASE("learn: cancel, page switch, performance and close cancel it",
     Rig rig;
     REQUIRE(rig.app->listProjects().ok());
     auto project = rig.repo.projects.front();
-    model::Page second{model::PageId{"page-2"}, "Page 2", {}, project.pages.front().layouts};
+    model::Page second{model::PageId{"page-2"}, "Page 2", {}, project.pages.front().layouts, {}};
     for (auto& layout : second.layouts) {
         layout.second.placements.clear();
     }

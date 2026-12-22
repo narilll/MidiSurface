@@ -13,6 +13,7 @@
 #include <bitset>
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -36,9 +37,19 @@ struct ControlVisual {
     friend bool operator==(const ControlVisual&, const ControlVisual&) = default;
 };
 
+// The page image (DATA_MODEL §3.5), drawn in layout.canvasRect over `background`; the renderer
+// decodes it once per distinct pointer. `dimColour` carries the overlay's alpha.
+struct SceneBackdrop {
+    std::shared_ptr<const std::string> image;  // null: no image
+    model::BackgroundFit fit = model::BackgroundFit::cover;
+    design::Rgba dimColour;
+    friend bool operator==(const SceneBackdrop&, const SceneBackdrop&) = default;
+};
+
 struct SurfaceScene {
     layout::ResolvedLayout layout;
-    design::Rgba background;
+    design::Rgba background;  // the page's colour, else color.surface.base
+    SceneBackdrop backdrop;
     std::vector<ControlVisual> controls;  // draw order
     // Draw lists are in control pt times drawScale = viewport pt (SceneRequest::scaleDrawing).
     float drawScale = 1;

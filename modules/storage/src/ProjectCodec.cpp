@@ -8,10 +8,12 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -453,9 +455,65 @@ model::PageLayout readPageLayout(Ctx& c, const J& l, const std::string& path) {
     return out;
 }
 
+// Standard base64 (RFC 4648, padded); the model keeps the string undecoded.
+bool isBase64(const std::string& s) {
+    if (s.size() % 4 != 0) {
+        return false;
+    }
+    std::size_t pad = 0;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const char ch = s[i];
+        if (ch == '=') {
+            ++pad;
+        } else if (pad > 0 ||
+                   !(std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '+' || ch == '/')) {
+            return false;
+        }
+    }
+    return pad <= 2;
+}
+
+constexpr std::size_t kMaxBackgroundImage = 8U * 1024U * 1024U;  // base64 characters
+
+model::PageBackground readBackground(Ctx& c, const J& j, const std::string& path) {
+    model::PageBackground out;
+    closed(c, j, path, {"color", "image", "fit", "dim"});
+    if (const auto col = stringAt(c, j, "color", path, false, 7, 7)) {
+        const bool hex = (*col)[0] == '#' &&
+                         std::all_of(col->begin() + 1, col->end(),
+                                     [](unsigned char ch) { return std::isxdigit(ch) != 0; });
+        if (!hex) {
+            c.err("E_PATTERN", sub(path, "color"), "colour must match ^#[0-9A-Fa-f]{6}$");
+        }
+        out.color = *col;
+    }
+    if (const auto img = stringAt(c, j, "image", path, false, 4, kMaxBackgroundImage)) {
+        if (!isBase64(*img)) {
+            c.err("E_PATTERN", sub(path, "image"), "image must be base64");
+        }
+        out.image = std::make_shared<const std::string>(*img);
+    }
+    if (const auto f = enumAt(c, j, "fit", path, false, {"cover", "contain", "stretch"})) {
+        out.fit = *f == "contain"   ? model::BackgroundFit::contain
+                  : *f == "stretch" ? model::BackgroundFit::stretch
+                                    : model::BackgroundFit::cover;
+    }
+    if (const J* d = find(c, j, "dim", path, false)) {
+        if (!d->is_number()) {
+            c.err("E_TYPE", sub(path, "dim"),
+                  std::string("expected a number, got ") + typeName(*d));
+        } else if (d->get<double>() < 0.0 || d->get<double>() > 1.0) {
+            c.err("E_RANGE", sub(path, "dim"), "must be 0 to 1");
+        } else {
+            out.dim = d->get<double>();
+        }
+    }
+    return out;
+}
+
 model::Page readPage(Ctx& c, const J& j, const std::string& path) {
     model::Page out;
-    closed(c, j, path, {"id", "name", "controls", "layouts"});
+    closed(c, j, path, {"id", "name", "controls", "layouts", "background"});
     if (const auto id = idAt(c, j, "id", path, true)) {
         out.id = model::PageId(*id);
     }
@@ -484,6 +542,9 @@ model::Page readPage(Ctx& c, const J& j, const std::string& path) {
             out.layouts.emplace_back(model::LayoutVariantId(it.key()),
                                      readPageLayout(c, it.value(), sub(lp, it.key())));
         }
+    }
+    if (const J* b = objectAt(c, j, "background", path, false)) {
+        out.background = readBackground(c, *b, sub(path, "background"));
     }
     return out;
 }
@@ -960,6 +1021,27 @@ std::string ProjectCodec::encode(const model::Project& p,
             layouts[vid.value()] = std::move(lj);
         }
         pj["layouts"] = std::move(layouts);
+        if (!pg.background.empty()) {
+            J bj = J::object();
+            if (pg.background.color) {
+                std::string upper = *pg.background.color;  // canonical: upper case
+                std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char ch) {
+                    return static_cast<char>(std::toupper(ch));
+                });
+                bj["color"] = std::move(upper);
+            }
+            if (pg.background.image != nullptr && !pg.background.image->empty()) {
+                bj["image"] = *pg.background.image;
+            }
+            if (pg.background.fit != model::BackgroundFit::cover) {
+                bj["fit"] =
+                    pg.background.fit == model::BackgroundFit::contain ? "contain" : "stretch";
+            }
+            if (pg.background.dim != model::PageBackground::kDefaultDim) {
+                bj["dim"] = pg.background.dim;
+            }
+            pj["background"] = std::move(bj);
+        }
         pages.push_back(std::move(pj));
     }
     o["pages"] = std::move(pages);
