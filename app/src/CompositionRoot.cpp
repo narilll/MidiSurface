@@ -1,5 +1,6 @@
 #include "ms/app/CompositionRoot.h"
 
+#include "BundledTypefaces.h"
 #include "LibrarySync.h"
 #include "MainWindow.h"
 
@@ -28,27 +29,7 @@
 
 #include <juce_core/juce_core.h>
 
-#include <MsFonts.h>
-
 namespace ms::app {
-
-namespace {
-
-juce::Typeface::Ptr face(const char* data, int size) {
-    return juce::Typeface::createSystemTypefaceFor(data, static_cast<std::size_t>(size));
-}
-
-// The bundled faces (ADR-20), embedded from app/resources/fonts by juce_add_binary_data.
-ui_juce::Typefaces bundledTypefaces() {
-    return {
-        face(MsFonts::BarlowSemiCondensedMedium_ttf, MsFonts::BarlowSemiCondensedMedium_ttfSize),
-        face(MsFonts::BarlowSemiCondensedSemiBold_ttf,
-             MsFonts::BarlowSemiCondensedSemiBold_ttfSize),
-        face(MsFonts::JetBrainsMonoMedium_ttf, MsFonts::JetBrainsMonoMedium_ttfSize),
-        face(MsFonts::JetBrainsMonoBold_ttf, MsFonts::JetBrainsMonoBold_ttfSize)};
-}
-
-}  // namespace
 
 // Member order is the construction order of ARCHITECTURE.md §5.19; destruction runs in reverse
 // (window first, then the facade it observes, then the ports).

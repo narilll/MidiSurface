@@ -1,8 +1,7 @@
 #include "MainWindow.h"
 
-#include "ms/ui_juce/editor/EditorView.h"
-#include "ms/ui_juce/library/LibraryView.h"
-#include "ms/ui_juce/performance/PerformanceView.h"
+#include "ModeRoot.h"
+
 #include "ms/ui_juce/render/Render.h"
 
 #include <utility>
@@ -16,11 +15,10 @@ MainWindow::MainWindow(ui_juce::UiDeps deps, ui_juce::Typefaces faces)
       deps_(deps), look_(deps.theme, std::move(faces)) {
     juce::LookAndFeel::setDefaultLookAndFeel(&look_);
     setUsingNativeTitleBar(true);
-    auto root = std::make_unique<Root>(deps_);
+    auto root = std::make_unique<ModeRoot>(deps_);
     root_ = root.get();
     root_->setSize(1024, 768);
     setContentOwned(root.release(), true);
-    showMode();
 #if JUCE_IOS
     setFullScreen(true);
 #else
@@ -30,17 +28,11 @@ MainWindow::MainWindow(ui_juce::UiDeps deps, ui_juce::Typefaces faces)
 #if JUCE_DEBUG
     debugStart();
 #endif
-    changed_ = deps.facade.changed.connect([this] {
-        if (deps_.facade.mode() != shownMode_) {
-            triggerAsyncUpdate();
-        }
-    });
     startTimerHz(10);
 }
 
 MainWindow::~MainWindow() {
     stopTimer();
-    cancelPendingUpdate();
     clearContentComponent();
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
@@ -147,96 +139,11 @@ void MainWindow::libraryChanged() {
     }
 }
 
-void MainWindow::handleAsyncUpdate() {
-    if (deps_.facade.mode() != shownMode_) {
-        showMode();
-    }
-}
-
 void MainWindow::timerCallback() {
     auto& facade = deps_.facade;
     if (facade.mode() == application::Mode::library) {
         facade.frame();  // the views call frame() in edit and performance
     }
-}
-
-void MainWindow::showMode() {
-    shownMode_ = deps_.facade.mode();
-    std::unique_ptr<juce::Component> view;
-    switch (shownMode_) {
-    case application::Mode::library:
-        view = std::make_unique<ui_juce::LibraryView>(deps_);
-        break;
-    case application::Mode::edit:
-        view = std::make_unique<ui_juce::EditorView>(deps_);
-        break;
-    case application::Mode::performance:
-        view = std::make_unique<ui_juce::PerformanceView>(deps_);
-        break;
-    }
-    auto* shown = view.get();
-    root_->setView(std::move(view));
-    if (isShowing()) {
-        shown->grabKeyboardFocus();  // the editor's shortcuts work without a first click
-    }
-}
-
-MainWindow::Root::Root(ui_juce::UiDeps deps) : overlay_(deps) { addAndMakeVisible(overlay_); }
-
-void MainWindow::Root::setView(std::unique_ptr<juce::Component> view) {
-    view_ = std::move(view);
-    addAndMakeVisible(*view_);
-    overlay_.toFront(false);
-    resized();
-}
-
-void MainWindow::Root::reloadLibrary() {
-    if (auto* library = dynamic_cast<ui_juce::LibraryView*>(view_.get())) {
-        library->reload();
-    }
-}
-
-void MainWindow::Root::debugKey(const juce::KeyPress& key) {
-    if (view_ != nullptr) {
-        view_->keyPressed(key);
-    }
-}
-
-void MainWindow::Root::debugTap(juce::Point<float> p) {
-    auto* target = getComponentAt(p.toInt());
-    if (target == nullptr) {
-        return;
-    }
-    const auto local = target->getLocalPoint(this, p);
-    const auto now = juce::Time::getCurrentTime();
-    const juce::MouseEvent e{juce::Desktop::getInstance().getMainMouseSource(),
-                             local,
-                             {},
-                             juce::MouseInputSource::defaultPressure,
-                             juce::MouseInputSource::defaultOrientation,
-                             juce::MouseInputSource::defaultRotation,
-                             juce::MouseInputSource::defaultTiltX,
-                             juce::MouseInputSource::defaultTiltY,
-                             target,
-                             target,
-                             now,
-                             local,
-                             now,
-                             1,
-                             false};
-    target->mouseDown(e);
-    target->mouseUp(e);
-}
-
-void MainWindow::Root::resized() {
-    // Set explicitly as well: an inset change keeps the bounds, so setBounds alone would not
-    // lay the views out again.
-    if (view_ != nullptr) {
-        view_->setBounds(getLocalBounds());
-        view_->resized();
-    }
-    overlay_.setBounds(getLocalBounds());
-    overlay_.repaint();
 }
 
 }  // namespace ms::app
