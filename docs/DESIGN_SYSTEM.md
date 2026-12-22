@@ -736,6 +736,16 @@ In the tables of §11, `mix(a, b, t)` is `a` at t = 0 and `b` at t = 1, that is 
 | Non-hue cue | Luminance (dim ↔ bright) |
 | Tokens | `palette.*`, `color.text.primary`, `radius.md`, `component.padGrid.*` |
 
+### 11.7b Haptic feel — fast track
+
+Where the app has a Taptic Engine (iPhone) a pointer event plays one `Feel`, ordered by strength (`control_engine::Feel`); no token, nothing is drawn.
+
+| Feel | iOS generator | When |
+|---|---|---|
+| `press` | `UIImpactFeedbackGenerator` light | down of a momentary or trigger button, a drum pad hit, a key or pad note-on, a glissando onto a new key |
+| `toggle` | `UIImpactFeedbackGenerator` medium | down of a toggle button, both directions |
+| `step` | `UISelectionFeedbackGenerator` | − / + when the shift changed, HOLD, RPT, RATE, a tap that unlatches a key, a continuous channel crossing or landing on its default inside (0, 1), reaching 0 or 1 from inside |
+
 ### 11.8 `valueDisplay` — V1
 
 | Aspect | Specification |

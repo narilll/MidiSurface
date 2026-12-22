@@ -846,7 +846,7 @@ One file per device: `<settings directory>/settings.json`. The settings director
       }
     }
   },
-  "preferences": { "networkSessionEnabled": false }
+  "preferences": { "networkSessionEnabled": false, "haptics": true, "repeatTempo": 120 }
 }
 ```
 
@@ -860,6 +860,8 @@ One file per device: `<settings directory>/settings.json`. The settings director
 | `preferences` | object | yes | Application preferences; the keys below (UI_UX_SPEC.md §9.4). It is optional and takes its default when absent; any other key makes the file invalid. New keys are added only with a settings `schemaVersion` bump. | MVP |
 | `preferences.seededProjects` | array of strings | no (absent: not recorded yet) | Ids of the built-in projects already seeded into the library (`"midi-mixer"`, `"live-set"`; UX-LIB-18); each is seeded once ever, so a deleted one does not return. Absent: a library that has projects counts as having `"midi-mixer"`. Fast track. | MVP |
 | `preferences.networkSessionEnabled` | boolean | no (default `false`) | The network MIDI session is enabled at launch and re-asserted on resume. Ignored on platforms where the network session is unavailable; the value is kept. | MVP |
+| `preferences.haptics` | boolean | no (default `true`) | Haptic feedback on (iPhone only; the Settings switch is shown where the port is available). Fast track (perform round 2). | MVP |
+| `preferences.repeatTempo` | integer | no (default `120`) | Tempo in BPM of the drum-grid beat repeat when no MIDI clock arrives; the facade clamps to 20–300. Fast track (perform round 2). | MVP |
 
 **All devices** is the endpoint ref `{ "identifier": "*", "name": "All devices" }` (MIDI_SPEC.md §12.6); in `projects.<id>.ports` a `null` still means None. The schema is unchanged (no new key, `schemaVersion` stays 1, no migration): an older build reads the ref as an endpoint that is never listed. The last network peer (MIDI_SPEC.md §12.7) is not part of this file; the Apple adapter keeps it in the platform's user defaults.
 
@@ -1131,7 +1133,7 @@ DeviceSettings   { EndpointPair defaultEndpoints; Map<ProjectId, ProjectPortMap>
 EndpointPair     { std::optional<StoredEndpointRef> input, output; }
 StoredEndpointRef{ std::string identifier, name; }        // opaque data; storage never interprets it
 ProjectPortMap   { Map<LogicalPortId, EndpointPair> ports; }
-Preferences      { bool networkSessionEnabled = false; }
+Preferences      { bool networkSessionEnabled = false; std::optional<bool> haptics; std::optional<int> repeatTempo; }
 SettingsStore    { load() -> Result<DeviceSettings>; save(const DeviceSettings&) -> Result<void>; }  // io-worker, atomic
 ```
 

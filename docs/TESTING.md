@@ -763,11 +763,15 @@ Every scenario starts from a build of the commit under test installed on the dev
 - **Steps:** 1. Hold four keys on a keyboard control. 2. On the Mac, focus and adjust controls with the keyboard in Performance Mode. 3. Rotate and resize between device classes. 4. Switch projects from the Performance menu. 5. Recall a preset.
 - **Expected:** all held keys sound and release independently; keyboard focus works; the matching variant is shown; the other project opens in Performance Mode; preset values are sent as gestures.
 
+### Fast-track haptics scenarios H1–H4
+Not DT-numbered; run on an iPhone (and once on an iPad) from `docs/device-tests/2026-12-22-iphone.md`: ticks on pads, keys, toggles, octave/HOLD/RPT/RATE buttons, the default detent and end stops of faders and knobs; silent with "Haptic feedback" off and with iOS System Haptics off; no switch and no feel on an iPad.
+
 ---
 
 ## 15. Release acceptance
 
 A requirement is verified when the evidence named by its `Verification` value exists (section 4). A release is accepted when every requirement of the release is verified, every gate passes on the owner's devices or its documented fallback is in place, and every device scenario of the release passes.
+
 
 ### 15.1 MVP checklist
 

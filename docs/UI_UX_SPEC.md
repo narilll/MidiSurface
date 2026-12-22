@@ -730,6 +730,10 @@ Global panels open modally over the Library or Edit Mode. Connections is a sheet
 |   Input   [ IAC Driver Bus 1                        v ]    |
 |   Output  [ IAC Driver Bus 1                        v ]    |
 |------------------------------------------------------------|
+| PERFORMANCE                                                |
+|   [x] Haptic feedback              (iPhone only)           |
+|   Repeat tempo   [ − ]  120 BPM  [ + ]                     |
+|------------------------------------------------------------|
 | ABOUT                                                      |
 |   MidiSurface 1.0 (build 42) · project format 1            |
 |   Open-source licences                              [ > ]  |
@@ -740,6 +744,7 @@ Global panels open modally over the Library or Edit Mode. Connections is a sheet
 |---|---|
 | UX-SET-01 | Default endpoints edit `defaultEndpoints.input` and `.output` (DATA_MODEL.md §9.2) with the menus of UX-CONN-02 without "None": a `null` default is shown and stored as "All devices" (MIDI_SPEC.md §12.6); written immediately. |
 | UX-SET-02 | About shows the app version, build and the project format version (`kCurrentSchemaVersion`); "Open-source licences" pushes a scrolling text page with the licence notices of bundled components. |
+| UX-SET-03 | PERFORMANCE: "Haptic feedback" (`preferences.haptics`, default on) is shown only where `AppFacade::hapticsAvailable()` (iPhone; not on iPad or Mac). While on, a pointer event in Performance Mode plays the `Feel` the Engine returns: **press** (light) on a button, drum pad, key or pad note-on and on a glissando onto a new key; **toggle** (medium) on a toggle button, both directions; **step** (selection tick) on − / +, HOLD, RPT, RATE (not at an octave limit), on a tap that unlatches a key, and on a continuous control that crosses or lands on its default inside (0, 1) or reaches 0 or 1 from inside (not while it stays at a stop). The wheel, repeat retriggers and inbound MIDI never play. "Repeat tempo" (`preferences.repeatTempo`, 20–300 BPM, default 120, holding − or + repeats) is the beat-repeat grid tempo when no MIDI clock arrives. Both are written immediately. |
 
 ### 9.4 Preference keys for DATA_MODEL.md §9.2
 

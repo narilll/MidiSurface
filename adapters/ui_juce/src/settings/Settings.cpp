@@ -151,13 +151,28 @@ class SettingsView final : public juce::Component {
 public:
     explicit SettingsView(const UiDeps& deps) : facade_(deps.facade), theme_(deps.theme) {
         const auto secondary = toColour(theme_.colour("color.text.secondary"));
-        for (auto* l : {&endpointsHeader_, &aboutHeader_, &inLabel_, &outLabel_, &about_}) {
+        for (auto* l : {&endpointsHeader_, &aboutHeader_, &inLabel_, &outLabel_, &about_,
+                        &performanceHeader_, &tempoLabel_, &tempoValue_}) {
             l->setColour(juce::Label::textColourId, secondary);
             addAndMakeVisible(*l);
         }
         about_.setColour(juce::Label::textColourId, toColour(theme_.colour("color.text.primary")));
         endpointsHeader_.setText("DEFAULT MIDI ENDPOINTS (for projects not yet mapped here)",
                                  juce::dontSendNotification);
+        performanceHeader_.setText("PERFORMANCE", juce::dontSendNotification);
+        tempoLabel_.setText("Repeat tempo", juce::dontSendNotification);
+        tempoValue_.setJustificationType(juce::Justification::centred);
+        haptics_.setButtonText("Haptic feedback");
+        haptics_.setToggleState(facade_.hapticsEnabled(), juce::dontSendNotification);
+        haptics_.onClick = [this] { facade_.setHapticsEnabled(haptics_.getToggleState()); };
+        tempoDown_.setRepeatSpeed(400, 60);
+        tempoUp_.setRepeatSpeed(400, 60);
+        tempoDown_.onClick = [this] { facade_.setRepeatTempo(facade_.repeatTempo() - 1); };
+        tempoUp_.onClick = [this] { facade_.setRepeatTempo(facade_.repeatTempo() + 1); };
+        addChildComponent(haptics_);
+        haptics_.setVisible(facade_.hapticsAvailable());  // shown only where the device has it
+        addAndMakeVisible(tempoDown_);
+        addAndMakeVisible(tempoUp_);
         aboutHeader_.setText("ABOUT", juce::dontSendNotification);
         inLabel_.setText("Input", juce::dontSendNotification);
         outLabel_.setText("Output", juce::dontSendNotification);
@@ -215,6 +230,16 @@ public:
         line(inLabel_, inBox_);
         line(outLabel_, outBox_);
         r.removeFromTop(gap);
+        performanceHeader_.setBounds(r.removeFromTop(header));
+        if (haptics_.isVisible()) {
+            haptics_.setBounds(r.removeFromTop(row).withSizeKeepingCentre(r.getWidth(), input));
+        }
+        auto tempo = r.removeFromTop(row);
+        tempoLabel_.setBounds(tempo.removeFromLeft(row * 2));
+        tempoDown_.setBounds(tempo.removeFromLeft(input).withSizeKeepingCentre(input, input));
+        tempoValue_.setBounds(tempo.removeFromLeft(row * 2));
+        tempoUp_.setBounds(tempo.removeFromLeft(input).withSizeKeepingCentre(input, input));
+        r.removeFromTop(gap);
         aboutHeader_.setBounds(r.removeFromTop(header));
         about_.setBounds(r.removeFromTop(row));
         licencesButton_.setBounds(r.removeFromTop(row).withSizeKeepingCentre(r.getWidth(), input));
@@ -250,6 +275,8 @@ private:
     }
 
     void refresh() {
+        tempoValue_.setText(juce::String(facade_.repeatTempo()) + " BPM",
+                            juce::dontSendNotification);
         fill(inBox_, inRefs_, routing::Direction::input, facade_.defaultInput());
         fill(outBox_, outRefs_, routing::Direction::output, facade_.defaultOutput());
     }
@@ -274,9 +301,11 @@ private:
     void showLicences(bool on) {
         for (juce::Component* c : std::initializer_list<juce::Component*>{
                  &endpointsHeader_, &aboutHeader_, &inLabel_, &outLabel_, &about_, &inBox_,
-                 &outBox_, &licencesButton_}) {
+                 &outBox_, &licencesButton_, &performanceHeader_, &tempoLabel_, &tempoValue_,
+                 &tempoDown_, &tempoUp_}) {
             c->setVisible(!on);
         }
+        haptics_.setVisible(!on && facade_.hapticsAvailable());
         back_.setVisible(on);
         licences_.setVisible(on);
         resized();
@@ -284,7 +313,10 @@ private:
 
     application::AppFacade& facade_;
     const design::ResolvedTheme& theme_;
-    juce::Label endpointsHeader_, aboutHeader_, inLabel_, outLabel_, about_;
+    juce::Label endpointsHeader_, aboutHeader_, inLabel_, outLabel_, about_, performanceHeader_,
+        tempoLabel_, tempoValue_;
+    juce::ToggleButton haptics_;
+    juce::TextButton tempoDown_{juce::String::fromUTF8("\u2212")}, tempoUp_{"+"};
     juce::ComboBox inBox_, outBox_;
     juce::TextButton licencesButton_{"Open-source licences"}, back_{"Back"};
     juce::TextEditor licences_;
@@ -296,8 +328,8 @@ private:
 
 void showSettings(const UiDeps& deps, juce::Component& anchor) {
     const int width = juce::roundToInt(deps.theme.number("component.chrome.dialogWidth"));
-    // ponytail: token missing, the settings window height (macOS): ten rows
-    const int height = juce::roundToInt(deps.theme.number("component.chrome.rowHeight")) * 10;
+    // ponytail: token missing, the settings window height (macOS): eleven rows
+    const int height = juce::roundToInt(deps.theme.number("component.chrome.rowHeight")) * 11;
     showPanel(anchor, "Settings", std::make_unique<SettingsView>(deps), {0, 0, width, height},
               deps.theme);
 }

@@ -94,21 +94,36 @@ void MainWindow::debugStart() {
         }
     });
     if (const auto file = env("MS_DEBUG_SNAPSHOT"); file.isNotEmpty()) {
-        juce::Timer::callAfterDelay(
-            3000, [safe = juce::Component::SafePointer<MainWindow>(this), file] {
-                if (safe != nullptr) {
-                    // Off the desktop the whole window paints, even where the screen hides it.
-                    // The window itself, so sheets over the content are in the picture.
-                    auto* content = safe->getContentComponent();
-                    const auto area = content->getBoundsInParent();
-                    safe->removeFromDesktop();
-                    safe->setTopLeftPosition(0, 0);
-                    const auto image = safe->createComponentSnapshot(area, true, 2.F);
-                    juce::File{file}.deleteFile();
-                    juce::FileOutputStream out(juce::File{file});
-                    juce::PNGImageFormat().writeImageToStream(image, out);
+        juce::Timer::callAfterDelay(3000, [safe = juce::Component::SafePointer<MainWindow>(this),
+                                           file, hasPanel = env("MS_DEBUG_PANEL").isNotEmpty()] {
+            if (safe != nullptr) {
+                // Off the desktop the whole window paints, even where the screen hides it.
+                // The window itself, so sheets over the content are in the picture.
+                // A panel opened with MS_DEBUG_PANEL is its own window on macOS: that one.
+                if (hasPanel) {
+                    auto& desktop = juce::Desktop::getInstance();
+                    for (int i = 0; i < desktop.getNumComponents(); ++i) {
+                        auto* c = desktop.getComponent(i);
+                        if (c != safe.getComponent() && c->isVisible()) {
+                            const auto image =
+                                c->createComponentSnapshot(c->getLocalBounds(), true, 2.F);
+                            juce::File{file}.deleteFile();
+                            juce::FileOutputStream out(juce::File{file});
+                            juce::PNGImageFormat().writeImageToStream(image, out);
+                            return;
+                        }
+                    }
                 }
-            });
+                auto* content = safe->getContentComponent();
+                const auto area = content->getBoundsInParent();
+                safe->removeFromDesktop();
+                safe->setTopLeftPosition(0, 0);
+                const auto image = safe->createComponentSnapshot(area, true, 2.F);
+                juce::File{file}.deleteFile();
+                juce::FileOutputStream out(juce::File{file});
+                juce::PNGImageFormat().writeImageToStream(image, out);
+            }
+        });
     }
 }
 #endif

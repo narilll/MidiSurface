@@ -390,6 +390,7 @@ The two font families are SIL Open Font License 1.1 (permissive for embedding; t
 | 24 | Android BLE peripheral support | `FUT` platform | Follow-up at `FUT` planning |
 | 25 | Interaction of third-party AGPLv3 JUCE builds with the permissive licence | Licensing clarity | Follow-up |
 | 26 | USB connection hardware needed on iPad/iPhone | User documentation | G4 |
+| 27 | Haptics (fast track): UIKit feedback generators play on an iPhone and do nothing on an iPad; the iOS "System Haptics" switch silences them | Perform round 2 haptics; `AppleHaptics` is a no-op where `userInterfaceIdiom` is not phone | Device scenarios H1 to H4 (`docs/device-tests/2026-12-22-iphone.md`) |
 
 ---
 

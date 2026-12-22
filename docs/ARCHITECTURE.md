@@ -278,7 +278,7 @@ Each entry names the brief §12 module it implements; together they record the m
 
 ### 5.14 `application` — application logic
 - **Purpose:** the use cases and their wiring (Application Core).
-- **Responsibilities:** application state machine (library, Edit Mode, Performance Mode); project lifecycle and autosave; runtime state save/restore; wiring of `Engine`, `Router` and `MidiMonitor` (`RouterSink`, `InboundDispatcher`); device-local settings in use: reads `storage::DeviceSettings` and builds the `routing::PortMap`, writes changes back through `storage::SettingsStore`; owns the platform ports `AppPaths`, `Scheduler`, `KeepAwake`, `BluetoothMidiUi`, `BluetoothPeripheral`, `NetworkMidiSession`, `FileExchangeUi`; exposes one facade, `AppFacade`, to `presentation`. Besides `openProject(id)` (flow d), `AppFacade::openProjectFromMemory(model::Project)` opens a project held in memory (milestone M1 and tests): no `ProjectRepository` read; `registry::validate` runs as in flow (d) and any error-severity issue returns an `Error{validation}`; then flow (d) continues from step 3 with values from control defaults. Autosave then treats it like any open project.
+- **Responsibilities:** application state machine (library, Edit Mode, Performance Mode); project lifecycle and autosave; runtime state save/restore; wiring of `Engine`, `Router` and `MidiMonitor` (`RouterSink`, `InboundDispatcher`); device-local settings in use: reads `storage::DeviceSettings` and builds the `routing::PortMap`, writes changes back through `storage::SettingsStore`; owns the platform ports `AppPaths`, `Scheduler`, `KeepAwake`, `Haptics`, `BluetoothMidiUi`, `BluetoothPeripheral`, `NetworkMidiSession`, `FileExchangeUi`; exposes one facade, `AppFacade`, to `presentation`. Besides `openProject(id)` (flow d), `AppFacade::openProjectFromMemory(model::Project)` opens a project held in memory (milestone M1 and tests): no `ProjectRepository` read; `registry::validate` runs as in flow (d) and any error-severity issue returns an `Error{validation}`; then flow (d) continues from step 3 with values from control defaults. Autosave then treats it like any open project.
 - **Must not:** contain screen logic or text formatting; know JUCE or JSON; hold global state.
 - **Types:** `AppFacade`, `AppMode` (`std::variant<LibraryMode, EditMode, PerformanceMode>`), `ProjectSession`, `Autosaver`, `RouterSink`, `InboundDispatcher`, `UserNotice`, `BuildInfo` (version, build, licence notices; supplied by `app`), the seven platform port interfaces.
 - **Depends on:** all domain and all application-logic modules above.
@@ -307,7 +307,7 @@ Each entry names the brief §12 module it implements; together they record the m
 - **Purpose:** Apple APIs JUCE does not cover (REQ-CONN-003, REQ-CONN-005, REQ-CONN-008, REQ-ARCH-022).
 - **Responsibilities:** `NetworkMidiSession` via `MIDINetworkSession`; `BluetoothPeripheral` (V1) via `CABTMIDILocalPeripheralViewController`; on Apple platforms the four routing ports straight over CoreMIDI, because JUCE 9 leaves every endpoint of a multi-group UMP device (the network session among them) out of its `MidiInput`/`MidiOutput` lists (device finding 2026-12-21).
 - **Must not:** use JUCE; contain logic beyond API translation.
-- **Types:** `AppleNetworkMidiSession`, `AppleBluetoothPeripheral`, `CoreMidiBackend`.
+- **Types:** `AppleNetworkMidiSession`, `AppleHaptics`, `AppleBluetoothPeripheral`, `CoreMidiBackend`.
 - **Depends on:** foundation, routing, application; Apple system frameworks (CoreMIDI, CoreAudioKit, UIKit/AppKit) through Objective-C++ `.mm` files.
 - **Brief §12:** Platform Abstraction, Transport Adapters.
 - **Tests:** contract suites `contract.NetworkMidiSession`, `contract.BluetoothPeripheral` where automatable on macOS; device scenarios otherwise (REQ-QUAL-011).
@@ -456,6 +456,7 @@ The header and macro names in AR-4 and AR-6 are the enforced set, not a list of 
 | `AppPaths` | application | Data directories | any; immutable after construction | `ui_juce::JuceAppPaths` | `TempDirAppPaths` | `contract.AppPaths` |
 | `Scheduler` | application | Main-thread dispatch, I/O worker, timers | `postToMain`, `runInBackground` from main or io-worker; never MIDI input | `ui_juce::JuceScheduler` | `ManualScheduler` | `contract.Scheduler` |
 | `KeepAwake` | application | Keep display awake (REQ-PERF-008) | main | `ui_juce::JuceKeepAwake` | `FakeKeepAwake` | `contract.KeepAwake` |
+| `Haptics` | application | Taptic feedback for a pointer event (`control_engine::Feel`); `NoHaptics` where unavailable (fast track) | main | `platform_apple::AppleHaptics` (iPhone only), `application::NoHaptics` | `RecordingHaptics` | — |
 | `BluetoothMidiUi` | application | BLE central pairing dialogue (MVP, REQ-CONN-004) | main; completion on main | `ui_juce::JuceBluetoothMidiUi` | `FakeBluetoothMidiUi` | `contract.BluetoothMidiUi` |
 | `BluetoothPeripheral` | application | Offer the app as a BLE MIDI peripheral (V1, REQ-CONN-005) | main; completion on main | `platform_apple::AppleBluetoothPeripheral` | `FakeBluetoothPeripheral` | `contract.BluetoothPeripheral` |
 | `NetworkMidiSession` | application | RTP-MIDI session control (REQ-CONN-003) | main; state changes reported on main | `platform_apple::AppleNetworkMidiSession` | `FakeNetworkMidiSession` | `contract.NetworkMidiSession` |
@@ -579,6 +580,12 @@ class KeepAwake {
 public:
     virtual ~KeepAwake() = default;
     virtual void setKeepAwake(bool on) = 0;                                // main; idempotent
+};
+class Haptics {
+public:
+    virtual ~Haptics() = default;
+    [[nodiscard]] virtual bool available() const = 0;                      // main
+    virtual void play(control_engine::Feel feel) = 0;                      // main; Feel::none: nothing
 };
 class BluetoothMidiUi {
 public:

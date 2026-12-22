@@ -11,6 +11,7 @@
 #include "ms/foundation/SteadyClock.h"
 #include "ms/midi_juce/JuceMidiBackend.h"
 #ifdef __APPLE__
+#include "ms/platform_apple/AppleHaptics.h"
 #include "ms/platform_apple/AppleNetworkMidiSession.h"
 #include "ms/platform_apple/CoreMidiBackend.h"
 #endif
@@ -89,7 +90,11 @@ struct CompositionRoot::Impl {
 #else
     application::UnavailableNetworkMidiSession network;
 #endif
+#ifdef __APPLE__
+    platform_apple::AppleHaptics haptics;
+#else
     application::NoHaptics haptics;
+#endif
     application::AppFacade facade;
     design::ResolvedTheme theme;
     presentation::PainterRegistry painters;
