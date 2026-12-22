@@ -171,7 +171,7 @@ TEST_CASE("repeat: MIDI clock drives the grid; the DAW count, not the app tempo"
     CHECK(r.f8() == pair(kOff0, kOn0));  // tick 12
 }
 
-TEST_CASE("repeat: Start re-anchors the grid without a hit; the next hit is tick 6 of the new bar",
+TEST_CASE("repeat: Start re-anchors the grid; a held pad hits on the downbeat, then every 6 ticks",
           "[unit][controls]") {
     Grid r;
     r.tap(kRepeatX);
@@ -183,7 +183,7 @@ TEST_CASE("repeat: Start re-anchors the grid without a hit; the next hit is tick
         (void)r.f8();  // hits at 6 and 12
     }
     r.clockTicks(0xFA);
-    CHECK(r.f8().empty());  // tick 0 of the new bar: below lastGrid, reset, no hit
+    CHECK(r.f8() == pair(kOff0, kOn0));  // tick 0 of the new bar: the downbeat hits
     for (int i = 1; i <= 5; ++i) {
         CHECK(r.f8().empty());
     }
@@ -282,4 +282,126 @@ TEST_CASE("repeat: a bank shift while repeating sends the offs and stops the ret
     CHECK(r.frame(1s).empty());
     r.release(kPad0X);
     CHECK(r.sink.take().empty());
+}
+
+TEST_CASE("repeat: a pad held since a high count resumes on the new grid after Start",
+          "[unit][controls]") {
+    Grid r;
+    r.tap(kRepeatX);
+    r.clockTicks(0xFA);
+    (void)r.f8();
+    for (int i = 0; i < 200; ++i) {
+        (void)r.f8();
+    }
+    r.press(kPad0X);  // count ~200: repeatFrom is far above the new bar's ticks
+    (void)r.sink.take();
+    r.clockTicks(0xFA);
+    r.clockTicks(0xF8);  // Start and the first F8 drained in one batch, one frame
+    (void)r.engine.pullFrame();
+    CHECK(r.sink.take() == pair(kOff0, kOn0));  // the downbeat
+    for (int i = 1; i <= 5; ++i) {
+        CHECK(r.f8().empty());
+    }
+    CHECK(r.f8() == pair(kOff0, kOn0));  // tick 6
+}
+
+TEST_CASE("repeat: a clock appearing after internal running continues the position",
+          "[unit][controls]") {
+    Grid r;
+    r.tap(kRepeatX);
+    r.press(kPad0X);  // aligned: the grid starts at 0
+    (void)r.sink.take();
+    CHECK(r.frame(10s) == pair(kOff0, kOn0));  // tick 480
+    CHECK(r.frame(42ms).empty());              // tick 482
+    CHECK(r.f8().empty());                     // 483: the clock carries on from the internal count
+    CHECK(r.f8().empty());
+    CHECK(r.f8().empty());
+    CHECK(r.f8() == pair(kOff0, kOn0));  // 486
+}
+
+TEST_CASE("repeat: a clock returning after a stop continues the position", "[unit][controls]") {
+    Grid r;
+    r.tap(kRepeatX);
+    r.clockTicks(0xFA);
+    (void)r.f8();
+    r.press(kPad0X);
+    for (int i = 1; i <= 6; ++i) {
+        (void)r.f8();
+    }
+    (void)r.sink.take();
+    CHECK(r.frame(520ms) == pair(kOff0, kOn0));  // lost: internal ticks to 31, grid 30
+    CHECK(r.f8().empty());                       // 32
+    for (int i = 0; i < 3; ++i) {
+        CHECK(r.f8().empty());
+    }
+    CHECK(r.f8() == pair(kOff0, kOn0));  // 36
+}
+
+TEST_CASE("repeat: at 1/32 a press just before a grid tick does not flam", "[unit][controls]") {
+    Grid r;
+    r.tap(kRepeatX);
+    r.tap(kRateX);
+    r.tap(kRateX);  // 1/32: 3 ticks
+    r.clockTicks(0xFA);
+    (void)r.f8();  // tick 0
+    for (int i = 1; i <= 5; ++i) {
+        (void)r.f8();
+    }
+    r.press(kPad0X);  // tick 5, one tick before the grid tick 6
+    (void)r.sink.take();
+    CHECK(r.f8().empty());               // 6: too close to the press
+    CHECK(r.f8().empty());               // 7
+    CHECK(r.f8().empty());               // 8
+    CHECK(r.f8() == pair(kOff0, kOn0));  // 9
+}
+
+TEST_CASE("repeat: two drum grids share one tick source", "[unit][controls]") {
+    Rig r;
+    r.add(control("pg", "padGrid"));
+    r.add(control("pg2", "padGrid"));
+    r.bind("pg", "notes", Direction::inout, TargetKind::noteStream, 10);
+    r.bind("pg2", "notes", Direction::inout, TargetKind::noteStream, 11);
+    r.publish();
+    for (const char* id : {"pg", "pg2"}) {
+        r.down(id, kRepeatX, kRowY, 9, kGrid);
+        r.up(id, kRepeatX, kRowY, 9, kGrid);
+    }
+    r.down("pg", kPad0X, kPadY, 1, kGrid);
+    (void)r.sink.take();
+    r.clock.advance(112ms);
+    (void)r.engine.pullFrame();
+    r.down("pg2", kPad0X, kPadY, 1, kGrid);  // 0.9 step later; no second alignment
+    CHECK(r.sink.take() == "9A 24 7F");
+    r.clock.advance(13ms);
+    (void)r.engine.pullFrame();
+    CHECK(r.sink.take() == pair(kOff0, kOn0));  // only the first grid
+    r.clock.advance(125ms);
+    (void)r.engine.pullFrame();
+    CHECK(r.sink.take() == pair(kOff0, kOn0) + " 8A 24 40 9A 24 7F");
+}
+
+TEST_CASE("repeat: a page switch (cancel) while repeating sends the note off and stops the hits",
+          "[unit][controls]") {
+    Grid r;
+    r.tap(kRepeatX);
+    r.press(kPad0X);
+    (void)r.sink.take();
+    r.engine.cancelAllPointers();
+    CHECK(r.sink.take() == kOff0);
+    CHECK(r.frame(1s).empty());
+}
+
+TEST_CASE(
+    "repeat: REPEAT and RATE survive a republish of the project, a project switch resets them",
+    "[unit][controls]") {
+    Grid r;
+    r.tap(kRepeatX);
+    r.tap(kRateX);
+    r.publish();
+    CHECK(r.live().repeat);
+    CHECK(r.live().rate == 4);
+    r.project.id = model::ProjectId{"p2"};
+    r.publish();
+    CHECK_FALSE(r.live().repeat);
+    CHECK(r.live().rate == control_engine::kDefaultRepeatRate);
 }

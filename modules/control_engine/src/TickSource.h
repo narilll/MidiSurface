@@ -18,6 +18,9 @@ public:
     static constexpr int kTicksPerBeat = 24;
 
     void clock(foundation::TimePoint now) {
+        if (!synced(now)) {
+            count_ = position(now);  // a clock appearing or returning: carry on, no backward jump
+        }
         ++count_;
         lastTick_ = now;
         lastClock_ = now;

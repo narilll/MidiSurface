@@ -235,7 +235,8 @@ struct Engine::Impl {
             ticks.align(now);
             e.lastGrid = floorDiv(ticks.position(now), rateTicks(e)) * rateTicks(e);
         }
-        pointer.repeatFrom = ticks.position(now) + (rateTicks(e) / 2);
+        // floored position: +1 keeps at least half a step to the next grid tick
+        pointer.repeatFrom = ticks.position(now) + (rateTicks(e) / 2) + 1;
     }
 
     void setRepeat(std::size_t index, bool on) {
@@ -270,8 +271,11 @@ struct Engine::Impl {
         auto& e = controls[index];
         const auto k = rateTicks(e);
         const auto grid = floorDiv(ticks.position(now), k) * k;
-        if (grid < e.lastGrid) {
+        if (grid < e.lastGrid) {  // the position went back: every pointer is armed again
             e.lastGrid = grid;
+            for (auto& h : held) {
+                h.repeatFrom = std::min(h.repeatFrom, grid);
+            }
             return;
         }
         if (grid == e.lastGrid) {
@@ -698,6 +702,13 @@ struct Engine::Impl {
                 ticks.clock(clock.now());
             } else if (in.event.index == kStart) {
                 ticks.start(clock.now());
+                // Held pads sound on the new bar's downbeat: grid tick 0 is above lastGrid.
+                for (auto& e : controls) {
+                    e.lastGrid = -rateTicks(e);
+                }
+                for (auto& h : held) {
+                    h.repeatFrom = std::min<std::int64_t>(h.repeatFrom, 0);
+                }
             }
             return;
         }
