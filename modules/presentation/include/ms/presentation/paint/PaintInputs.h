@@ -52,6 +52,7 @@ struct DynamicPaintInput {
     int octave = 0;            // keyboard: octave shift
     bool hold = false;         // keyboard: HOLD latch on
     bool arp = false;          // keyboard: arpeggiator on
+    bool more = false;         // keyboard: its arpeggiator panel is open (the ⋯ cell lit)
     bool repeat = false;       // padGrid: beat repeat latched on
     bool repeating = false;    // padGrid: repeat running (latched, or a finger on the rate strip)
     std::uint8_t rate = 3;     // padGrid: index into control_engine::kRepeatRates

@@ -50,10 +50,11 @@ struct PerformanceView::Impl {
         if (arpPanel) {
             owner.removeChildComponent(arpPanel.get());
             arpPanel.reset();
+            model.setArpPanelOpen(std::nullopt);
         }
     }
 
-    // Anchored under the ⋯ cell, right edges aligned, kept inside the view.
+    // Anchored to the ⋯ cell without covering it (presentation::placeArpPanel).
     void openArpPanel(const presentation::PerformanceSurfaceModel::ArpPanelRequest& request) {
         closeArpPanel();
         arpPanel = std::make_unique<ArpPanel>(
@@ -61,14 +62,17 @@ struct PerformanceView::Impl {
             presentation::ArpPanelModel{presentation::ModelDeps{deps.facade, deps.types, deps.theme,
                                                                 deps.painters, deps.clock},
                                         request.control});
-        auto size = arpPanel->preferred(owner.getWidth());
         const auto cell = toJuce(request.cell).translated(surface.getX(), surface.getY());
-        const int x = std::clamp(cell.getRight() - size.getWidth(), 0,
-                                 std::max(0, owner.getWidth() - size.getWidth()));
-        const int y =
-            std::clamp(cell.getBottom(), 0, std::max(0, owner.getHeight() - size.getHeight()));
-        arpPanel->setBounds(size.withPosition(x, y));
+        const auto placed = presentation::placeArpPanel(
+            {static_cast<float>(cell.getX()), static_cast<float>(cell.getY()),
+             static_cast<float>(cell.getWidth()), static_cast<float>(cell.getHeight())},
+            arpPanel->width(), arpPanel->height(false), arpPanel->height(true),
+            {0, 0, static_cast<float>(owner.getWidth()), static_cast<float>(owner.getHeight())},
+            static_cast<float>(stripBottom));
+        arpPanel->setCompact(placed.compact);
+        arpPanel->setBounds(toJuce(placed.bounds));
         owner.addAndMakeVisible(*arpPanel);
+        model.setArpPanelOpen(request.control);
     }
 
     // Strip layout, rebuilt when the window, the tabs or the status text change.
@@ -155,7 +159,7 @@ struct PerformanceView::Impl {
     void onVBlank() {
         const bool changed = model.onFrame();
         if (arpPanel && arpPanel->stale()) {
-            closeArpPanel();  // the keyboard is gone (page switch, edit)
+            closeArpPanel();  // the keyboard or the project is gone
         }
         const bool held =
             model.exitProgress(Hold::edit) > 0.F || model.exitProgress(Hold::projects) > 0.F;
@@ -368,6 +372,7 @@ PerformanceView::PerformanceView(UiDeps deps) : impl_(std::make_unique<Impl>(*th
 PerformanceView::~PerformanceView() = default;
 
 void PerformanceView::resized() {
+    impl_->closeArpPanel();  // the keyboard moved; the panel would be off its cell
     impl_->layout();
     impl_->model.setViewport({static_cast<float>(impl_->surface.getWidth()),
                               static_cast<float>(impl_->surface.getHeight())});

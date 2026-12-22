@@ -417,6 +417,7 @@ TEST_CASE("arp panel: taps write the props through the inspector's command, undo
     CHECK(f.facade.canUndo());
     f.facade.undo();
     CHECK(f.number("arpOctaves") == 1);
+    CHECK(f.prop("arpRate") == rows[1].options[4].value);  // one tap, one undo step
 }
 
 TEST_CASE("arp panel: gate steps by 10 and clamps at 10 and 100", "[unit][presentation]") {
@@ -446,4 +447,54 @@ TEST_CASE("arp panel: a deleted keyboard leaves nothing to show", "[unit][presen
     ArpPanelModel panel{f.deps(), model::ControlId{"gone"}};
     CHECK(panel.rows().empty());
     CHECK_FALSE(panel.choose(0, 0));
+}
+
+TEST_CASE("arp panel: placement never covers the anchor row", "[unit][presentation]") {
+    constexpr float kW = 340;
+    constexpr float kFull = 224;
+    constexpr float kCompact = 204;
+    const auto place = [&](foundation::Rect anchor, foundation::Rect view, float strip) {
+        return placeArpPanel(anchor, kW, kFull, kCompact, view, strip);
+    };
+    // 1180x820: below the cell, right-aligned with it.
+    auto r = place({900, 100, 44, 32}, {0, 0, 1180, 820}, 52);
+    CHECK_FALSE(r.compact);
+    CHECK(r.bounds.y == 132.F);
+    CHECK(r.bounds.right() == 944.F);
+    CHECK(r.bounds.height == kFull);
+    // 480x320: 208 pt below the cell, so the compact panel fits below.
+    r = place({300, 80, 44, 32}, {0, 0, 480, 320}, 52);
+    CHECK(r.compact);
+    CHECK(r.bounds.y == 112.F);
+    CHECK(r.bounds.bottom() <= 320.F);
+    CHECK(r.bounds.right() == 344.F);
+    // Near the bottom of a tall view: above the cell.
+    r = place({300, 500, 44, 32}, {0, 0, 480, 600}, 52);
+    CHECK_FALSE(r.compact);
+    CHECK(r.bounds.bottom() == 500.F);
+    // Too small for either: kept below the strip, compact.
+    r = place({300, 80, 44, 32}, {0, 0, 480, 200}, 52);
+    CHECK(r.compact);
+    CHECK(r.bounds.y >= 52.F);
+    // Narrow view: width shrinks, x stays inside.
+    r = place({250, 100, 44, 32}, {0, 0, 300, 820}, 52);
+    CHECK(r.bounds.x >= 0.F);
+    CHECK(r.bounds.right() <= 300.F);
+}
+
+TEST_CASE("arp panel: the more cell is lit while its panel is open", "[unit][presentation]") {
+    ArpPerf f;
+    const auto before = f.model.scene().controls[0].drawList;
+    f.model.setArpPanelOpen(f.kb);
+    (void)f.model.onFrame();
+    CHECK_FALSE(f.model.scene().controls[0].drawList == before);
+    f.model.setArpPanelOpen(std::nullopt);
+    (void)f.model.onFrame();
+    CHECK(f.model.scene().controls[0].drawList == before);
+}
+
+TEST_CASE("arp panel: exists follows the project", "[unit][presentation]") {
+    ArpPerf f;
+    CHECK(ArpPanelModel{f.deps(), f.kb}.exists());
+    CHECK_FALSE(ArpPanelModel{f.deps(), model::ControlId{"gone"}}.exists());
 }

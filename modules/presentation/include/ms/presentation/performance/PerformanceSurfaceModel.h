@@ -38,6 +38,8 @@ public:
         foundation::Rect cell;
     };
     [[nodiscard]] std::optional<ArpPanelRequest> takeArpPanelRequest();
+    // The keyboard whose panel the view shows (its ⋯ cell is drawn lit), or none.
+    void setArpPanelOpen(std::optional<model::ControlId> keyboard);
     // Wheel over the surface (R2-07): hit test, control-local position, facade.wheel.
     void wheel(foundation::Point viewportPoint, const control_engine::WheelEvent& event);
 

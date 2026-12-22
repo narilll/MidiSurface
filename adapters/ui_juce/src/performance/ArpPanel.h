@@ -18,21 +18,23 @@ namespace ms::ui_juce {
 class ArpPanel final : public juce::Component {
 public:
     ArpPanel(const UiDeps& deps, presentation::ArpPanelModel model)
-        : theme_(deps.theme), model_(std::move(model)) {}
+        : theme_(deps.theme), model_(std::move(model)), project_(deps.facade.project().id),
+          facade_(deps.facade) {}
 
-    [[nodiscard]] bool stale() const { return model_.rows().empty(); }
-
-    // The panel's size for `maxWidth`.
-    [[nodiscard]] juce::Rectangle<int> preferred(int maxWidth) const {
-        const int pad = px("space.3");
-        const int rowH = kCell + px("space.2");
-        std::size_t most = 0;
-        for (const auto& r : model_.rows()) {
-            most = std::max(most, r.options.size());
-        }
-        const int w = (2 * pad) + titleWidth() + (static_cast<int>(most) * kCell);
-        return {0, 0, std::min(w, maxWidth), (2 * pad) + (4 * rowH) - px("space.2")};
+    // The keyboard or its project is gone (a state restore can replace the project in place).
+    [[nodiscard]] bool stale() const {
+        return facade_.project().id != project_ || !model_.exists();
     }
+    [[nodiscard]] const model::ControlId& control() const { return model_.control(); }
+
+    // Button width and the title column are the chrome row height (a 44 pt touch target).
+    [[nodiscard]] float width() const {
+        return static_cast<float>((2 * px("space.3")) + titleWidth() + (6 * cell()));
+    }
+    [[nodiscard]] float height(bool compact) const {
+        return static_cast<float>((2 * pad(compact)) + (4 * cell()) + (3 * gap(compact)));
+    }
+    void setCompact(bool compact) { compact_ = compact; }
 
     void paint(juce::Graphics& g) override {
         const float radius = theme_.number("radius.md");
@@ -81,14 +83,15 @@ public:
     }
 
 private:
-    static constexpr int kCell = 48;  // a button's width; at least 44 pt tall
-
     [[nodiscard]] int px(const char* token) const { return juce::roundToInt(theme_.number(token)); }
-    [[nodiscard]] int titleWidth() const { return 52; }
+    [[nodiscard]] int cell() const { return px("component.chrome.rowHeight"); }
+    [[nodiscard]] int titleWidth() const { return cell() + px("space.2"); }
+    [[nodiscard]] int pad(bool compact) const { return px(compact ? "space.2" : "space.3"); }
+    [[nodiscard]] int gap(bool compact) const { return px(compact ? "space.1" : "space.2"); }
     [[nodiscard]] juce::Rectangle<int> rowRect(std::size_t row) const {
-        const int pad = px("space.3");
-        const int rowH = kCell + px("space.2");
-        return {pad, pad + (static_cast<int>(row) * rowH), getWidth() - (2 * pad), kCell};
+        const int p = pad(compact_);
+        return {px("space.3"), p + (static_cast<int>(row) * (cell() + gap(compact_))),
+                getWidth() - (2 * px("space.3")), cell()};
     }
     [[nodiscard]] juce::Rectangle<int> titleRect(std::size_t row) const {
         return rowRect(row).withWidth(titleWidth());
@@ -122,6 +125,9 @@ private:
 
     const design::ResolvedTheme& theme_;
     presentation::ArpPanelModel model_;
+    model::ProjectId project_;
+    application::AppFacade& facade_;
+    bool compact_ = false;
 };
 
 }  // namespace ms::ui_juce

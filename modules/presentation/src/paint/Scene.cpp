@@ -301,6 +301,7 @@ SurfaceScene buildScene(const SceneRequest& request) {
         d.octave = live.octave;
         d.hold = live.hold;
         d.arp = live.arp;
+        d.more = live.more;
         d.repeat = live.repeat;
         d.repeating = live.repeating;
         d.rate = live.rate;

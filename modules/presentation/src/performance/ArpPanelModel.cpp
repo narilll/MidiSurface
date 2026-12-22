@@ -31,8 +31,38 @@ std::string modeLabel(const std::string& value, const std::string& label) {
 
 }  // namespace
 
+ArpPanelPlacement placeArpPanel(foundation::Rect anchor, float width, float height,
+                                float compactHeight, foundation::Rect view, float stripBottom) {
+    const float w = std::min(width, view.width);
+    const float x = std::clamp(anchor.right() - w, view.x, view.right() - w);
+    const float top = std::max(view.y, stripBottom);
+    const float below = view.bottom() - anchor.bottom();
+    const float above = anchor.y - top;
+    const auto at = [&](float y, float h, bool compact) {
+        return ArpPanelPlacement{{x, y, w, h}, compact};
+    };
+    if (height <= below) {
+        return at(anchor.bottom(), height, false);
+    }
+    if (compactHeight <= below) {
+        return at(anchor.bottom(), compactHeight, true);
+    }
+    if (height <= above) {
+        return at(anchor.y - height, height, false);
+    }
+    if (compactHeight <= above) {
+        return at(anchor.y - compactHeight, compactHeight, true);
+    }
+    return at(std::max(top, view.bottom() - compactHeight), compactHeight, true);
+}
+
 ArpPanelModel::ArpPanelModel(ModelDeps deps, model::ControlId keyboard)
     : deps_(deps), control_(std::move(keyboard)) {}
+
+bool ArpPanelModel::exists() const {
+    const auto* c = find(deps_.facade.project(), control_);
+    return c != nullptr && c->type == "keyboard";
+}
 
 std::vector<ArpPanelModel::Row> ArpPanelModel::rows() const {
     std::vector<Row> out;

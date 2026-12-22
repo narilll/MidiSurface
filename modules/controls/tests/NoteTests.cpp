@@ -443,6 +443,6 @@ TEST_CASE("keyboard HOLD: the cell sits at the right end and padGrid has none",
     CHECK(l.hold.x == 276.F);
     CHECK(l.hold.width == 56.F);
     CHECK(l.more.right() == l.hold.x);
-    CHECK(l.readout.width == 88.F);  // the 288 pt minimum
+    CHECK(l.readout.width == 88.F);  // the 332 pt minimum
     CHECK(controls::padGridLayout({240, 272}).hold.width == 0.F);
 }

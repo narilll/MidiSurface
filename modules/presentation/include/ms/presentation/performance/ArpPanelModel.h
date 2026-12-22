@@ -13,6 +13,18 @@ namespace ms::presentation {
 // for MODE, RATE and OCT and a GATE stepper. Reads the keyboard's props from the project and
 // writes them with the inspector's command (autosave, undo and the inspector see them). Pure; the
 // view draws `rows()` and `gateText()`. Thread: main.
+// Where the panel goes (UI_UX_SPEC.md §7.8), all in the view's pt. Never overlaps `anchor`: below
+// it when `height` fits, else `compactHeight` below, else above (full, then compact); y never
+// above `stripBottom`. Only when none fits does it overlap (the view is then too small). x
+// right-aligns with the anchor, kept inside `view`.
+struct ArpPanelPlacement {
+    foundation::Rect bounds;
+    bool compact = false;
+};
+[[nodiscard]] ArpPanelPlacement placeArpPanel(foundation::Rect anchor, float width, float height,
+                                              float compactHeight, foundation::Rect view,
+                                              float stripBottom);
+
 class ArpPanelModel {
 public:
     struct Option {
@@ -31,6 +43,8 @@ public:
     ArpPanelModel(ModelDeps deps, model::ControlId keyboard);
 
     [[nodiscard]] const model::ControlId& control() const { return control_; }
+    // The keyboard is still in the open project.
+    [[nodiscard]] bool exists() const;
     [[nodiscard]] std::vector<Row> rows() const;  // MODE, RATE, OCT
     [[nodiscard]] int gate() const;               // percent
     [[nodiscard]] std::string gateText() const;   // "50 %"

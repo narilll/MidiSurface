@@ -74,6 +74,7 @@ struct PerformanceSurfaceModel::Impl {
     SurfaceScene scene;
     std::map<control_engine::PointerId, Bound> pointers;
     std::optional<ArpPanelRequest> arpRequest;
+    std::optional<model::ControlId> arpOpen;
     std::optional<foundation::TimePoint> exitHeldSince;
     bool exitReleasedAfterHold = false;  // released at or after kExitHold, before onFrame saw it
     HoldTarget exitTarget = HoldTarget::edit;  // the control held (or hinted) now
@@ -109,6 +110,7 @@ struct PerformanceSurfaceModel::Impl {
         in.octave = live.octave;
         in.hold = live.hold;
         in.arp = live.arp;
+        in.more = arpOpen && *arpOpen == id;
         in.repeat = live.repeat;
         in.repeating = live.repeating;
         in.rate = live.rate;
@@ -176,6 +178,10 @@ bool PerformanceSurfaceModel::onFrame() {
 std::optional<PerformanceSurfaceModel::ArpPanelRequest>
 PerformanceSurfaceModel::takeArpPanelRequest() {
     return std::exchange(impl_->arpRequest, std::nullopt);
+}
+
+void PerformanceSurfaceModel::setArpPanelOpen(std::optional<model::ControlId> keyboard) {
+    impl_->arpOpen = std::move(keyboard);
 }
 
 const SurfaceScene& PerformanceSurfaceModel::scene() const { return impl_->scene; }

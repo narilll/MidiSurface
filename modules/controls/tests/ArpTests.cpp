@@ -7,6 +7,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <map>
 #include <set>
 #include <sstream>
 #include <utility>
@@ -128,7 +130,7 @@ TEST_CASE("arp: props have their defaults and the ARP cell sits left of HOLD", "
     CHECK(l.arp.width == 56.F);
     CHECK(l.arp.right() == l.more.x);
     CHECK(l.octaveUp.right() == l.arp.x);
-    CHECK(l.readout.width == 88.F);  // the 288 pt minimum
+    CHECK(l.readout.width == 88.F);  // the 332 pt minimum
     CHECK(controls::padGridLayout({240, 272}).arp.width == 0.F);
 }
 
@@ -515,4 +517,45 @@ TEST_CASE("arp: cancelAllPointers ends the arp note; a new project starts with A
     r.project.id = model::ProjectId{"p2"};
     r.publish();
     CHECK_FALSE(r.live().arp);
+}
+
+// Octaves shrink while the arp is in a high octave: every note on is balanced by an off.
+TEST_CASE("arp: octaves 4 -> 1 mid pattern leaves no stuck notes", "[unit][controls]") {
+    const auto sounding = [](const std::string& s) {
+        std::istringstream in{s};
+        std::map<int, int> m;
+        std::string a;
+        std::string b;
+        std::string c;
+        while (in >> a >> b >> c) {
+            m[std::stoi(b, nullptr, 16)] += a[0] == '9' ? 1 : a[0] == '8' ? -1 : 0;
+        }
+        return std::count_if(m.begin(), m.end(), [](const auto& kv) { return kv.second != 0; });
+    };
+    for (const int gate : {50, 100}) {
+        Arp r{props("up", 4, gate)};
+        std::string all;
+        r.key(0, 1);
+        r.key(2, 2);
+        r.key(4, 3);
+        all += " " + r.sink.take();
+        r.toggleArp();
+        all += " " + r.sink.take();
+        for (int i = 0; i < 9; ++i) {
+            all += " " + r.frame(125ms);  // into octave 3
+        }
+        r.project.pages[0].controls[0].props.entries = props("up", 1, gate);
+        r.publish();
+        all += " " + r.sink.take();
+        for (int i = 0; i < 5; ++i) {
+            all += " " + r.frame(125ms);
+        }
+        r.release(0, 1);
+        r.release(2, 2);
+        r.release(4, 3);
+        all += " " + r.sink.take();
+        all += " " + r.frame(125ms);
+        INFO(all);
+        CHECK(sounding(all) == 0);
+    }
 }
