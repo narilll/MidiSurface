@@ -211,13 +211,13 @@ TEST_CASE("midi_host: two threads move 1e6 packets without loss or reorder",
     const std::uint64_t total = foundation::stressIterations(1'000'000);
     std::atomic<std::uint64_t> consumed{0};
     std::atomic<bool> inOrder{true};
-    std::atomic<bool> abort{false};
+    std::atomic<bool> stop{false};
     // A lost packet must fail the test, not hang it.
     const auto deadline = std::chrono::steady_clock::now() + 60s;
 
     std::thread render([&] {
         std::uint64_t next = 0;
-        while (next < total && !abort) {
+        while (next < total && !stop) {
             backend.pullOutgoing(
                 [&](std::span<const std::uint8_t> b) {
                     std::uint32_t seq = 0;
@@ -233,16 +233,16 @@ TEST_CASE("midi_host: two threads move 1e6 packets without loss or reorder",
                 },
                 64);
             if (std::chrono::steady_clock::now() > deadline) {
-                abort = true;
+                stop = true;
             }
         }
     });
 
     bool sentAll = true;
-    for (std::uint64_t i = 0; i < total && !abort; ++i) {
+    for (std::uint64_t i = 0; i < total && !stop; ++i) {
         // Stay below capacity: the test is about loss in the queue, not about overload.
         while (i - consumed.load(std::memory_order_acquire) >= HostMidiBackend::kQueueCapacity &&
-               !abort) {
+               !stop) {
             std::this_thread::yield();
         }
         const auto s = static_cast<std::uint32_t>(i);
@@ -251,7 +251,7 @@ TEST_CASE("midi_host: two threads move 1e6 packets without loss or reorder",
                                    static_cast<std::uint8_t>(s >> 24)};
         if (backend.send(out, b) != SendStatus::ok) {
             sentAll = false;
-            abort = true;
+            stop = true;
         }
     }
     render.join();

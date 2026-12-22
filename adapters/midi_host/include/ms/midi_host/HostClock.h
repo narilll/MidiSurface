@@ -24,7 +24,7 @@ public:
     static constexpr int kMaxClocksPerBlock = 96;  // four beats; bounds the render thread
 
     // Calls emit(std::uint8_t status) for each byte, in order. emit must not allocate.
-    // A block with a non-finite or non-positive bpm, blockSeconds or ppq emits nothing and leaves
+    // A block with a non-finite or non-positive bpm or blockSeconds emits nothing and leaves
     // the state alone.
     template <class Emit>
     void process(const HostTransport& t, Emit&& emit) noexcept {
@@ -33,7 +33,7 @@ public:
             return;
         }
         const double ppqEnd = t.ppqStart + t.bpm / 60.0 * t.blockSeconds;
-        if (!(t.bpm > 0.0 && t.blockSeconds > 0.0 && t.ppqStart >= 0.0 && std::isfinite(ppqEnd))) {
+        if (!(t.bpm > 0.0 && t.blockSeconds > 0.0 && std::isfinite(ppqEnd))) {
             return;  // NaN fails every comparison above; inf bpm or seconds makes ppqEnd non-finite
         }
         // Any discontinuity (loop, relocate either way) restarts TickSource's count.

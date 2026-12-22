@@ -95,6 +95,8 @@ public:
             if (!p) {
                 return;
             }
+            // ponytail: a note-on behind more than `max` packets can still play; upgrade = a
+            // render-side stale flag that stays set until the queue drains.
             if (stale && p->size >= 3 && (p->bytes[0] & 0xF0U) == 0x90U && p->bytes[2] > 0) {
                 continue;
             }

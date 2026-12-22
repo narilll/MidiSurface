@@ -101,7 +101,15 @@ TEST_CASE("host clock: non-finite or huge input emits nothing or is capped", "[u
     CHECK(run(c, {true, nan, 120.0, 0.01}).empty());
     CHECK(run(c, {true, 0.0, nan, 0.01}).empty());
     CHECK(run(c, {true, 0.0, 120.0, nan}).empty());
-    CHECK(run(c, {true, -1.0, 120.0, 0.01}).empty());
+    // negative ppq (count-in) is valid: FA, the tick at -1, then tick 0 at ppq 0
+    HostClock pre;
+    CHECK(run(pre, {true, -1.0, 120.0, 0.01}) == std::vector<std::uint8_t>{0xFA, 0xF8});
+    std::size_t preClocks = 0;
+    for (int i = 1; i < 100; ++i) {
+        preClocks += count(run(pre, {true, -1.0 + i * 0.01, 120.0, 0.005}), HostClock::kClock);
+    }
+    CHECK(preClocks == 23);  // the rest of [-1, 0)
+    CHECK(run(pre, {true, -0.0001, 120.0, 0.001}) == std::vector<std::uint8_t>{0xF8});  // tick 0
     // ignored blocks leave the state alone: this is still the first playing block
     CHECK(run(c, {true, 0.0, 120.0, 0.01}).front() == HostClock::kStart);
     const auto huge = run(c, {true, 0.02, 120.0, 1e9});  // a jump of ~2e9 beats: FA plus the cap
