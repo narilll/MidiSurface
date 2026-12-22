@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ms/application/Haptics.h"
 #include "ms/application/KeepAwake.h"
 #include "ms/application/NetworkMidiSession.h"
 #include "ms/control_engine/BehaviorRegistry.h"
@@ -94,6 +95,7 @@ public:
         storage::SettingsStore& settings;
         storage::RuntimeStateStore& runtimeState;
         NetworkMidiSession& network;
+        Haptics& haptics;
     };
 
     explicit AppFacade(Deps deps);
@@ -206,7 +208,18 @@ public:
     [[nodiscard]] std::optional<routing::EndpointRef> defaultInput() const;
     [[nodiscard]] std::optional<routing::EndpointRef> defaultOutput() const;
     [[nodiscard]] NetworkMidiSession& networkSession();
-    void setNetworkSessionEnabled(bool on);        // applies and stores in the device settings
+    void setNetworkSessionEnabled(bool on);  // applies and stores in the device settings
+    // Haptic feedback: `pointer` plays the Feel of an event while on (default on). Each setter
+    // stores in the device settings at once.
+    [[nodiscard]] bool hapticsAvailable() const;  // the port can play (iPhone only)
+    [[nodiscard]] bool hapticsEnabled() const;
+    void setHapticsEnabled(bool on);
+    // Beat-repeat tempo without a MIDI clock, BPM 20-300 (default 120); a setter clamps.
+    static constexpr int kMinRepeatTempo = 20;
+    static constexpr int kMaxRepeatTempo = 300;
+    static constexpr int kDefaultRepeatTempo = 120;
+    [[nodiscard]] int repeatTempo() const;
+    void setRepeatTempo(int bpm);
     [[nodiscard]] bool saveFailing() const;        // the last save of the open project failed
     [[nodiscard]] bool hasUnsavedChanges() const;  // an edit not yet saved (UX-NOTE-09)
     // Copy/paste buffer of the session (survives closing and opening projects).

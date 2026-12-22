@@ -7,6 +7,7 @@
 #include "InMemoryRuntimeStateStore.h"
 #include "InMemorySettingsStore.h"
 #include "ManualClock.h"
+#include "RecordingHaptics.h"
 #include "RecordingMidiSender.h"
 #include "ScriptedMidiReceiver.h"
 
@@ -37,8 +38,9 @@ struct Rig {
     // A new facade over the same stores, as after an app relaunch.
     void restart() {
         app.reset();
-        app = std::make_unique<AppFacade>(AppFacade::Deps{
-            repo, router, types, behaviors, clock, keepAwake, settings, runtimeState, network});
+        app = std::make_unique<AppFacade>(AppFacade::Deps{repo, router, types, behaviors, clock,
+                                                          keepAwake, settings, runtimeState,
+                                                          network, haptics});
     }
 
     void open(Mode target) const {
@@ -56,6 +58,7 @@ struct Rig {
     control_engine::BehaviorRegistry behaviors;
     foundation::ManualClock clock;
     FakeKeepAwake keepAwake;
+    RecordingHaptics haptics;
     InMemoryProjectRepository repo;
     storage::InMemorySettingsStore settings;
     storage::InMemoryRuntimeStateStore runtimeState;

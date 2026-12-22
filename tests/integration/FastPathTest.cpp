@@ -8,6 +8,7 @@
 #include "InMemoryRuntimeStateStore.h"
 #include "InMemorySettingsStore.h"
 #include "ManualClock.h"
+#include "RecordingHaptics.h"
 #include "RecordingMidiSender.h"
 #include "RecordingMidiSink.h"
 #include "ScriptedMidiReceiver.h"
@@ -123,8 +124,9 @@ struct FacadeRig : Types {
     FacadeRig() {
         static_cast<void>(router.openVirtualPorts("MidiSurface"));
         settings.stored.seededProjects.reset();  // a fresh install
-        app = std::make_unique<application::AppFacade>(application::AppFacade::Deps{
-            repo, router, types, behaviors, clock, keepAwake, settings, runtimeState, network});
+        app = std::make_unique<application::AppFacade>(
+            application::AppFacade::Deps{repo, router, types, behaviors, clock, keepAwake, settings,
+                                         runtimeState, network, haptics});
         const auto listed = app->listProjects();  // seeds "MIDI Mixer" and "Live Set"
         REQUIRE(listed.ok());
         REQUIRE(listed.value().size() == 2);
@@ -150,6 +152,7 @@ struct FacadeRig : Types {
     routing::Router router{directory, sender, receiver, host};
     foundation::ManualClock clock;
     application::FakeKeepAwake keepAwake;
+    application::RecordingHaptics haptics;
     application::InMemoryProjectRepository repo;
     storage::InMemorySettingsStore settings;
     storage::InMemoryRuntimeStateStore runtimeState;

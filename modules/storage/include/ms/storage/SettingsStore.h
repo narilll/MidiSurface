@@ -32,6 +32,10 @@ struct DeviceSettings {
     // Ids of the built-in projects already seeded into the library (UX-LIB-18); absent: a settings
     // file from before the key, where a non-empty library counts as having the first built-in.
     std::optional<std::vector<std::string>> seededProjects;
+    // Haptic feedback on (absent: on) and the beat-repeat tempo in BPM (absent: 120; the facade
+    // clamps to 20-300); written only when set.
+    std::optional<bool> haptics;
+    std::optional<int> repeatTempo;
     friend bool operator==(const DeviceSettings&, const DeviceSettings&) = default;
 };
 

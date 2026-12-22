@@ -253,6 +253,7 @@ AppFacade::AppFacade(Deps deps) : impl_(std::make_unique<Impl>(deps)) {
         deps.network.setEnabled(true);
     }
     d.applyEndpoints();
+    d.engine.setTempo(d.settings.repeatTempo.value_or(kDefaultRepeatTempo));
 }
 
 AppFacade::~AppFacade() = default;
@@ -513,7 +514,10 @@ void AppFacade::redo() {
 void AppFacade::pointer(const model::ControlId& control,
                         const control_engine::PointerEvent& event) {
     if (impl_->mode == Mode::performance) {
-        impl_->engine.pointer(control, event);
+        const auto feel = impl_->engine.pointer(control, event);
+        if (feel != control_engine::Feel::none && hapticsEnabled()) {
+            impl_->deps.haptics.play(feel);
+        }
     }
 }
 
@@ -656,6 +660,29 @@ void AppFacade::setNetworkSessionEnabled(bool on) {
     impl_->settings.networkSessionEnabled = on;
     impl_->deps.network.setEnabled(on);
     static_cast<void>(impl_->saveSettings());
+}
+
+bool AppFacade::hapticsAvailable() const { return impl_->deps.haptics.available(); }
+
+bool AppFacade::hapticsEnabled() const { return impl_->settings.haptics.value_or(true); }
+
+void AppFacade::setHapticsEnabled(bool on) {
+    impl_->settings.haptics = on;
+    static_cast<void>(impl_->saveSettings());
+    changed.emit();
+}
+
+int AppFacade::repeatTempo() const {
+    return std::clamp(impl_->settings.repeatTempo.value_or(kDefaultRepeatTempo), kMinRepeatTempo,
+                      kMaxRepeatTempo);
+}
+
+void AppFacade::setRepeatTempo(int bpm) {
+    const int clamped = std::clamp(bpm, kMinRepeatTempo, kMaxRepeatTempo);
+    impl_->settings.repeatTempo = clamped;
+    impl_->engine.setTempo(clamped);
+    static_cast<void>(impl_->saveSettings());
+    changed.emit();
 }
 
 bool AppFacade::saveFailing() const { return impl_->saveFailing; }

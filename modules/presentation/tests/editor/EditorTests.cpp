@@ -605,11 +605,12 @@ struct Session {
     routing::Router router{ports, ports, ports, ports};
     MemoryRepository repository;
     NoKeepAwake keepAwake;
+    application::NoHaptics haptics;
     storage::InMemorySettingsStore settings;
     storage::InMemoryRuntimeStateStore runtimeState;
     application::UnavailableNetworkMidiSession network;
-    application::AppFacade facade{
-        {repository, router, types, behaviors, clock, keepAwake, settings, runtimeState, network}};
+    application::AppFacade facade{{repository, router, types, behaviors, clock, keepAwake, settings,
+                                   runtimeState, network, haptics}};
     EditorCanvasModel canvas{{facade, types, theme, painters, clock}};
 
     explicit Session(std::optional<model::Project> project = std::nullopt) {

@@ -56,7 +56,7 @@ struct CompositionRoot::Impl {
           settings(paths->settingsDirectory() / "settings.json"),
           runtimeState(paths->stateDirectory()),
           facade(application::AppFacade::Deps{repository, router, types, behaviors, clock,
-                                              keepAwake, settings, runtimeState, network}),
+                                              keepAwake, settings, runtimeState, network, haptics}),
           theme(design::builtinDark()) {
         const auto opened = router.openVirtualPorts("MidiSurface");
         if (!opened.ok()) {
@@ -89,6 +89,7 @@ struct CompositionRoot::Impl {
 #else
     application::UnavailableNetworkMidiSession network;
 #endif
+    application::NoHaptics haptics;
     application::AppFacade facade;
     design::ResolvedTheme theme;
     presentation::PainterRegistry painters;

@@ -145,6 +145,7 @@ struct Fixture : Registries {
     PainterRegistry painters;
     MemoryRepository repository;
     NoKeepAwake keepAwake;
+    application::NoHaptics haptics;
     storage::InMemorySettingsStore settings;
     storage::InMemoryRuntimeStateStore runtimeState;
     application::UnavailableNetworkMidiSession network;
@@ -154,7 +155,7 @@ struct Fixture : Registries {
 
     Fixture()
         : facade{{repository, router, types, behaviors, clock, keepAwake, settings, runtimeState,
-                  network}} {
+                  network, haptics}} {
         registerBuiltinPainters(painters);
     }
 

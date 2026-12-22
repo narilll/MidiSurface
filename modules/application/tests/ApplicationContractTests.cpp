@@ -1,5 +1,6 @@
 #include "ms/application/AppFacade.h"
 #include "ms/application/AppPaths.h"
+#include "ms/application/Haptics.h"
 #include "ms/application/KeepAwake.h"
 #include "ms/application/NetworkMidiSession.h"
 
@@ -12,6 +13,9 @@ using namespace ms::application;
 TEST_CASE("contract: application headers compile", "[unit][application]") {
     STATIC_REQUIRE(std::is_abstract_v<AppPaths>);
     STATIC_REQUIRE(std::is_abstract_v<KeepAwake>);
+    STATIC_REQUIRE(std::is_abstract_v<Haptics>);
+    NoHaptics none_;
+    CHECK_FALSE(none_.available());
     STATIC_REQUIRE(std::is_constructible_v<AppFacade, AppFacade::Deps>);
     CHECK(Notice{} == Notice{});
     STATIC_REQUIRE(std::is_abstract_v<NetworkMidiSession>);

@@ -630,3 +630,87 @@ TEST_CASE("application: a new project is blank", "[unit][application]") {
     REQUIRE(project.pages.size() == 1);
     CHECK(project.pages.front().controls.empty());
 }
+
+TEST_CASE("application: pointer plays the Feel of the event, unless haptics are off",
+          "[unit][application]") {
+    Rig rig;
+    rig.openDemo(Mode::performance);
+    using control_engine::Feel;
+    using control_engine::PointerPhase;
+    const model::ControlId toggle{"button-1"};
+    CHECK(rig.app->hapticsAvailable());
+    CHECK(rig.app->hapticsEnabled());  // absent: on
+    rig.app->pointer(toggle, rig.event(PointerPhase::down, 10, 10));
+    rig.app->pointer(toggle, rig.event(PointerPhase::up, 10, 10));
+    CHECK(rig.haptics.played == std::vector<Feel>{Feel::toggle});
+
+    rig.haptics.isAvailable = false;
+    CHECK_FALSE(rig.app->hapticsAvailable());
+
+    rig.app->setHapticsEnabled(false);
+    CHECK_FALSE(rig.app->hapticsEnabled());
+    CHECK(rig.settings.stored.haptics == false);
+    rig.app->pointer(toggle, rig.event(PointerPhase::down, 10, 10));
+    rig.app->pointer(toggle, rig.event(PointerPhase::up, 10, 10));
+    CHECK(rig.haptics.played.size() == 1);
+
+    rig.restart();  // the setting survives a relaunch
+    CHECK_FALSE(rig.app->hapticsEnabled());
+    rig.app->setHapticsEnabled(true);
+    CHECK(rig.settings.stored.haptics == true);
+
+    rig.app->enterEdit();  // nothing plays outside performance
+    rig.app->pointer(toggle, rig.event(PointerPhase::down, 10, 10));
+    CHECK(rig.haptics.played.size() == 1);
+}
+
+TEST_CASE("application: the repeat tempo is clamped, stored and used by the engine",
+          "[unit][application]") {
+    Rig rig;
+    CHECK(rig.app->repeatTempo() == 120);  // absent: 120
+    rig.app->setRepeatTempo(500);
+    CHECK(rig.app->repeatTempo() == 300);
+    CHECK(rig.settings.stored.repeatTempo == 300);
+    rig.app->setRepeatTempo(5);
+    CHECK(rig.app->repeatTempo() == 20);
+    rig.settings.stored.repeatTempo = 999;  // hand-edited file
+    rig.restart();
+    CHECK(rig.app->repeatTempo() == 300);
+
+    // A padGrid with REPEAT on retriggers every 1/16: 50 ms at 300 BPM (125 ms at 120).
+    auto demo = rig.repo.projects.front();
+    auto grid = fixture::control(
+        "pg", "padGrid", "Drums",
+        {fixture::binding("notes", model::Direction::inout, model::NoteSpec{std::uint8_t{1}, {}})});
+    grid.props = {};  // padGrid has no label property
+    demo.pages.front().controls.push_back(std::move(grid));
+    demo.pages.front().layouts.front().second.placements.emplace_back(
+        model::ControlId{"pg"}, model::Placement{700, 100, 272, 272});
+    const auto hits = [&](int bpm) {
+        rig.settings.stored.repeatTempo = bpm;
+        rig.restart();  // the stored tempo is pushed at start
+        REQUIRE(rig.app->listProjects().ok());
+        const auto opened = rig.app->openProjectFromMemory(demo, Mode::performance);
+        INFO((opened.ok() ? std::string{} : opened.error().message));
+        REQUIRE(opened.ok());
+        rig.sender.sent.clear();
+        const model::ControlId pg{"pg"};
+        const auto tap = [&](control_engine::PointerId id, control_engine::PointerPhase phase,
+                             float x, float y) {
+            auto e = rig.event(phase, x, y);
+            e.pointerId = id;
+            e.controlSize = {272, 272};
+            rig.app->pointer(pg, e);
+        };
+        tap(1, control_engine::PointerPhase::down, 190, 10);  // RPT
+        tap(1, control_engine::PointerPhase::up, 190, 10);
+        tap(2, control_engine::PointerPhase::down, 30, 240);  // pad 0
+        rig.clock.advance(std::chrono::milliseconds{60});
+        rig.app->frame();
+        const auto n = rig.sender.sent.size();
+        tap(2, control_engine::PointerPhase::up, 30, 240);
+        return n;
+    };
+    CHECK(hits(300) == 3);  // on, then off + on
+    CHECK(hits(120) == 1);  // on only
+}

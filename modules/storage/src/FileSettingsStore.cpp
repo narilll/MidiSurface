@@ -124,7 +124,7 @@ std::optional<DeviceSettings> parse(std::string_view text) {
         }
     }
     if (const auto pf = doc.find("preferences"); pf != doc.end()) {
-        if (!onlyKeys(*pf, {"networkSessionEnabled", "seededProjects"})) {
+        if (!onlyKeys(*pf, {"networkSessionEnabled", "seededProjects", "haptics", "repeatTempo"})) {
             return std::nullopt;
         }
         if (pf->contains("networkSessionEnabled")) {
@@ -132,6 +132,18 @@ std::optional<DeviceSettings> parse(std::string_view text) {
                 return std::nullopt;
             }
             s.networkSessionEnabled = (*pf)["networkSessionEnabled"].get<bool>();
+        }
+        if (pf->contains("haptics")) {
+            if (!(*pf)["haptics"].is_boolean()) {
+                return std::nullopt;
+            }
+            s.haptics = (*pf)["haptics"].get<bool>();
+        }
+        if (pf->contains("repeatTempo")) {
+            if (!(*pf)["repeatTempo"].is_number_integer()) {
+                return std::nullopt;
+            }
+            s.repeatTempo = (*pf)["repeatTempo"].get<int>();
         }
         if (pf->contains("seededProjects")) {
             const auto& a = (*pf)["seededProjects"];
@@ -183,6 +195,12 @@ foundation::Result<void> FileSettingsStore::save(const DeviceSettings& settings)
     doc["preferences"] = {{"networkSessionEnabled", settings.networkSessionEnabled}};
     if (settings.seededProjects) {
         doc["preferences"]["seededProjects"] = *settings.seededProjects;
+    }
+    if (settings.haptics) {
+        doc["preferences"]["haptics"] = *settings.haptics;
+    }
+    if (settings.repeatTempo) {
+        doc["preferences"]["repeatTempo"] = *settings.repeatTempo;
     }
     return io::writeAtomic(file_, doc.dump(2) + "\n");
 }

@@ -50,6 +50,8 @@ DeviceSettings sample() {
     s.projects["p1"]["main"].input = EndpointRef{"-9", "USB"};
     s.projects["p1"]["aux"].output = EndpointRef{"7", "Synth"};
     s.networkSessionEnabled = true;
+    s.haptics = false;
+    s.repeatTempo = 96;
     return s;
 }
 
@@ -65,6 +67,21 @@ TEST_CASE("storage: settings round trip", "[unit][storage]") {
     CHECK(loaded.settings == sample());
     CHECK_FALSE(loaded.reset);
     CHECK_FALSE(fs::exists(d.path / "settings.json.tmp"));
+}
+
+TEST_CASE("storage: haptics and repeatTempo are optional and read back", "[unit][storage]") {
+    TempDir const d;
+    writeText(d.path / "settings.json", R"({"format":"midisurface.settings","schemaVersion":1,)"
+                                        R"("preferences":{"haptics":true,"repeatTempo":140}})");
+    const auto l = FileSettingsStore(d.path / "settings.json").load();
+    CHECK_FALSE(l.reset);
+    CHECK(l.settings.haptics == true);
+    CHECK(l.settings.repeatTempo == 140);
+    writeText(d.path / "settings.json",
+              R"({"format":"midisurface.settings","schemaVersion":1,"preferences":{}})");
+    const auto absent = FileSettingsStore(d.path / "settings.json").load();
+    CHECK_FALSE(absent.settings.haptics.has_value());
+    CHECK_FALSE(absent.settings.repeatTempo.has_value());
 }
 
 TEST_CASE("storage: settings accept a BOM and absent optional keys", "[unit][storage]") {
@@ -85,6 +102,9 @@ TEST_CASE("storage: invalid settings are renamed aside and defaults returned", "
              head + "\"extra\":1}",
              head + R"("preferences":{"networkSessionEnabled":"yes"}})",
              head + R"("preferences":{"other":true}})",
+             head + R"("preferences":{"haptics":"on"}})",
+             head + R"("preferences":{"repeatTempo":1.5}})",
+             head + R"("preferences":{"repeatTempo":"120"}})",
              head + R"("defaultEndpoints":{"input":{"identifier":"1"}}})",
              head + R"("projects":{"a":{"ports":{}},"a":{"ports":{}}}})",
              "[]",
