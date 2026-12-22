@@ -96,11 +96,11 @@ TEST_CASE("keyboard: octave buttons shift by 12, note off first, clamped to 0-12
     withKeyboard(r);
     r.down("kb", whiteX(0), kWhiteY, 1, kKeys);  // C3 held
     CHECK(r.sink.take() == "90 3C 7F");
-    r.down("kb", 240, kRowY, 2, kKeys);  // +
+    r.down("kb", 200, kRowY, 2, kKeys);  // +
     CHECK(r.sink.take() == "80 3C 40");
     CHECK(r.engine.live(model::ControlId{"kb"}).octave == 1);
     CHECK(notesOf(r, "kb").none());
-    r.up("kb", 240, kRowY, 2, kKeys);
+    r.up("kb", 200, kRowY, 2, kKeys);
     r.up("kb", whiteX(0), kWhiteY, 1, kKeys);  // its note already ended
     CHECK(r.sink.take().empty());
     r.down("kb", whiteX(0), kWhiteY, 1, kKeys);
@@ -109,8 +109,8 @@ TEST_CASE("keyboard: octave buttons shift by 12, note off first, clamped to 0-12
     (void)r.sink.take();
 
     for (int i = 0; i < 10; ++i) {
-        r.down("kb", 240, kRowY, 3, kKeys);
-        r.up("kb", 240, kRowY, 3, kKeys);
+        r.down("kb", 200, kRowY, 3, kKeys);
+        r.up("kb", 200, kRowY, 3, kKeys);
     }
     CHECK(r.engine.live(model::ControlId{"kb"}).octave == 4);  // 72 + 48 = 120 <= 127
     for (int i = 0; i < 20; ++i) {
@@ -357,18 +357,18 @@ TEST_CASE("keyboard HOLD: + keeps latched and held notes sounding; off silences 
     Rig r;
     withKeyboard(r);
     r.down("kb", whiteX(0), kWhiteY, 1, kKeys);  // HOLD off: shift silences as before
-    r.down("kb", 240, kRowY, 2, kKeys);
+    r.down("kb", 200, kRowY, 2, kKeys);
     CHECK(r.sink.take() == "90 3C 7F 80 3C 40");
-    r.up("kb", 240, kRowY, 2, kKeys);
+    r.up("kb", 200, kRowY, 2, kKeys);
     r.up("kb", whiteX(0), kWhiteY, 1, kKeys);
     toggleHold(r);
     r.down("kb", whiteX(0), kWhiteY, 1, kKeys);  // C4 (shifted), held
     CHECK(r.sink.take() == "90 48 7F");
-    r.down("kb", 240, kRowY, 2, kKeys);  // + with a key held
+    r.down("kb", 200, kRowY, 2, kKeys);  // + with a key held
     CHECK(r.sink.take().empty());
     CHECK(r.engine.live(model::ControlId{"kb"}).octave == 2);
     CHECK(notesOf(r, "kb").test(72));  // latched, absolute note
-    r.up("kb", 240, kRowY, 2, kKeys);
+    r.up("kb", 200, kRowY, 2, kKeys);
     r.up("kb", whiteX(0), kWhiteY, 1, kKeys);
     CHECK(r.sink.take().empty());
     r.down("kb", whiteX(0), kWhiteY, 1, kKeys);  // C5 sounds above the drone
@@ -439,10 +439,10 @@ TEST_CASE("keyboard HOLD: resetSentState forgets latched notes without sending",
 
 TEST_CASE("keyboard HOLD: the cell sits at the right end and padGrid has none",
           "[unit][controls]") {
-    const auto l = controls::keyboardLayout({288, 120});
-    CHECK(l.hold.x == 232.F);
+    const auto l = controls::keyboardLayout({332, 120});
+    CHECK(l.hold.x == 276.F);
     CHECK(l.hold.width == 56.F);
-    CHECK(l.arp.right() == l.hold.x);
+    CHECK(l.more.right() == l.hold.x);
     CHECK(l.readout.width == 88.F);  // the 288 pt minimum
     CHECK(controls::padGridLayout({240, 272}).hold.width == 0.F);
 }

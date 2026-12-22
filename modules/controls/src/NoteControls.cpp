@@ -120,7 +120,7 @@ registry::ControlTypeDefinition keyboardType() {
              arpRange("arpGate", "Arp gate", 50, 10, 100)},
             {"color"},
             {384, 200},
-            {288, 120},
+            {332, 120},
             true,
             false,
             &keyboardConstraints};
@@ -174,6 +174,10 @@ public:
             const int step = layout.octaveDown.contains(ev.position) ? -1
                              : layout.octaveUp.contains(ev.position) ? 1
                                                                      : 0;
+            if (layout.more.contains(ev.position)) {
+                st.ignore = true;  // the view opens the arpeggiator panel (PerformanceSurfaceModel)
+                return {};
+            }
             if (layout.hold.contains(ev.position) || layout.arp.contains(ev.position)) {
                 st.ignore = true;
                 BehaviorOutput out;

@@ -1,5 +1,9 @@
 #include "PresentationFixture.h"
 
+#include "ms/controls/NoteGeometry.h"
+#include "ms/editing/Commands.h"
+#include "ms/model/Operations.h"
+#include "ms/presentation/performance/ArpPanelModel.h"
 #include "ms/presentation/performance/PerformanceSurfaceModel.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -307,4 +311,139 @@ TEST_CASE("performance: a wheel sets the scribble strip and a page switch clears
     CHECK_FALSE(p.model.scribble()->touched);
     p.model.selectTab(1);
     CHECK_FALSE(p.model.scribble().has_value());
+}
+
+// ---- the keyboard's arpeggiator panel (UI_UX_SPEC.md §7.8)
+
+namespace {
+
+// A project whose only control is a keyboard at (0,0,384,200) on the 400x300 canvas.
+struct ArpPerf : Fixture {
+    PerformanceSurfaceModel model{deps()};
+    model::ControlId kb;
+
+    ArpPerf() {
+        auto p = model::newProject("T");
+        auto c = editing::newControl(*types.find("keyboard"), p);
+        kb = c.id;
+        p.layoutVariants.front().canvasWidth = 400;
+        p.layoutVariants.front().canvasHeight = 300;
+        p.pages.front() = model::withPlacement(p.pages.front(), p.layoutVariants.front().id, c.id,
+                                               {0, 0, 384, 200});
+        p.pages.front().controls.push_back(c);
+        repository.projects[p.id.value()] = p;
+        REQUIRE(facade.openProject(p.id, application::Mode::performance).ok());
+        model.setViewport({400, 300});
+        (void)model.onFrame();
+    }
+    [[nodiscard]] std::string prop(const char* key) const {
+        const auto* c =
+            model::controlAt(facade.project(), *model::findControl(facade.project(), kb));
+        return registry::effectiveString(*types.find("keyboard"), c->props, key);
+    }
+    [[nodiscard]] double number(const char* key) const {
+        const auto* c =
+            model::controlAt(facade.project(), *model::findControl(facade.project(), kb));
+        return registry::effectiveNumber(*types.find("keyboard"), c->props, key);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("arp panel: the more cell sits between ARP and HOLD and the keyboard is wide enough",
+          "[unit][presentation]") {
+    const auto l = controls::keyboardLayout({332, 120});
+    CHECK(l.more.width == 44.F);
+    CHECK(l.arp.right() == l.more.x);
+    CHECK(l.more.right() == l.hold.x);
+    CHECK(l.hold.right() == 332.F);
+    CHECK(l.readout.width >= 44.F);
+    CHECK(controls::padGridLayout({240, 272}).more.width == 0.F);
+    ArpPerf f;
+    CHECK(f.types.find("keyboard")->minimumSize.width == 332);
+}
+
+TEST_CASE("arp panel: a touch on the more cell asks for the panel, ARP does not",
+          "[unit][presentation]") {
+    ArpPerf f;
+    const auto l = controls::keyboardLayout({384, 200});
+    f.model.pointer(input(1, PointerPhase::down, l.arp.x + 5, 5, f.clock));
+    f.model.pointer(input(1, PointerPhase::up, l.arp.x + 5, 5, f.clock));
+    CHECK_FALSE(f.model.takeArpPanelRequest());
+    CHECK(f.facade.live(f.kb).arp);  // ARP toggles as before
+    f.model.pointer(input(2, PointerPhase::down, l.more.x + 5, 5, f.clock));
+    const auto request = f.model.takeArpPanelRequest();
+    REQUIRE(request);
+    CHECK(request->control == f.kb);
+    CHECK(request->cell.x == l.more.x);
+    CHECK(request->cell.width == 44.F);
+    CHECK_FALSE(f.model.takeArpPanelRequest());  // taken once
+    f.model.pointer(input(2, PointerPhase::up, l.more.x + 5, 5, f.clock));
+    CHECK(f.facade.live(f.kb).arp);  // the cell did not toggle ARP
+    // a key elsewhere asks for nothing
+    f.model.pointer(input(3, PointerPhase::down, 20, 100, f.clock));
+    CHECK_FALSE(f.model.takeArpPanelRequest());
+}
+
+TEST_CASE("arp panel: taps write the props through the inspector's command, undo covers them",
+          "[unit][presentation]") {
+    ArpPerf f;
+    ArpPanelModel panel{f.deps(), f.kb};
+    const auto rows = panel.rows();
+    REQUIRE(rows.size() == 3);
+    CHECK(rows[0].title == "MODE");
+    CHECK(rows[0].options.size() == 5);
+    CHECK(rows[0].options[0].active);  // up
+    CHECK(rows[0].options[2].label == "Up-Dn");
+    CHECK(rows[0].options[3].label == "Played");
+    CHECK(rows[0].options[4].label == "Random");
+    CHECK(rows[1].title == "RATE");
+    CHECK(rows[1].options.size() == 6);
+    CHECK(rows[1].options[0].label == "1/32");  // fastest first, labels from the descriptor
+    CHECK(rows[1].options[5].label == "1/4");
+    CHECK(rows[2].options.size() == 4);
+
+    CHECK(panel.choose(0, 3));
+    CHECK(f.prop("arpMode") == "asPlayed");
+    CHECK(panel.rows()[0].options[3].active);
+    CHECK(panel.rows()[0].options[0].active == false);
+    CHECK(panel.choose(1, 4));
+    CHECK(f.prop("arpRate") == rows[1].options[4].value);
+    CHECK(panel.choose(2, 2));
+    CHECK(f.number("arpOctaves") == 3);
+    CHECK_FALSE(panel.choose(2, 4));
+    CHECK_FALSE(panel.choose(3, 0));
+
+    CHECK(f.facade.canUndo());
+    f.facade.undo();
+    CHECK(f.number("arpOctaves") == 1);
+}
+
+TEST_CASE("arp panel: gate steps by 10 and clamps at 10 and 100", "[unit][presentation]") {
+    ArpPerf f;
+    ArpPanelModel panel{f.deps(), f.kb};
+    CHECK(panel.gateText() == "50 %");
+    CHECK(panel.stepGate(1));
+    CHECK(panel.gate() == 60);
+    for (int i = 0; i < 8; ++i) {
+        static_cast<void>(panel.stepGate(1));
+    }
+    CHECK(panel.gate() == 100);
+    CHECK_FALSE(panel.canStepGate(1));
+    CHECK_FALSE(panel.stepGate(1));
+    CHECK(f.number("arpGate") == 100);
+    for (int i = 0; i < 12; ++i) {
+        static_cast<void>(panel.stepGate(-1));
+    }
+    CHECK(panel.gate() == 10);
+    CHECK_FALSE(panel.canStepGate(-1));
+    CHECK_FALSE(panel.stepGate(-1));
+    CHECK(panel.gateText() == "10 %");
+}
+
+TEST_CASE("arp panel: a deleted keyboard leaves nothing to show", "[unit][presentation]") {
+    ArpPerf f;
+    ArpPanelModel panel{f.deps(), model::ControlId{"gone"}};
+    CHECK(panel.rows().empty());
+    CHECK_FALSE(panel.choose(0, 0));
 }

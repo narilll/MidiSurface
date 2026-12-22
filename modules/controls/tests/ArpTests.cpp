@@ -19,7 +19,7 @@ using MidiEvent = midi::MidiEvent;
 namespace {
 
 const foundation::Size kKeys{384, 200};
-constexpr float kArpX = 300;   // ARP cell: 272..328
+constexpr float kArpX = 250;   // ARP cell: 228..284 (⋯ 284..328)
 constexpr float kHoldX = 350;  // HOLD cell: 328..384
 constexpr float kRowY = 10;
 constexpr float kWhiteY = 180;
@@ -124,9 +124,9 @@ TEST_CASE("arp: props have their defaults and the ARP cell sits left of HOLD", "
     CHECK(registry::effectiveNumber(*type, r.project.pages[0].controls[0].props, "arpOctaves") ==
           1);
     CHECK(registry::effectiveNumber(*type, r.project.pages[0].controls[0].props, "arpGate") == 50);
-    const auto l = controls::keyboardLayout({288, 120});
+    const auto l = controls::keyboardLayout({332, 120});
     CHECK(l.arp.width == 56.F);
-    CHECK(l.arp.right() == l.hold.x);
+    CHECK(l.arp.right() == l.more.x);
     CHECK(l.octaveUp.right() == l.arp.x);
     CHECK(l.readout.width == 88.F);  // the 288 pt minimum
     CHECK(controls::padGridLayout({240, 272}).arp.width == 0.F);
@@ -474,7 +474,7 @@ TEST_CASE("arp: publish ends the arp note: project close, keyboard deleted, bind
 }
 
 TEST_CASE("arp: octave + stops the arp without HOLD and keeps it with HOLD", "[unit][controls]") {
-    constexpr float kPlusX = 240;
+    constexpr float kPlusX = 200;
     Arp r{props("up", 1, 100)};
     r.toggleArp();
     r.key(0, 1);

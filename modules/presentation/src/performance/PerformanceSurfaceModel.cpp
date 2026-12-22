@@ -1,7 +1,9 @@
 #include "ms/presentation/performance/PerformanceSurfaceModel.h"
 
 #include "ms/control_engine/InputEvents.h"
+#include "ms/controls/NoteGeometry.h"
 #include "ms/layout/Layout.h"
+#include "ms/model/Operations.h"
 #include "ms/presentation/chrome/Chrome.h"
 
 #include <algorithm>
@@ -10,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <variant>
 
 namespace ms::presentation {
@@ -70,6 +73,7 @@ struct PerformanceSurfaceModel::Impl {
     foundation::Size viewport;
     SurfaceScene scene;
     std::map<control_engine::PointerId, Bound> pointers;
+    std::optional<ArpPanelRequest> arpRequest;
     std::optional<foundation::TimePoint> exitHeldSince;
     bool exitReleasedAfterHold = false;  // released at or after kExitHold, before onFrame saw it
     HoldTarget exitTarget = HoldTarget::edit;  // the control held (or hinted) now
@@ -169,6 +173,11 @@ bool PerformanceSurfaceModel::onFrame() {
     return true;
 }
 
+std::optional<PerformanceSurfaceModel::ArpPanelRequest>
+PerformanceSurfaceModel::takeArpPanelRequest() {
+    return std::exchange(impl_->arpRequest, std::nullopt);
+}
+
 const SurfaceScene& PerformanceSurfaceModel::scene() const { return impl_->scene; }
 
 void PerformanceSurfaceModel::pointer(const PointerInput& input) {
@@ -191,6 +200,18 @@ void PerformanceSurfaceModel::pointer(const PointerInput& input) {
         }
         it = s.pointers.emplace(input.id, Impl::Bound{*hit, frame->frame}).first;
         s.touch(*hit, true);
+        const auto path = model::findControl(s.deps.facade.project(), *hit);
+        const auto* control = path ? model::controlAt(s.deps.facade.project(), *path) : nullptr;
+        if (control != nullptr && control->type == "keyboard") {
+            const auto more =
+                controls::keyboardLayout({frame->frame.width, frame->frame.height}).more;
+            if (more.contains(
+                    {input.position.x - frame->frame.x, input.position.y - frame->frame.y})) {
+                s.arpRequest = ArpPanelRequest{
+                    *hit,
+                    {frame->frame.x + more.x, frame->frame.y + more.y, more.width, more.height}};
+            }
+        }
     } else if (it == s.pointers.end()) {
         return;
     }

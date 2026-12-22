@@ -1,5 +1,7 @@
 #include "ms/ui_juce/performance/PerformanceView.h"
 
+#include "ArpPanel.h"
+
 #include "ms/presentation/chrome/Chrome.h"
 #include "ms/presentation/performance/PerformanceSurfaceModel.h"
 #include "ms/ui_juce/chrome/Chrome.h"
@@ -8,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -41,6 +44,32 @@ struct PerformanceView::Impl {
     int lockPointer = -1;
     int settingsPointer = -1;  // the pointer pressing the Settings control, -1 when none
     bool wasHeld = false;
+    std::unique_ptr<ArpPanel> arpPanel;  // the keyboard's arpeggiator panel while open
+
+    void closeArpPanel() {
+        if (arpPanel) {
+            owner.removeChildComponent(arpPanel.get());
+            arpPanel.reset();
+        }
+    }
+
+    // Anchored under the ⋯ cell, right edges aligned, kept inside the view.
+    void openArpPanel(const presentation::PerformanceSurfaceModel::ArpPanelRequest& request) {
+        closeArpPanel();
+        arpPanel = std::make_unique<ArpPanel>(
+            deps,
+            presentation::ArpPanelModel{presentation::ModelDeps{deps.facade, deps.types, deps.theme,
+                                                                deps.painters, deps.clock},
+                                        request.control});
+        auto size = arpPanel->preferred(owner.getWidth());
+        const auto cell = toJuce(request.cell).translated(surface.getX(), surface.getY());
+        const int x = std::clamp(cell.getRight() - size.getWidth(), 0,
+                                 std::max(0, owner.getWidth() - size.getWidth()));
+        const int y =
+            std::clamp(cell.getBottom(), 0, std::max(0, owner.getHeight() - size.getHeight()));
+        arpPanel->setBounds(size.withPosition(x, y));
+        owner.addAndMakeVisible(*arpPanel);
+    }
 
     // Strip layout, rebuilt when the window, the tabs or the status text change.
     juce::Rectangle<int> surface, strip, status, scribbleRect, settingsRect, editRect, projectsRect;
@@ -125,6 +154,9 @@ struct PerformanceView::Impl {
 
     void onVBlank() {
         const bool changed = model.onFrame();
+        if (arpPanel && arpPanel->stale()) {
+            closeArpPanel();  // the keyboard is gone (page switch, edit)
+        }
         const bool held =
             model.exitProgress(Hold::edit) > 0.F || model.exitProgress(Hold::projects) > 0.F;
         const auto scribble = model.scribble();
@@ -355,6 +387,10 @@ void PerformanceView::paint(juce::Graphics& g) {
 void PerformanceView::mouseDown(const juce::MouseEvent& e) {
     const auto id = e.source.getIndex();
     const auto pos = e.getPosition();
+    if (impl_->arpPanel) {
+        impl_->closeArpPanel();  // a touch outside the panel (inside it is the panel's own)
+        return;
+    }
     if (pos.y < impl_->stripBottom) {
         // A hold control's hit area is its width by the strip's full height (UX-PERF-07).
         for (const auto target : {Impl::Hold::edit, Impl::Hold::projects}) {
@@ -380,6 +416,9 @@ void PerformanceView::mouseDown(const juce::MouseEvent& e) {
     }
     impl_->surfacePointers.insert(id);
     impl_->model.pointer(impl_->input(e, control_engine::PointerPhase::down));
+    if (const auto request = impl_->model.takeArpPanelRequest()) {
+        impl_->openArpPanel(*request);
+    }
 }
 
 void PerformanceView::mouseDrag(const juce::MouseEvent& e) {

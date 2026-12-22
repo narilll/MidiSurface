@@ -31,6 +31,13 @@ public:
     // `down` binds the pointer to the control under it until up/cancel; outside every control:
     // ignored.
     void pointer(const PointerInput& input);
+    // A touch on a keyboard's ⋯ cell asks for its arpeggiator panel (UI_UX_SPEC.md §7.8); the
+    // view takes the request once. `cell` is the ⋯ cell in viewport pt.
+    struct ArpPanelRequest {
+        model::ControlId control;
+        foundation::Rect cell;
+    };
+    [[nodiscard]] std::optional<ArpPanelRequest> takeArpPanelRequest();
     // Wheel over the surface (R2-07): hit test, control-local position, facade.wheel.
     void wheel(foundation::Point viewportPoint, const control_engine::WheelEvent& event);
 
