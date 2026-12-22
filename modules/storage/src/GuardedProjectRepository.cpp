@@ -156,4 +156,17 @@ void GuardedProjectRepository::noteBase(const model::ProjectId& id, std::uint64_
     endRedirects(id.value());
 }
 
+GuardedProjectRepository::Placement
+GuardedProjectRepository::placementOf(const model::ProjectId& id) const {
+    Placement out{id, std::nullopt, false};
+    if (const auto r = redirect_.find(id.value()); r != redirect_.end()) {
+        out.id = model::ProjectId{r->second};
+        out.isCopy = true;
+    }
+    if (const auto b = base_.find(out.id.value()); b != base_.end()) {
+        out.base = b->second;
+    }
+    return out;
+}
+
 }  // namespace ms::storage

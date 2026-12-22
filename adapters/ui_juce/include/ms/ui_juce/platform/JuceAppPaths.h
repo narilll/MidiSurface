@@ -11,6 +11,9 @@ namespace ms::ui_juce {
 class JuceAppPaths final : public application::AppPaths {
 public:
     JuceAppPaths();
+    // The four directories under `root` instead of the platform's (the AUv3 plug-in's group
+    // folder).
+    explicit JuceAppPaths(std::filesystem::path root);
 
     [[nodiscard]] std::filesystem::path projectsDirectory() const override;
     [[nodiscard]] std::filesystem::path stateDirectory() const override;
@@ -18,6 +21,8 @@ public:
     [[nodiscard]] std::filesystem::path logsDirectory() const override;
 
 private:
+    void createDirectories() const;
+
     std::filesystem::path root_;
 };
 

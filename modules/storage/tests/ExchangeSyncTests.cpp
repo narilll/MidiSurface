@@ -355,6 +355,27 @@ TEST_CASE("guarded: save matching the base writes, one with a stale base makes a
     CHECK_FALSE(r.lock.held);
 }
 
+TEST_CASE("guarded: placementOf follows the conflict copy and reports its base",
+          "[unit][storage]") {
+    Rig r;
+    GuardedProjectRepository g(r.e, r.types, r.lock);
+    const model::ProjectId p1{"p1"};
+    CHECK_FALSE(g.placementOf(p1).base.has_value());
+    REQUIRE(g.save(make("p1", "One")).ok());
+    auto placed = g.placementOf(p1);
+    CHECK(placed.id == p1);
+    CHECK_FALSE(placed.isCopy);
+    CHECK(placed.base == fnv1a64(slurp(file(r.e, "p1"))));
+
+    rename(r.exRepo, "p1", "Elsewhere");
+    REQUIRE(g.save(make("p1", "Mine")).ok());
+    const auto copy = otherId(r.e, "p1");
+    placed = g.placementOf(p1);
+    CHECK(placed.isCopy);
+    CHECK(placed.id.value() == copy);
+    CHECK(placed.base == fnv1a64(slurp(file(r.e, copy))));
+}
+
 TEST_CASE("guarded: a missing file is re-created under the old id", "[unit][storage]") {
     Rig r;
     GuardedProjectRepository g(r.e, r.types, r.lock);

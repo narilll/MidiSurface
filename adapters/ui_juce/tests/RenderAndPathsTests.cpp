@@ -82,3 +82,19 @@ TEST_CASE("adapter: JuceAppPaths directories exist after construction", "[adapte
         CHECK(std::filesystem::is_directory(dir));
     }
 }
+
+TEST_CASE("adapter: JuceAppPaths(root) puts the four directories under root",
+          "[adapter][ui_juce]") {
+    const auto root = std::filesystem::temp_directory_path() / "ms_juce_paths_root_test";
+    std::filesystem::remove_all(root);
+    {
+        const ui_juce::JuceAppPaths paths(root);
+        CHECK(paths.projectsDirectory() == root / "Projects");
+        CHECK(paths.settingsDirectory() == root / "Settings");
+        for (const auto& dir : {paths.projectsDirectory(), paths.stateDirectory(),
+                                paths.settingsDirectory(), paths.logsDirectory()}) {
+            CHECK(std::filesystem::is_directory(dir));
+        }
+    }
+    std::filesystem::remove_all(root);
+}

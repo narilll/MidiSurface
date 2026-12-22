@@ -2,6 +2,8 @@
 
 #include <juce_core/juce_core.h>
 
+#include <utility>
+
 namespace ms::ui_juce {
 
 JuceAppPaths::JuceAppPaths() {
@@ -24,8 +26,17 @@ JuceAppPaths::JuceAppPaths() {
     }
 #endif
     root_ = std::filesystem::path(root.getFullPathName().toStdString());
+    createDirectories();
+}
+
+JuceAppPaths::JuceAppPaths(std::filesystem::path root) : root_(std::move(root)) {
+    createDirectories();
+}
+
+void JuceAppPaths::createDirectories() const {
     for (const auto* name : {"Projects", "State", "Settings", "Logs"}) {
-        (void)root.getChildFile(name).createDirectory();
+        std::error_code ignore;
+        std::filesystem::create_directories(root_ / name, ignore);
     }
 }
 

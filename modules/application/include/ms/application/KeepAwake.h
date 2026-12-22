@@ -15,4 +15,11 @@ public:
     virtual void setKeepAwake(bool on) = 0;  // Thread: main; idempotent
 };
 
+// The adapter where the display cannot be held awake (an app extension must not reach
+// UIApplication).
+class NoKeepAwake final : public KeepAwake {
+public:
+    void setKeepAwake(bool /*on*/) override {}
+};
+
 }  // namespace ms::application

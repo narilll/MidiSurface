@@ -38,6 +38,16 @@ public:
     // e.g. a project restored from a host session blob.
     void noteBase(const model::ProjectId& id, std::uint64_t hash);
 
+    // Where saves of `id` land now: the id of its conflict copy (`id` itself without a conflict)
+    // and the hash this instance has of that file (load, save, noteBase), if any. A host session
+    // blob follows the copy with it, so a restore does not make another copy.
+    struct Placement {
+        model::ProjectId id;
+        std::optional<std::uint64_t> base;
+        bool isCopy = false;
+    };
+    [[nodiscard]] Placement placementOf(const model::ProjectId& id) const;
+
 private:
     void endRedirects(const std::string& id);
     [[nodiscard]] foundation::Result<void>

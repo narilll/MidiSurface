@@ -16,6 +16,8 @@ TEST_CASE("contract: application headers compile", "[unit][application]") {
     STATIC_REQUIRE(std::is_abstract_v<Haptics>);
     NoHaptics none_;
     CHECK_FALSE(none_.available());
+    NoKeepAwake noKeepAwake;
+    noKeepAwake.setKeepAwake(true);  // does nothing, and cannot fail
     STATIC_REQUIRE(std::is_constructible_v<AppFacade, AppFacade::Deps>);
     CHECK(Notice{} == Notice{});
     STATIC_REQUIRE(std::is_abstract_v<NetworkMidiSession>);
