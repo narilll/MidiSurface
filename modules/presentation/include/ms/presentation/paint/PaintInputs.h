@@ -51,6 +51,9 @@ struct DynamicPaintInput {
     std::bitset<128> notes;    // keyboard, padGrid: sounding notes (shifted)
     int octave = 0;            // keyboard: octave shift
     bool hold = false;         // keyboard: HOLD latch on
+    bool repeat = false;       // padGrid: beat repeat on
+    std::uint8_t rate = 3;     // padGrid: index into control_engine::kRepeatRates
+    bool synced = false;       // padGrid: the repeat grid follows a MIDI clock
     friend bool operator==(const DynamicPaintInput&, const DynamicPaintInput&) = default;
 };
 

@@ -187,7 +187,7 @@ TEST_CASE("application: a keyboard's octave shift is runtime state, not a projec
         model::BindingId{"b2"}, "notes", model::Direction::inout, model::NoteSpec{}, {}});
     demo.pages[0].controls.push_back(pg);
     demo.pages[0].layouts[0].second.placements.emplace_back(pg.id,
-                                                            model::Placement{448, 300, 240, 272});
+                                                            model::Placement{448, 300, 272, 272});
     rig.repo.projects.front() = demo;
     rig.openDemo(Mode::performance);
     const auto press = [&](control_engine::PointerPhase phase, foundation::Point at) {
@@ -202,8 +202,8 @@ TEST_CASE("application: a keyboard's octave shift is runtime state, not a projec
     press(control_engine::PointerPhase::up, {300, 10});
     CHECK(rig.app->live(kb.id).octave == 1);
     control_engine::PointerEvent bank;  // the drum grid's bank + (a bank is 16 notes)
-    bank.position = {230, 10};
-    bank.controlSize = {240, 272};
+    bank.position = {150, 10};
+    bank.controlSize = {272, 272};
     bank.timestamp = rig.clock.now();
     bank.phase = control_engine::PointerPhase::down;
     rig.app->pointer(pg.id, bank);

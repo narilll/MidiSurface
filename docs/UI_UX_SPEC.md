@@ -615,6 +615,7 @@ Pointer: mouse-down and mouse-up as touch. No drag behaviour, no wheel, no reset
 | Two touches on one pad | The pad sounds once; it is released when the last touch on it lifts. |
 | Feedback | Incoming notes light their pads. |
 | Bank − / + | A row on top as the keyboard's octave row: − at the left, the note range of the visible bank in the middle (`C1–D#2`), + at the right. One step shifts the grid by 16 notes; a touch on the row plays nothing; held notes get note off first; a button is dimmed at its limit. The shift is runtime state, not saved in the project. |
+| REPEAT / RATE | Two cells at the right end of the same row (`− readout + RPT RATE`: 44 + 52 pt; the readout is 48 pt at the 232 pt minimum). A tap on RPT toggles beat repeat, lit (`slot.base`, `text.onColor`) while on; a tap on RATE steps `1/16 → 1/16T → 1/32 → 1/4 → 1/8 → 1/8T` and wraps, showing the rate; a small dot marks that the grid follows an incoming MIDI clock. Neither plays a pad. Session state, not saved; opens off at 1/16 (MIDI_SPEC §8.3). |
 
 
 ### 7.9 Display and organisation types

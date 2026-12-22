@@ -99,7 +99,17 @@ std::optional<int> keyAt(foundation::Rect area, int lowNote, int highNote, found
     return std::nullopt;
 }
 
-KeyboardLayout padGridLayout(foundation::Size size) { return rowLayout(size, 0); }
+PadGridLayout padGridLayout(foundation::Size size) {
+    const float rate = std::min(kRateWidth, size.width / 5);
+    const float repeat = std::min(kRepeatButtonWidth, size.width / 6);
+    PadGridLayout l{rowLayout(size, 0), {}, {}};
+    const float button = l.octaveDown.width;
+    l.repeat = {size.width - rate - repeat, 0, repeat, l.octaveDown.height};
+    l.rate = {size.width - rate, 0, rate, l.octaveDown.height};
+    l.octaveUp = {l.repeat.x - button, 0, button, l.octaveDown.height};
+    l.readout = {button, 0, std::max(0.F, l.octaveUp.x - button), l.octaveDown.height};
+    return l;
+}
 
 foundation::Rect padRect(foundation::Size size, int pad) {
     const auto area = padGridLayout(size).keys;

@@ -92,15 +92,16 @@ registry::ControlTypeDefinition keyboardType() {
 }
 
 registry::ControlTypeDefinition padGridType() {
-    // A pad stays at least 44 pt: (224 - the 32 pt bank row) / 4 = 48.
+    // A pad stays at least 44 pt: (224 - the 32 pt bank row) / 4 = 48; 232 pt wide keeps the
+    // bank readout at 48 pt beside − + REPEAT RATE.
     return {"padGrid",
             "Drum grid 4\u00D7"
             "4",
             {{"notes", ChannelKind::noteEvents}},
             {integer("baseNote", "Base note", kBaseNote, 127 - kPads + 1)},
             {"color"},
-            {240, 272},
-            {192, 224},
+            {272, 272},
+            {232, 224},
             true,
             false};
 }
@@ -199,6 +200,8 @@ public:
         if (step != 0 || !layout.keys.contains(ev.position)) {
             st.ignore = true;  // a button press, or the readout: no pad for this touch
             BehaviorOutput out;
+            out.toggleRepeat = layout.repeat.contains(ev.position);
+            out.nextRate = layout.rate.contains(ev.position);
             if (step != 0) {
                 out.octave = clampOctave(ctx, ctx.octave + step);
             }

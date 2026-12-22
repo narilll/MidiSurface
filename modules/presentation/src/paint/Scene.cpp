@@ -281,6 +281,9 @@ SurfaceScene buildScene(const SceneRequest& request) {
         d.notes = live.notes;
         d.octave = live.octave;
         d.hold = live.hold;
+        d.repeat = live.repeat;
+        d.rate = live.rate;
+        d.synced = live.synced;
 
         ControlVisual visual;
         visual.id = c.id;

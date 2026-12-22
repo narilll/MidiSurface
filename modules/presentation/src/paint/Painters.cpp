@@ -1,5 +1,6 @@
 #include "ms/presentation/paint/Painters.h"
 
+#include "ms/control_engine/Repeat.h"
 #include "ms/controls/NoteGeometry.h"
 
 #include <algorithm>
@@ -556,6 +557,16 @@ void padGridDynamic(const DynamicPaintInput& d, DrawList& out) {
     const int first = s.lowNote + (controls::kPadCount * d.octave);
     octaveButton(d, layout.octaveDown, "\xE2\x88\x92", first - controls::kPadCount >= 0, out);
     octaveButton(d, layout.octaveUp, "+", first + (2 * controls::kPadCount) - 1 <= 127, out);
+    octaveButton(d, layout.repeat, "RPT", true, out, d.repeat);
+    octaveButton(d, layout.rate, control_engine::kRepeatRates.at(d.rate).label, true, out);
+    if (d.synced) {  // the grid follows the MIDI clock: the feedback tick dot on the RATE cell
+        const Rect body = layout.rate.inset(num(s, "space.half"));
+        const float dia = num(s, "component.control.feedbackTickDiameter");
+        const float tickInset = num(s, "component.control.feedbackTickInset");
+        out.commands.emplace_back(
+            draw::Ellipse{{body.right() - tickInset - dia, body.y + tickInset, dia, dia},
+                          Fill{col(s, "color.state.feedback")}});
+    }
     textRun(out, layout.readout,
             controls::noteName(first) + "\xE2\x80\x93" +
                 controls::noteName(first + controls::kPadCount - 1),

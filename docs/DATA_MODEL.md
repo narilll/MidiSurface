@@ -488,7 +488,7 @@ Style: `color`. White-key width (placement width ÷ white keys) below 36 pt is `
 |---|---|---|---|---|---|
 | `baseNote` | integer | `36` | 0–112 | fast track | — |
 
-Style: `color`. Default size 240 × 272, minimum 192 × 224 (the 32 pt bank row, then pads of at least 44 pt).
+Style: `color`. Default size 272 × 272, minimum 232 × 224 (the 32 pt row of − readout + REPEAT RATE, the readout at least 48 pt wide, then pads of at least 44 pt). Beat repeat state is session state, not in the file.
 
 ### 4.9 `valueDisplay` — V1 (REQ-CTRL-010)
 

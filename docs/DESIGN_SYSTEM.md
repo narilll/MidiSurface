@@ -732,6 +732,7 @@ In the tables of §11, `mix(a, b, t)` is `a` at t = 0 and `b` at t = 1, that is 
 |---|---|
 | Parts | 16 pad bodies in a 4 × 4 grid, a note name on each |
 | Pad | Cell inset by `component.padGrid.gap` (4 pt) / 2; body `palette.dim`, `radius.md`; sounding (touch or incoming note) `palette.bright`. Note name ("C1") bottom-left inset `component.padGrid.labelInset` (6 pt), `2xs` medium value face, `text.primary`, `palette.onColor` while sounding |
+| Row cells | RPT (44 pt, `component.padGrid.repeatButtonWidth`) and RATE (52 pt, `component.padGrid.rateWidth`) at the right end of the bank row, drawn as the − / + buttons; RPT is filled `palette.base` with `text.onColor` while on; RATE shows the rate ("1/16") and, while the grid follows MIDI clock, the feedback-tick dot (`component.control.feedbackTick*`, `color.state.feedback`) in its corner |
 | Non-hue cue | Luminance (dim ↔ bright) |
 | Tokens | `palette.*`, `color.text.primary`, `radius.md`, `component.padGrid.*` |
 

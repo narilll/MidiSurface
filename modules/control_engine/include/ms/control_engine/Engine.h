@@ -3,6 +3,7 @@
 #include "ms/control_engine/BehaviorRegistry.h"
 #include "ms/control_engine/InputEvents.h"
 #include "ms/control_engine/MidiEventSink.h"
+#include "ms/control_engine/Repeat.h"
 #include "ms/foundation/Clock.h"
 #include "ms/foundation/TimePoint.h"
 #include "ms/mapping/CompiledSurface.h"
@@ -42,6 +43,9 @@ struct ControlLive {
         notes;          // noteEvents: sounding notes, held by a pointer, latched or lit by inbound
     int octave = 0;     // noteEvents: octave shift
     bool hold = false;  // keyboard: HOLD latch on (session state)
+    bool repeat = false;                     // padGrid: beat repeat on (session state)
+    std::uint8_t rate = kDefaultRepeatRate;  // padGrid: index into kRepeatRates
+    bool synced = false;                     // padGrid: the repeat grid follows a MIDI clock
     friend bool operator==(const ControlLive&, const ControlLive&) = default;
 };
 
@@ -86,6 +90,8 @@ public:
     // Forgets the last sent value (lastRaw) of every binding: the next value of each is sent even
     // when equal (MIDI_SPEC §9.2, reconnect).
     void resetSentState();
+    // Beat repeat tempo without a MIDI clock, clamped to 20-300 (default 120). Rebases the grid.
+    void setTempo(int bpm);
 
 private:
     struct Impl;

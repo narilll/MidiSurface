@@ -1,5 +1,7 @@
 #include "ms/control_engine/Engine.h"
 
+#include "TickSource.h"
+
 #include "ms/control_engine/ControlBehavior.h"
 #include "ms/control_engine/ValueStore.h"
 
@@ -43,6 +45,11 @@ struct ControlEntry {
     bool hold = false;
     std::bitset<128> latched;
     int octave = 0;
+    // padGrid beat repeat (MIDI_SPEC.md §8.3). Session state.
+    bool repeat = false;
+    std::uint8_t rate = kDefaultRepeatRate;
+    std::int64_t lastGrid = 0;  // the grid tick of the last hit
+    bool shownSynced = false;   // `synced` as the UI last saw it (marks the control changed)
 };
 
 struct BindingState {
@@ -57,7 +64,13 @@ struct Held {
     std::optional<foundation::TimePoint> tapDown;  // set while the press can still be a tap
     foundation::Point tapAt;                       // where it went down
     int sounding = -1;                             // noteEvents: the note it sounds; -1 none
+    std::int64_t repeatFrom = 0;  // repeat: the first grid tick this pointer may retrigger on
 };
+
+std::int64_t floorDiv(std::int64_t a, std::int64_t b) {
+    const auto q = a / b;
+    return ((a % b != 0) && ((a < 0) != (b < 0))) ? q - 1 : q;
+}
 
 double distance(foundation::Point a, foundation::Point b) {
     return std::hypot(static_cast<double>(a.x - b.x), static_cast<double>(a.y - b.y));
@@ -110,6 +123,7 @@ struct Engine::Impl {
     std::vector<BindingState> bindings;
     std::vector<Held> held;
     std::vector<bool> touchChanged;  // by control entry, until the next pullFrame
+    TickSource ticks;
 
     Impl(MidiEventSink& s, const BehaviorRegistry& b, const registry::ControlTypeRegistry& t,
          const foundation::Clock& c)
@@ -198,7 +212,82 @@ struct Engine::Impl {
         if (e.held.at(un)++ == 0 && !e.latched.test(un)) {
             sendNote(e, static_cast<std::uint8_t>(n), true, cause);
         }
+        if (e.repeat) {
+            armRepeat(index, pointer);
+        }
         touchChanged[index] = true;
+    }
+
+    [[nodiscard]] static int rateTicks(const ControlEntry& e) {
+        return kRepeatRates.at(e.rate).ticks;
+    }
+
+    // The press itself sounded as a normal note on. The grid takes over from half a step later, so
+    // a grid tick right after the press does not flam. With no repeating pointer anywhere and no
+    // MIDI clock, the grid is aligned to this press.
+    void armRepeat(std::size_t index, Held& pointer) {
+        auto& e = controls[index];
+        const auto now = clock.now();
+        const bool other = std::any_of(held.begin(), held.end(), [&](const Held& h) {
+            return &h != &pointer && h.sounding >= 0 && controls[h.control].repeat;
+        });
+        if (!other) {
+            ticks.align(now);
+            e.lastGrid = floorDiv(ticks.position(now), rateTicks(e)) * rateTicks(e);
+        }
+        pointer.repeatFrom = ticks.position(now) + (rateTicks(e) / 2);
+    }
+
+    void setRepeat(std::size_t index, bool on) {
+        auto& e = controls[index];
+        e.repeat = on;
+        if (on) {
+            const auto pos = ticks.position(clock.now());
+            e.lastGrid = floorDiv(pos, rateTicks(e)) * rateTicks(e);
+            for (auto& h : held) {
+                if (h.control == index) {
+                    h.repeatFrom = pos;
+                }
+            }
+        }
+        touchChanged[index] = true;
+    }
+
+    void nextRate(std::size_t index) {
+        auto& e = controls[index];
+        e.rate = static_cast<std::uint8_t>((e.rate + 1) % kRepeatRates.size());
+        e.lastGrid = floorDiv(ticks.position(clock.now()), rateTicks(e)) * rateTicks(e);
+        touchChanged[index] = true;
+    }
+
+    // One retrigger per distinct note sounded by a repeating pointer, on the latest grid tick
+    // reached: a stall gives one hit, never a burst. A tick below lastGrid is a Start reset.
+    // ponytail: repeat hits fire on the display frame after their grid tick (jitter <= 1 frame,
+    // 8-17 ms); upgrade: lookahead + CoreMIDI-timestamped sends (MidiSender gains a time) if the
+    // device test hears it.
+    // ponytail: 100 % gate (off right before the next on); add a gate length if a synth needs gaps.
+    void repeatHits(std::size_t index, foundation::TimePoint now) {
+        auto& e = controls[index];
+        const auto k = rateTicks(e);
+        const auto grid = floorDiv(ticks.position(now), k) * k;
+        if (grid < e.lastGrid) {
+            e.lastGrid = grid;
+            return;
+        }
+        if (grid == e.lastGrid) {
+            return;
+        }
+        e.lastGrid = grid;
+        std::bitset<128> done;
+        for (const auto& h : held) {
+            if (h.control != index || h.sounding < 0 || h.repeatFrom > grid ||
+                done.test(static_cast<std::size_t>(h.sounding))) {
+                continue;
+            }
+            done.set(static_cast<std::size_t>(h.sounding));
+            sendNote(e, static_cast<std::uint8_t>(h.sounding), false, now);
+            sendNote(e, static_cast<std::uint8_t>(h.sounding), true, now);
+        }
     }
 
     void releaseNote(std::size_t index, Held& pointer, foundation::TimePoint cause) {
@@ -348,6 +437,12 @@ struct Engine::Impl {
         if (out.toggleHold) {
             setHold(index, !controls[index].hold, cause);
         }
+        if (out.toggleRepeat) {
+            setRepeat(index, !controls[index].repeat);
+        }
+        if (out.nextRate) {
+            nextRate(index);
+        }
         if (out.octave) {
             shiftOctave(index, *out.octave, cause);
         }
@@ -474,6 +569,9 @@ struct Engine::Impl {
                 if (sameProject) {
                     e.hold = controls[old].hold;
                     e.latched = controls[old].latched;
+                    e.repeat = controls[old].repeat;
+                    e.rate = controls[old].rate;
+                    e.lastGrid = controls[old].lastGrid;
                 }
                 // ponytail: a key range edited below the shift is clamped without note offs;
                 // edits happen with every pointer cancelled.
@@ -590,6 +688,19 @@ struct Engine::Impl {
     }
 
     void applyIncoming(const InboundEvent& in) {
+        if (in.event.kind == midi::MessageKind::realtime) {
+            // ponytail: clock from two inputs at once ("All devices" + own port) counts twice;
+            // track per source if it shows up. Song Position is not decoded, so the phase after
+            // a Continue is not bar-aligned.
+            constexpr std::uint16_t kClock = 0xF8;
+            constexpr std::uint16_t kStart = 0xFA;
+            if (in.event.index == kClock) {
+                ticks.clock(clock.now());
+            } else if (in.event.index == kStart) {
+                ticks.start(clock.now());
+            }
+            return;
+        }
         const auto* surface = compiled();
         const auto kind = targetKindOf(in.event.kind);
         if (surface == nullptr || !kind) {
@@ -672,6 +783,20 @@ struct Engine::Impl {
                 endPulse(e, now);
             }
         }
+        const bool synced = ticks.synced(now);
+        for (std::size_t i = 0; i < controls.size(); ++i) {
+            auto& e = controls[i];
+            if (!e.repeat) {
+                continue;
+            }
+            if (e.pointers > 0) {
+                repeatHits(i, now);
+            }
+            if (e.shownSynced != synced) {
+                e.shownSynced = synced;
+                touchChanged[i] = true;
+            }
+        }
         std::vector<bool> changed = touchChanged;
         changed.resize(controls.size(), false);
         values->drainDirty([&](std::size_t channel, double, ValueOrigin) {
@@ -730,6 +855,9 @@ ControlLive Engine::live(const model::ControlId& control) const {
     live.notes |= e.latched;
     live.octave = e.octave;
     live.hold = e.hold;
+    live.repeat = e.repeat;
+    live.rate = e.rate;
+    live.synced = e.repeat && impl_->ticks.synced(impl_->clock.now());
     return live;
 }
 
@@ -757,5 +885,9 @@ void Engine::wheel(const model::ControlId& control, const WheelEvent& event) {
 }
 
 void Engine::resetSentState() { impl_->resetSentState(); }
+
+void Engine::setTempo(int bpm) {
+    impl_->ticks.setBpm(std::clamp(bpm, 20, 300), impl_->clock.now());
+}
 
 }  // namespace ms::control_engine

@@ -51,8 +51,16 @@ struct Key {
 inline constexpr int kPadColumns = 4;
 inline constexpr int kPadRows = 4;
 inline constexpr int kPadCount = kPadColumns * kPadRows;
+// The bank row on top: −, the readout, +, then REPEAT and RATE at the right end.
+inline constexpr float kRepeatButtonWidth = 44;  // component.padGrid.repeatButtonWidth
+inline constexpr float kRateWidth = 52;          // component.padGrid.rateWidth
+
 // octaveDown / readout / octaveUp are the bank −, readout and +; `keys` is the pad area.
-[[nodiscard]] KeyboardLayout padGridLayout(foundation::Size size);
+struct PadGridLayout : KeyboardLayout {
+    foundation::Rect repeat;
+    foundation::Rect rate;
+};
+[[nodiscard]] PadGridLayout padGridLayout(foundation::Size size);
 [[nodiscard]] foundation::Rect padRect(foundation::Size size, int pad);
 // The cell under `p`, clamped into the grid.
 [[nodiscard]] int padAt(foundation::Size size, foundation::Point p);

@@ -404,3 +404,24 @@ TEST_CASE("paint: padGrid names its pads and lights sounding ones", "[unit][pres
               .find("\"E2\xE2\x80\x93"
                     "G3\"") != std::string::npos);  // 52..67
 }
+
+TEST_CASE("paint: padGrid REPEAT cell is lit when on, RATE shows its label and the sync dot",
+          "[unit][presentation]") {
+    auto s = staticInput(272, 272, "");
+    s.lowNote = 36;
+    s.highNote = 51;
+    auto d = dynamicInput(s, 0, ControlVisualState::idle, "");
+    const auto off = paintDynamic(painter("padGrid"), d);
+    CHECK(off.find("\"RPT\" 15 semibold #") != std::string::npos);
+    CHECK(off.find("\"RPT\" 15 semibold #121211") == std::string::npos);
+    CHECK(off.find("\"1/16\"") != std::string::npos);  // the default rate
+    CHECK(off.find("ellipse") == std::string::npos);   // no sync dot
+    d.repeat = true;
+    d.rate = 2;
+    d.synced = true;
+    const auto on = paintDynamic(painter("padGrid"), d);
+    CHECK(on.find("\"RPT\" 15 semibold #121211") != std::string::npos);        // text.onColor
+    CHECK(on.find("rrect 178 2 40 28 r3 fill #38C8F0") != std::string::npos);  // the cell
+    CHECK(on.find("\"1/8T\"") != std::string::npos);
+    CHECK(on.find("ellipse") != std::string::npos);  // the clock-sync dot
+}

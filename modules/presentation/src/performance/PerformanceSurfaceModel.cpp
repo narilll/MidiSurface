@@ -104,6 +104,9 @@ struct PerformanceSurfaceModel::Impl {
         in.notes = live.notes;
         in.octave = live.octave;
         in.hold = live.hold;
+        in.repeat = live.repeat;
+        in.rate = live.rate;
+        in.synced = live.synced;
         if (live.touched) {
             in.state = ControlVisualState::touched;
         } else if (live.lastInbound && deps.clock.now() - *live.lastInbound < feedbackTick()) {
