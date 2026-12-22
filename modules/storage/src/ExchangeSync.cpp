@@ -248,6 +248,8 @@ foundation::Result<SyncReport> syncExchange(const fs::path& app, const fs::path&
     // reset container than a user deleting everything: merge as with a lost ledger.
     const bool replicaLost = !listed || (before.size() >= 2 && (inApp == 0 || inExchange == 0));
     if (replicaLost) {
+        // Skipped ids get no entry either: keeping the old one would make the next normal pass
+        // read a missing side as a deletion. Their next pass copies or conflicts instead.
         pass.ledger.clear();
     }
     for (const auto& entry : before) {
@@ -258,17 +260,6 @@ foundation::Result<SyncReport> syncExchange(const fs::path& app, const fs::path&
             continue;
         }
         pass.one(id);
-    }
-    if (replicaLost) {  // ids left alone keep what the ledger knew of them
-        auto keep = pass.report.skipped;
-        if (skipId) {
-            keep.push_back(skipId->value());
-        }
-        for (const auto& id : keep) {
-            if (const auto it = before.find(id); it != before.end()) {
-                pass.ledger[id] = it->second;
-            }
-        }
     }
     if (pass.ledger != before) {  // L last
         if (const auto saved = saveLedger(ledgerFile, pass.ledger); !saved.ok()) {

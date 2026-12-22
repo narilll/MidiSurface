@@ -19,8 +19,8 @@ namespace ms::storage {
 //  write.
 //    Otherwise a copy "<name> (AUM)" with a new id is written and later saves of the same id go
 //    to that copy, so one conflict makes one copy.
-//  - remove: only when the file matches the base (list and load record it); otherwise it is kept
-//  and
+//  - remove: only when the file matches the base (load, save and noteBase record it) or the version
+//  the last list() showed; otherwise it is kept and
 //    an Error is returned. It acts on file `id` only, also after a conflict (the copy survives). A
 //    fresh load or noteBase of an id (or of the copy itself) ends the redirect. A file that cannot
 //    be read is never overwritten or removed.
@@ -47,7 +47,9 @@ private:
     const registry::ControlTypeRegistry& types_;
     ExchangeLock& lock_;
     FileProjectRepository inner_;
-    std::map<std::string, std::uint64_t> base_;
+    std::map<std::string, std::uint64_t> base_;  // from load, save, noteBase: saves trust these
+    std::map<std::string, std::uint64_t>
+        shown_;  // from the last list(): only a remove trusts these
     std::map<std::string, std::string> redirect_;  // id of a stale project -> id of its copy
 };
 

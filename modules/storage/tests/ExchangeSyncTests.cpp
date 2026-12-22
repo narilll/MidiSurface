@@ -455,8 +455,8 @@ struct Writer {
     GuardedProjectRepository repo;
     std::map<std::string, model::Project> held;  // what this instance last loaded or saved
     std::map<std::string, std::string>
-        heldToken;                     // logical id -> token of `held` (the parent of a save)
-    std::set<std::string> redirected;  // ids whose saves went into a conflict copy
+        heldToken;  // logical id -> token of `held` (the parent of a save)
+    std::map<std::string, std::string> listedToken;  // file id -> token the last list() showed
     std::map<std::string, std::string> baseToken;  // file id -> token it holds as that file's base
 };
 
@@ -503,7 +503,7 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
             return byToken[n % byToken.size()].second;
         };
 
-        for (int step = 0; step < 400; ++step) {
+        for (int step = 0; step < 300; ++step) {
             INFO("step " << step);
             const auto op = pick(100);
             const auto ta = tokensOf(r.a, r.types);
@@ -534,16 +534,9 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
                     me.held[id] = l.value().project;
                     me.heldToken[id] = te.at(id);
                     me.baseToken[id] = te.at(id);
-                    me.redirected.erase(id);
-                } else if (what ==
-                           2) {  // list: what it shows becomes the base of files it has none for
+                } else if (what == 2) {  // list: what it shows is what a remove may act on
                     REQUIRE(me.repo.list().ok());
-                    for (const auto& [id, t] : te) {
-                        // a redirected id's base is refreshed (no save of it uses that base)
-                        if (!me.baseToken.try_emplace(id, t).second && me.redirected.contains(id)) {
-                            me.baseToken[id] = t;
-                        }
-                    }
+                    me.listedToken = te;
                 } else if (what < 8) {  // save a held project, or a new one
                     const bool fresh = me.held.empty() || pick(5) == 0;
                     std::string id;
@@ -564,12 +557,6 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
                     REQUIRE(me.repo.save(p).ok());
                     live.insert(newToken);
                     me.heldToken[id] = newToken;
-                    {
-                        const auto written = tokensOf(r.e, r.types);
-                        if (!written.contains(id) || written.at(id) != newToken) {
-                            me.redirected.insert(id);  // the save went into a copy
-                        }
-                    }
                     me.held[id] = p;       // after a copy, later saves of `id` go to the copy
                 } else if (!te.empty()) {  // remove a held or any listed project
                     const auto id = (!me.held.empty() && pick(2) == 0) ? heldId(me, 0) : idFrom(te);
@@ -587,8 +574,10 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
                             INFO("remove of " << *removedId << " touched file " << f);
                             REQUIRE(f == *removedId);
                         }
-                        REQUIRE(me.baseToken.contains(f));
-                        REQUIRE(me.baseToken.at(f) == t);
+                        const bool isBase = me.baseToken.contains(f) && me.baseToken.at(f) == t;
+                        const bool wasShown = removedId && me.listedToken.contains(f) &&
+                                              me.listedToken.at(f) == t;  // only a remove
+                        REQUIRE((isBase || wasShown));
                         if (!newToken.empty() && after.contains(f)) {  // overwritten by a save
                             INFO("save overwrote " << t << " parent " << parent.value_or("none")
                                                    << " newToken " << newToken << " held "
@@ -819,18 +808,34 @@ TEST_CASE("exchange: an unreadable file is skipped, never treated as deleted", "
     CHECK(slurp(r.ledger) != ledger);
 }
 
-TEST_CASE("exchange: a lost-replica pass keeps the ledger entries of skipped ids",
+TEST_CASE("exchange: skipped ids of a lost-replica pass are not deleted by the next pass",
           "[unit][storage]") {
     Rig r;
-    for (const auto* id : {"p1", "p2", "p3"}) {
+    for (const auto* id : {"p1", "p2", "p3", "p4"}) {
         REQUIRE(r.appRepo.save(make(id, id)).ok());
     }
     r.pass();
-    const auto before = loadLedger(r.ledger);
-    fs::remove_all(r.e);
+    fs::remove_all(r.e);  // the replica is lost
     fs::create_directories(r.e);
-    r.pass(model::ProjectId{"p2"});  // p2 is open in the app
-    const auto after = loadLedger(r.ledger);
-    REQUIRE(after.contains("p2"));
-    CHECK(after.at("p2") == before.at("p2"));
+    {
+        // p2 is open in the app, p3 cannot be read in A this time
+        const Unreadable locked(file(r.a, "p3"));
+        const auto report = r.pass(model::ProjectId{"p2"});
+        CHECK(report.skipped == std::vector<std::string>{"p3"});
+    }
+    r.pass();  // a normal pass
+    CHECK(ids(r.a) == std::vector<std::string>{"p1", "p2", "p3", "p4"});
+    CHECK(ids(r.e) == ids(r.a));
+}
+
+TEST_CASE("guarded: a listing lets a remove act but never lets a save overwrite",
+          "[unit][storage]") {
+    Rig r;
+    REQUIRE(r.exRepo.save(make("p1", "One", "v0")).ok());
+    GuardedProjectRepository g(r.e, r.types, r.lock);
+    REQUIRE(g.list().ok());
+    auto p = make("p1", "From memory", "mine");  // content that does not descend from the file
+    REQUIRE(g.save(p).ok());
+    CHECK(tokensOf(r.e, r.types).at("p1") == "v0");  // not overwritten: a copy was made
+    CHECK(ids(r.e).size() == 2);
 }

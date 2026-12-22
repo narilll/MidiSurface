@@ -32,7 +32,6 @@ void GuardedProjectRepository::endRedirects(const std::string& id) {
     redirect_.erase(id);
     for (auto it = redirect_.begin(); it != redirect_.end();) {
         if (it->second == id) {
-            base_.erase(it->first);  // list() may have refreshed it: a save must not trust that
             it = redirect_.erase(it);
         } else {
             ++it;
@@ -43,14 +42,12 @@ void GuardedProjectRepository::endRedirects(const std::string& id) {
 foundation::Result<std::vector<ProjectSummary>> GuardedProjectRepository::list() {
     auto listed = inner_.list();
     if (listed.ok()) {
-        // What the user is shown is the base of a later remove or save (kept if one exists).
+        // What the user is shown is what a later remove may act on. Kept apart from base_: a
+        // save carries content derived from a load, so it must not trust a listing.
+        shown_.clear();
         for (const auto& summary : listed.value()) {
-            // An id with a redirect saves into its copy, so its own base is never used by a save:
-            // refreshing it keeps the original deletable.
-            if (!base_.contains(summary.id.value()) || redirect_.contains(summary.id.value())) {
-                if (const auto h = hashFile(directory_ / (summary.id.value() + ".midisurface"))) {
-                    base_[summary.id.value()] = *h;
-                }
+            if (const auto h = hashFile(directory_ / (summary.id.value() + ".midisurface"))) {
+                shown_[summary.id.value()] = *h;
             }
         }
     }
@@ -138,8 +135,10 @@ foundation::Result<void> GuardedProjectRepository::remove(model::ProjectId id) {
         redirect_.erase(id.value());
         return {};  // already gone
     }
+    const auto now = fnv1a64(read.bytes);
     const auto b = base_.find(id.value());
-    if (b == base_.end() || b->second != fnv1a64(read.bytes)) {
+    const auto sh = shown_.find(id.value());
+    if ((b == base_.end() || b->second != now) && (sh == shown_.end() || sh->second != now)) {
         return guardError("storage.exchange.remove_stale",
                           "The project was changed elsewhere, so it was kept.", id.value());
     }
@@ -147,6 +146,7 @@ foundation::Result<void> GuardedProjectRepository::remove(model::ProjectId id) {
         return removed;
     }
     base_.erase(id.value());
+    shown_.erase(id.value());
     redirect_.erase(id.value());
     return {};
 }
