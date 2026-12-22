@@ -17,14 +17,12 @@ using model::Control;
 
 struct Entry {
     const Control* control = nullptr;
-    bool inGroup = false;  // backdrop is the enclosing `filled` group's fill
 };
 
-void collect(const std::vector<Control>& controls, bool inGroup,
-             std::map<std::string, Entry, std::less<>>& out) {
+void collect(const std::vector<Control>& controls, std::map<std::string, Entry, std::less<>>& out) {
     for (const auto& c : controls) {
-        out[c.id.value()] = Entry{&c, inGroup};
-        collect(c.children, inGroup || (c.type == "group" && c.style.variant == "filled"), out);
+        out[c.id.value()] = Entry{&c};
+        collect(c.children, out);
     }
 }
 
@@ -197,7 +195,7 @@ SurfaceScene buildScene(const SceneRequest& request) {
                   scene.drawScale;
 
     std::map<std::string, Entry, std::less<>> byId;
-    collect(project.pages[request.page].controls, false, byId);
+    collect(project.pages[request.page].controls, byId);
 
     for (const auto& rc : scene.layout.controls) {
         const auto it = byId.find(rc.id.value());
