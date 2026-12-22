@@ -99,12 +99,33 @@ TEST_CASE("midi_host: send fails when the host has not pulled for 100 ms", "[uni
     CHECK(r.backend.send(r.out, Bytes{0xF8}) == SendStatus::ok);
 }
 
-TEST_CASE("midi_host: unknown or unopened handles are gone", "[unit][midi_host]") {
+TEST_CASE("midi_host: unknown, unopened or closed source handles fail", "[unit][midi_host]") {
     foundation::ManualClock clock;
     HostMidiBackend backend{clock};
-    CHECK(backend.send({1}, Bytes{0xF8}) == SendStatus::endpointGone);
+    CHECK(backend.send({1}, Bytes{0xF8}) == SendStatus::failed);
     const auto out = backend.createSource("x").value();
-    CHECK(backend.send({out.id + 1}, Bytes{0xF8}) == SendStatus::endpointGone);
+    CHECK(backend.send({out.id + 1}, Bytes{0xF8}) == SendStatus::failed);
+    CHECK(backend.send(out, Bytes{0xF8}) == SendStatus::ok);
+    backend.close(out);
+    CHECK(backend.send(out, Bytes{0xF8}) == SendStatus::failed);
+}
+
+TEST_CASE("midi_host: a stale backlog drops note-ons and keeps everything else",
+          "[unit][midi_host]") {
+    Rig r;
+    REQUIRE(r.backend.send(r.out, Bytes{0x90, 60, 100}) == SendStatus::ok);
+    REQUIRE(r.backend.send(r.out, Bytes{0xB0, 7, 64}) == SendStatus::ok);
+    REQUIRE(r.backend.send(r.out, Bytes{0x91, 61, 0}) == SendStatus::ok);  // note-on vel 0 = off
+    REQUIRE(r.backend.send(r.out, Bytes{0x80, 60, 0}) == SendStatus::ok);
+    r.clock.advance(200ms);
+    const auto got = r.pull();
+    REQUIRE(got.size() == 3);
+    CHECK(got[0] == Bytes{0xB0, 7, 64});
+    CHECK(got[1] == Bytes{0x91, 61, 0});
+    CHECK(got[2] == Bytes{0x80, 60, 0});
+    // a fresh pull is not stale: note-ons pass
+    REQUIRE(r.backend.send(r.out, Bytes{0x90, 62, 100}) == SendStatus::ok);
+    CHECK(r.pull().size() == 1);
 }
 
 TEST_CASE("midi_host: no system endpoints, nothing to open", "[unit][midi_host]") {
@@ -179,6 +200,7 @@ TEST_CASE("midi_host: Router over the backend drains pushIncoming", "[unit][midi
     CHECK(events[0].kind == midi::MessageKind::controlChange);
     CHECK(events[0].index == 7);
     CHECK(events[0].value == 100);
+    CHECK(r.pull().empty());  // no thru: input never comes back out
 }
 
 TEST_CASE("midi_host: two threads move 1e6 packets without loss or reorder",
@@ -189,10 +211,13 @@ TEST_CASE("midi_host: two threads move 1e6 packets without loss or reorder",
     const std::uint64_t total = foundation::stressIterations(1'000'000);
     std::atomic<std::uint64_t> consumed{0};
     std::atomic<bool> inOrder{true};
+    std::atomic<bool> abort{false};
+    // A lost packet must fail the test, not hang it.
+    const auto deadline = std::chrono::steady_clock::now() + 60s;
 
     std::thread render([&] {
         std::uint64_t next = 0;
-        while (next < total) {
+        while (next < total && !abort) {
             backend.pullOutgoing(
                 [&](std::span<const std::uint8_t> b) {
                     std::uint32_t seq = 0;
@@ -207,21 +232,30 @@ TEST_CASE("midi_host: two threads move 1e6 packets without loss or reorder",
                     consumed.store(next, std::memory_order_release);
                 },
                 64);
+            if (std::chrono::steady_clock::now() > deadline) {
+                abort = true;
+            }
         }
     });
 
-    for (std::uint64_t i = 0; i < total; ++i) {
+    bool sentAll = true;
+    for (std::uint64_t i = 0; i < total && !abort; ++i) {
         // Stay below capacity: the test is about loss in the queue, not about overload.
-        while (i - consumed.load(std::memory_order_acquire) >= HostMidiBackend::kQueueCapacity) {
+        while (i - consumed.load(std::memory_order_acquire) >= HostMidiBackend::kQueueCapacity &&
+               !abort) {
             std::this_thread::yield();
         }
         const auto s = static_cast<std::uint32_t>(i);
         const std::uint8_t b[4] = {static_cast<std::uint8_t>(s), static_cast<std::uint8_t>(s >> 8),
                                    static_cast<std::uint8_t>(s >> 16),
                                    static_cast<std::uint8_t>(s >> 24)};
-        REQUIRE(backend.send(out, b) == SendStatus::ok);
+        if (backend.send(out, b) != SendStatus::ok) {
+            sentAll = false;
+            abort = true;
+        }
     }
     render.join();
+    CHECK(sentAll);
     CHECK(consumed == total);
     CHECK(inOrder);
 }

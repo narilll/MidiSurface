@@ -46,7 +46,7 @@ void HostMidiBackend::close(routing::InputHandle handle) noexcept {
     if (handle.id != kDestinationId) {
         return;
     }
-    handler_.store(nullptr);
+    handler_.store(nullptr);  // seq_cst, paired with busy_ in pushIncoming
     // ponytail: spin-wait; the render callback is short, so this is at most one block.
     while (busy_.load() != 0) {
         std::this_thread::yield();
@@ -56,7 +56,7 @@ void HostMidiBackend::close(routing::InputHandle handle) noexcept {
 routing::SendStatus HostMidiBackend::send(routing::OutputHandle handle,
                                           std::span<const std::uint8_t> bytes) noexcept {
     if (handle.id != kSourceId || !sourceOpen_.load()) {
-        return routing::SendStatus::endpointGone;
+        return routing::SendStatus::failed;
     }
     if (bytes.size() > kMaxPacketBytes) {
         return routing::SendStatus::failed;

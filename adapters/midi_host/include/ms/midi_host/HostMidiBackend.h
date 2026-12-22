@@ -50,7 +50,11 @@ public:
     // MidiSender
     [[nodiscard]] foundation::Result<routing::OutputHandle>
     open(const routing::EndpointRef& endpoint) override;
-    void close(routing::OutputHandle /*handle*/) noexcept override {}
+    void close(routing::OutputHandle handle) noexcept override {
+        if (handle.id == kSourceId) {
+            sourceOpen_.store(false);
+        }
+    }
     // Failed: more than 16 bytes, queue full, or the host has not pulled for 100 ms.
     [[nodiscard]] routing::SendStatus send(routing::OutputHandle handle,
                                            std::span<const std::uint8_t> bytes) noexcept override;
@@ -68,6 +72,7 @@ public:
 
     // Render side: noexcept, no allocation, no lock.
     // Hands `bytes` to the destination's handler, if one is open.
+    // close() relies on busy_ and handler_ staying seq_cst (a Dekker pairing); do not weaken them.
     void pushIncoming(std::span<const std::uint8_t> bytes, foundation::TimePoint when) noexcept {
         busy_.fetch_add(1);
         if (routing::RawMidiHandler* h = handler_.load(); h != nullptr) {
@@ -77,15 +82,24 @@ public:
     }
 
     // Calls emit(std::span<const std::uint8_t>) for at most `max` queued packets, oldest first.
+    // If the previous pull is older than 100 ms the backlog is stale: its note-ons are dropped
+    // (their note-offs were refused or will follow), everything else is still delivered.
     template <class Emit>
     void pullOutgoing(Emit&& emit, std::size_t max) noexcept {
-        lastPull_.store(clock_.now().nanoseconds(), std::memory_order_relaxed);
-        for (std::size_t i = 0; i < max; ++i) {
+        const std::int64_t now = clock_.now().nanoseconds();
+        const std::int64_t prev = lastPull_.exchange(now, std::memory_order_relaxed);
+        const bool stale = foundation::TimePoint{now} - foundation::TimePoint{prev} > kStaleAfter;
+        std::size_t emitted = 0;
+        while (emitted < max) {
             const auto p = queue_.tryPop();
             if (!p) {
                 return;
             }
+            if (stale && p->size >= 3 && (p->bytes[0] & 0xF0U) == 0x90U && p->bytes[2] > 0) {
+                continue;
+            }
             emit(std::span<const std::uint8_t>{p->bytes.data(), p->size});
+            ++emitted;
         }
     }
 

@@ -2,7 +2,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 using namespace ms::midi_host;
@@ -55,7 +59,7 @@ TEST_CASE("host clock: fractional ppq at block boundaries adds no drift", "[unit
     for (int i = 0; i < blocks; ++i) {
         clocks += count(run(c, {true, i * beatsPerBlock, bpm, block}), HostClock::kClock);
     }
-    CHECK(clocks == static_cast<std::size_t>(blocks * beatsPerBlock * 24.0));
+    CHECK(clocks == static_cast<std::size_t>(std::ceil(blocks * beatsPerBlock * 24.0)));
 }
 
 TEST_CASE("host clock: a backwards jump while playing sends FA and no clock burst",
@@ -67,6 +71,42 @@ TEST_CASE("host clock: a backwards jump while playing sends FA and no clock burs
     CHECK(loop.front() == HostClock::kStart);
     CHECK(count(loop, HostClock::kClock) <= 1);
     CHECK(count(run(c, {true, 0.01, 120.0, 0.01}), HostClock::kStart) == 0);
+}
+
+TEST_CASE("host clock: starting on a boundary sends FA then the tick 0 F8", "[unit][midi_host]") {
+    HostClock c;
+    CHECK(run(c, {true, 0.0, 120.0, 0.01}) == std::vector<std::uint8_t>{0xFA, 0xF8});
+    // [0, 1) holds 24 boundaries: the 24 F8 line up with TickSource ticks 0..23.
+    HostClock d;
+    std::size_t clocks = 0;
+    for (int i = 0; i < 100; ++i) {
+        clocks += count(run(d, {true, i * 0.01, 120.0, 0.005}), HostClock::kClock);
+    }
+    CHECK(clocks == 24);
+}
+
+TEST_CASE("host clock: a forward jump while playing sends FA", "[unit][midi_host]") {
+    HostClock c;
+    (void)run(c, {true, 1.0, 120.0, 0.01});
+    CHECK(run(c, {true, 5.0, 120.0, 0.01}).front() == HostClock::kStart);
+    CHECK(count(run(c, {true, 5.02, 120.0, 0.01}), HostClock::kStart) == 0);
+}
+
+TEST_CASE("host clock: non-finite or huge input emits nothing or is capped", "[unit][midi_host]") {
+    constexpr double inf = std::numeric_limits<double>::infinity();
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    HostClock c;
+    CHECK(run(c, {true, 0.0, inf, 0.01}).empty());
+    CHECK(run(c, {true, 0.0, 120.0, inf}).empty());
+    CHECK(run(c, {true, nan, 120.0, 0.01}).empty());
+    CHECK(run(c, {true, 0.0, nan, 0.01}).empty());
+    CHECK(run(c, {true, 0.0, 120.0, nan}).empty());
+    CHECK(run(c, {true, -1.0, 120.0, 0.01}).empty());
+    // ignored blocks leave the state alone: this is still the first playing block
+    CHECK(run(c, {true, 0.0, 120.0, 0.01}).front() == HostClock::kStart);
+    const auto huge = run(c, {true, 0.02, 120.0, 1e9});  // a jump of ~2e9 beats: FA plus the cap
+    CHECK(count(huge, HostClock::kClock) ==
+          static_cast<std::size_t>(HostClock::kMaxClocksPerBlock));
 }
 
 TEST_CASE("host clock: a degenerate block emits no clock", "[unit][midi_host]") {
