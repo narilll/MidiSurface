@@ -141,6 +141,12 @@ void MainWindow::parentSizeChanged() {
     }
 }
 
+void MainWindow::libraryChanged() {
+    if (root_ != nullptr) {
+        root_->reloadLibrary();
+    }
+}
+
 void MainWindow::handleAsyncUpdate() {
     if (deps_.facade.mode() != shownMode_) {
         showMode();
@@ -182,6 +188,12 @@ void MainWindow::Root::setView(std::unique_ptr<juce::Component> view) {
     addAndMakeVisible(*view_);
     overlay_.toFront(false);
     resized();
+}
+
+void MainWindow::Root::reloadLibrary() {
+    if (auto* library = dynamic_cast<ui_juce::LibraryView*>(view_.get())) {
+        library->reload();
+    }
 }
 
 void MainWindow::Root::debugKey(const juce::KeyPress& key) {

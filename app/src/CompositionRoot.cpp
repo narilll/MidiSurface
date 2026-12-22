@@ -1,5 +1,6 @@
 #include "ms/app/CompositionRoot.h"
 
+#include "LibrarySync.h"
 #include "MainWindow.h"
 
 #include "ms/application/AppFacade.h"
@@ -14,6 +15,7 @@
 #include "ms/platform_apple/AppleHaptics.h"
 #include "ms/platform_apple/AppleNetworkMidiSession.h"
 #include "ms/platform_apple/CoreMidiBackend.h"
+#include "ms/platform_apple/FileExchangeLock.h"
 #endif
 #include "ms/presentation/paint/Painters.h"
 #include "ms/registry/ControlTypeRegistry.h"
@@ -51,7 +53,7 @@ ui_juce::Typefaces bundledTypefaces() {
 // Member order is the construction order of ARCHITECTURE.md §5.19; destruction runs in reverse
 // (window first, then the facade it observes, then the ports).
 struct CompositionRoot::Impl {
-    explicit Impl(std::unique_ptr<application::AppPaths> p)
+    Impl(std::unique_ptr<application::AppPaths> p, const std::filesystem::path& exchangeRoot)
         : paths(p ? std::move(p) : std::make_unique<ui_juce::JuceAppPaths>()),
           router(backend, backend, backend, backend), repository(paths->projectsDirectory(), types),
           settings(paths->settingsDirectory() / "settings.json"),
@@ -65,9 +67,40 @@ struct CompositionRoot::Impl {
         }
         controls::registerBuiltinControls(types, behaviors);
         presentation::registerBuiltinPainters(painters);
+#ifdef __APPLE__
+        if (!exchangeRoot.empty()) {  // before the first view lists the projects
+            const auto exchange = exchangeRoot / "Exchange";
+            std::error_code ignore;
+            std::filesystem::create_directories(exchange / "Projects", ignore);
+            exchangeLock = std::make_unique<platform_apple::FileExchangeLock>(exchange / ".lock");
+            sync = std::make_unique<LibrarySync>(
+                LibrarySync::Folders{paths->projectsDirectory(), exchange / "Projects",
+                                     paths->stateDirectory() / "exchange-ledger.json"},
+                *exchangeLock, types,
+                [this]() -> std::optional<model::ProjectId> {
+                    if (facade.mode() == application::Mode::library) {
+                        return std::nullopt;
+                    }
+                    return facade.project().id;  // the open project is skipped by a pass
+                },
+                [this] {
+                    if (window) {
+                        window->libraryChanged();
+                    }
+                });
+            sync->run();
+        }
+#else
+        static_cast<void>(exchangeRoot);
+#endif
         window = std::make_unique<MainWindow>(
             ui_juce::UiDeps{facade, types, theme, painters, clock}, bundledTypefaces());
         window->setVisible(true);
+#ifdef __APPLE__
+        if (sync) {
+            sync->start();
+        }
+#endif
     }
 
     foundation::SteadyClock clock;
@@ -98,11 +131,16 @@ struct CompositionRoot::Impl {
     application::AppFacade facade;
     design::ResolvedTheme theme;
     presentation::PainterRegistry painters;
+#ifdef __APPLE__
+    std::unique_ptr<platform_apple::FileExchangeLock> exchangeLock;
+    std::unique_ptr<LibrarySync> sync;  // after the facade it reads, before the window it notifies
+#endif
     std::unique_ptr<MainWindow> window;
 };
 
-CompositionRoot::CompositionRoot(std::unique_ptr<application::AppPaths> paths)
-    : impl_(std::make_unique<Impl>(std::move(paths))) {}
+CompositionRoot::CompositionRoot(std::unique_ptr<application::AppPaths> paths,
+                                 std::filesystem::path exchangeRoot)
+    : impl_(std::make_unique<Impl>(std::move(paths), exchangeRoot)) {}
 
 CompositionRoot::~CompositionRoot() = default;
 
@@ -110,9 +148,25 @@ bool CompositionRoot::mainWindowVisible() const { return impl_->window->isVisibl
 
 application::AppFacade& CompositionRoot::facade() { return impl_->facade; }
 
-void CompositionRoot::suspend() { impl_->facade.suspend(); }
+void CompositionRoot::suspend() {
+    impl_->facade.suspend();  // saves the open project first
+#ifdef __APPLE__
+    if (impl_->sync) {
+        impl_->sync->stop();
+        impl_->sync->run();  // synchronous: the process may be suspended right after
+    }
+#endif
+}
 
-void CompositionRoot::resume() { impl_->facade.resume(); }
+void CompositionRoot::resume() {
+    impl_->facade.resume();
+#ifdef __APPLE__
+    if (impl_->sync) {
+        impl_->sync->run();
+        impl_->sync->start();
+    }
+#endif
+}
 
 void CompositionRoot::closeProject() {
     // Moving the focus commits an inspector field typed into but not yet committed.

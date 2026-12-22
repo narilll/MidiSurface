@@ -605,6 +605,7 @@ struct LibraryView::Impl {
     std::unique_ptr<juce::AlertWindow> nameWindow;
     std::unique_ptr<juce::FileChooser> chooser;
     foundation::Connection changed;
+    bool reloadWaiting = false;
 };
 
 LibraryView::LibraryView(UiDeps deps) : impl_(std::make_unique<Impl>(*this, deps)) {
@@ -616,6 +617,23 @@ LibraryView::LibraryView(UiDeps deps) : impl_(std::make_unique<Impl>(*this, deps
 LibraryView::~LibraryView() = default;
 
 bool LibraryView::keyPressed(const juce::KeyPress& k) { return impl_->key(k); }
+
+void LibraryView::reload() {
+    if (impl_->reloadWaiting) {
+        return;
+    }
+    if (juce::Component::getCurrentlyModalComponent() == nullptr) {
+        impl_->refresh();
+        return;
+    }
+    impl_->reloadWaiting = true;
+    juce::Timer::callAfterDelay(500, [safe = juce::Component::SafePointer<LibraryView>(this)] {
+        if (safe != nullptr) {
+            safe->impl_->reloadWaiting = false;
+            safe->reload();
+        }
+    });
+}
 
 void LibraryView::paint(juce::Graphics& g) {
     if (!impl_) {

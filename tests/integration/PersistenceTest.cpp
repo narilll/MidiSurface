@@ -4,6 +4,9 @@
 #include "ms/app/CompositionRoot.h"
 #include "ms/application/AppPaths.h"
 #include "ms/foundation/SteadyClock.h"
+#include "ms/model/Operations.h"
+#include "ms/registry/ControlTypeRegistry.h"
+#include "ms/storage/FileProjectRepository.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -100,3 +103,41 @@ TEST_CASE("endpoint mapping and values survive a second CompositionRoot", "[inte
     }
     std::filesystem::remove_all(dir);
 }
+
+#ifdef __APPLE__
+// The library sync of the AUv3 mode: with an exchange root, the launch pass merges the exchange
+// folder into the library before the first view lists it, and suspend() runs a pass too.
+TEST_CASE("an exchange root turns on the library sync at launch and in suspend", "[integration]") {
+    const juce::ScopedJuceInitialiser_GUI juce;
+    const auto dir = std::filesystem::temp_directory_path() /
+                     ("ms-libsync-test-" + std::to_string(std::random_device{}()));
+    const auto group = dir / "group";
+    const registry::ControlTypeRegistry types;
+    std::filesystem::create_directories(group / "Exchange" / "Projects");
+    storage::FileProjectRepository exchange(group / "Exchange" / "Projects", types);
+    auto fromAum = model::newProject("Made in AUM");
+    REQUIRE(exchange.save(fromAum).ok());
+
+    {
+        app::CompositionRoot root(std::make_unique<DirPaths>(dir / "app"), group);
+        const auto file = dir / "app" / "Projects" / (fromAum.id.value() + ".midisurface");
+        CHECK(std::filesystem::exists(file));  // merged at launch
+        CHECK(std::filesystem::exists(dir / "app" / "State" / "exchange-ledger.json"));
+
+        auto later = model::newProject("Later in AUM");
+        REQUIRE(exchange.save(later).ok());
+        root.suspend();
+        CHECK(std::filesystem::exists(dir / "app" / "Projects" /
+                                      (later.id.value() + ".midisurface")));
+        root.closeProject();
+    }
+    {  // without an exchange root nothing is created
+        const auto plain = dir / "plain";
+        app::CompositionRoot root(std::make_unique<DirPaths>(plain));
+        root.suspend();
+        CHECK_FALSE(std::filesystem::exists(plain / "State" / "exchange-ledger.json"));
+        root.closeProject();
+    }
+    std::filesystem::remove_all(dir);
+}
+#endif

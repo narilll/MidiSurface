@@ -28,6 +28,8 @@ public:
     void closeButtonPressed() override;
     // The safe-area insets changed (rotation, Stage Manager, status bar): lay the views out again.
     void parentSizeChanged() override;
+    // The project files changed behind the library view (library sync): the list is read again.
+    void libraryChanged();
 
 private:
     void handleAsyncUpdate() override;
@@ -42,6 +44,7 @@ private:
     public:
         explicit Root(ui_juce::UiDeps deps);
         void setView(std::unique_ptr<juce::Component> view);
+        void reloadLibrary();
         void resized() override;
         void debugKey(const juce::KeyPress& key);  // the debug screenshot hooks
         void debugTap(juce::Point<float> p);

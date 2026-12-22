@@ -22,6 +22,9 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress& key) override;
+    // The library changed behind the view (the AUv3 library sync): re-reads the list. Waits while
+    // a dialog is open, because its callbacks hold a row index.
+    void reload();
 
 private:
     struct Impl;
