@@ -21,9 +21,9 @@ namespace ms::storage {
 //    to that copy, so one conflict makes one copy.
 //  - remove: only when the file matches the base (list and load record it); otherwise it is kept
 //  and
-//    an Error is returned. After a conflict it acts on the copy. A fresh load or noteBase of an id
-//    (or of the copy itself) ends the redirect. A file that cannot be read is never overwritten or
-//    removed.
+//    an Error is returned. It acts on file `id` only, also after a conflict (the copy survives). A
+//    fresh load or noteBase of an id (or of the copy itself) ends the redirect. A file that cannot
+//    be read is never overwritten or removed.
 class GuardedProjectRepository final : public ProjectRepository {
 public:
     GuardedProjectRepository(std::filesystem::path directory,

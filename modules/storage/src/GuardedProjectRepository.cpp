@@ -31,7 +31,12 @@ GuardedProjectRepository::GuardedProjectRepository(std::filesystem::path directo
 void GuardedProjectRepository::endRedirects(const std::string& id) {
     redirect_.erase(id);
     for (auto it = redirect_.begin(); it != redirect_.end();) {
-        it = it->second == id ? redirect_.erase(it) : std::next(it);
+        if (it->second == id) {
+            base_.erase(it->first);  // list() may have refreshed it: a save must not trust that
+            it = redirect_.erase(it);
+        } else {
+            ++it;
+        }
     }
 }
 
@@ -40,7 +45,9 @@ foundation::Result<std::vector<ProjectSummary>> GuardedProjectRepository::list()
     if (listed.ok()) {
         // What the user is shown is the base of a later remove or save (kept if one exists).
         for (const auto& summary : listed.value()) {
-            if (!base_.contains(summary.id.value())) {
+            // An id with a redirect saves into its copy, so its own base is never used by a save:
+            // refreshing it keeps the original deletable.
+            if (!base_.contains(summary.id.value()) || redirect_.contains(summary.id.value())) {
                 if (const auto h = hashFile(directory_ / (summary.id.value() + ".midisurface"))) {
                     base_[summary.id.value()] = *h;
                 }
@@ -119,28 +126,27 @@ foundation::Result<void> GuardedProjectRepository::remove(model::ProjectId id) {
     if (!guard.ok()) {
         return guard.error();
     }
-    // After a conflict the instance's edits live in the copy: that is what a remove acts on.
-    const auto redirected = redirect_.find(id.value());
-    const auto target = redirected != redirect_.end() ? model::ProjectId{redirected->second} : id;
-    const auto read = readExchangeFile(directory_ / (target.value() + ".midisurface"));
+    // Acts on file `id` only, also after a conflict: a card carries an explicit id, and the
+    // conflict copy (the instance's edits) must survive deleting the original.
+    const auto read = readExchangeFile(directory_ / (id.value() + ".midisurface"));
     if (read.state == FileRead::State::unreadable) {
         return guardError("storage.exchange.unreadable",
-                          "The project file cannot be read, so it was kept.", target.value());
+                          "The project file cannot be read, so it was kept.", id.value());
     }
     if (read.state == FileRead::State::missing) {
-        base_.erase(target.value());
+        base_.erase(id.value());
         redirect_.erase(id.value());
         return {};  // already gone
     }
-    const auto b = base_.find(target.value());
+    const auto b = base_.find(id.value());
     if (b == base_.end() || b->second != fnv1a64(read.bytes)) {
         return guardError("storage.exchange.remove_stale",
-                          "The project was changed elsewhere, so it was kept.", target.value());
+                          "The project was changed elsewhere, so it was kept.", id.value());
     }
-    if (auto removed = inner_.remove(target); !removed.ok()) {
+    if (auto removed = inner_.remove(id); !removed.ok()) {
         return removed;
     }
-    base_.erase(target.value());
+    base_.erase(id.value());
     redirect_.erase(id.value());
     return {};
 }

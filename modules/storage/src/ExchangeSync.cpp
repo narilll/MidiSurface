@@ -259,6 +259,17 @@ foundation::Result<SyncReport> syncExchange(const fs::path& app, const fs::path&
         }
         pass.one(id);
     }
+    if (replicaLost) {  // ids left alone keep what the ledger knew of them
+        auto keep = pass.report.skipped;
+        if (skipId) {
+            keep.push_back(skipId->value());
+        }
+        for (const auto& id : keep) {
+            if (const auto it = before.find(id); it != before.end()) {
+                pass.ledger[id] = it->second;
+            }
+        }
+    }
     if (pass.ledger != before) {  // L last
         if (const auto saved = saveLedger(ledgerFile, pass.ledger); !saved.ok()) {
             return saved.error();

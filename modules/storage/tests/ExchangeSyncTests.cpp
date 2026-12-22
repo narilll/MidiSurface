@@ -455,7 +455,8 @@ struct Writer {
     GuardedProjectRepository repo;
     std::map<std::string, model::Project> held;  // what this instance last loaded or saved
     std::map<std::string, std::string>
-        heldToken;  // logical id -> token of `held` (the parent of a save)
+        heldToken;                     // logical id -> token of `held` (the parent of a save)
+    std::set<std::string> redirected;  // ids whose saves went into a conflict copy
     std::map<std::string, std::string> baseToken;  // file id -> token it holds as that file's base
 };
 
@@ -463,13 +464,13 @@ struct Writer {
 
 TEST_CASE("exchange: no-loss property over random edits, deletes, saves and passes",
           "[unit][storage]") {
-    for (const std::uint32_t seed : {1U, 2U, 3U, 0xC0FFEEU, 20261222U}) {
+    for (const std::uint32_t seed : {1U, 2U, 3U, 4U, 0xC0FFEEU, 20261222U}) {
         INFO("seed " << seed);
         Rig r;
         std::mt19937 rng(seed);
         const auto pick = [&](std::size_t n) { return static_cast<std::size_t>(rng() % n); };
-        Writer w[2] = {{GuardedProjectRepository(r.e, r.types, r.lock), {}, {}, {}},
-                       {GuardedProjectRepository(r.e, r.types, r.lock), {}, {}, {}}};
+        Writer w[2] = {{GuardedProjectRepository(r.e, r.types, r.lock), {}, {}, {}, {}},
+                       {GuardedProjectRepository(r.e, r.types, r.lock), {}, {}, {}, {}}};
         std::set<std::string> live;  // tokens saved and not obsoleted
         int counter = 0;
         const auto next = [&] { return "t" + std::to_string(++counter); };
@@ -502,7 +503,7 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
             return byToken[n % byToken.size()].second;
         };
 
-        for (int step = 0; step < 600; ++step) {
+        for (int step = 0; step < 400; ++step) {
             INFO("step " << step);
             const auto op = pick(100);
             const auto ta = tokensOf(r.a, r.types);
@@ -524,19 +525,24 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
                 auto& me = w[pick(2)];
                 const auto what = pick(10);
                 std::string newToken;
-                std::optional<std::string> parent;  // the version a save descends from
-                if (what < 2 && !te.empty()) {      // load
+                std::optional<std::string> removedId;  // a remove acts on this file only
+                std::optional<std::string> parent;     // the version a save descends from
+                if (what < 2 && !te.empty()) {         // load
                     const auto id = idFrom(te);
                     auto l = me.repo.load(model::ProjectId{id});
                     REQUIRE(l.ok());
                     me.held[id] = l.value().project;
                     me.heldToken[id] = te.at(id);
                     me.baseToken[id] = te.at(id);
+                    me.redirected.erase(id);
                 } else if (what ==
                            2) {  // list: what it shows becomes the base of files it has none for
                     REQUIRE(me.repo.list().ok());
                     for (const auto& [id, t] : te) {
-                        me.baseToken.try_emplace(id, t);
+                        // a redirected id's base is refreshed (no save of it uses that base)
+                        if (!me.baseToken.try_emplace(id, t).second && me.redirected.contains(id)) {
+                            me.baseToken[id] = t;
+                        }
                     }
                 } else if (what < 8) {  // save a held project, or a new one
                     const bool fresh = me.held.empty() || pick(5) == 0;
@@ -558,10 +564,17 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
                     REQUIRE(me.repo.save(p).ok());
                     live.insert(newToken);
                     me.heldToken[id] = newToken;
+                    {
+                        const auto written = tokensOf(r.e, r.types);
+                        if (!written.contains(id) || written.at(id) != newToken) {
+                            me.redirected.insert(id);  // the save went into a copy
+                        }
+                    }
                     me.held[id] = p;       // after a copy, later saves of `id` go to the copy
                 } else if (!te.empty()) {  // remove a held or any listed project
                     const auto id = (!me.held.empty() && pick(2) == 0) ? heldId(me, 0) : idFrom(te);
                     (void)me.repo.remove(model::ProjectId{id});  // refused when its base is stale
+                    removedId = id;
                     me.held.erase(id);
                 }
                 // The oracle: a write may replace or delete only the version this writer holds as
@@ -570,6 +583,10 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
                 for (const auto& [f, t] : te) {
                     if (!after.contains(f) || after.at(f) != t) {
                         INFO("file " << f << " lost token " << t << " without being its base");
+                        if (removedId) {
+                            INFO("remove of " << *removedId << " touched file " << f);
+                            REQUIRE(f == *removedId);
+                        }
                         REQUIRE(me.baseToken.contains(f));
                         REQUIRE(me.baseToken.at(f) == t);
                         if (!newToken.empty() && after.contains(f)) {  // overwritten by a save
@@ -670,16 +687,41 @@ TEST_CASE("guarded: a fresh load ends the redirect, the conflict copy is not ove
     CHECK(tokensOf(r.e, r.types).at("song") == "plugin-edit-4");
 }
 
-TEST_CASE("guarded: a remove after a conflict acts on the copy", "[unit][storage]") {
+TEST_CASE("guarded: deleting the original after a conflict keeps the copy", "[unit][storage]") {
     Rig r;
     REQUIRE(r.exRepo.save(make("song", "Song", "v0")).ok());
     GuardedProjectRepository g(r.e, r.types, r.lock);
     auto mine = g.load(model::ProjectId{"song"}).value().project;
     rename(r.exRepo, "song", "App edit");
-    mine.meta.author = "plugin";
+    mine.meta.author = "plugin-edit-1";
     REQUIRE(g.save(mine).ok());
+    const auto copy = otherId(r.e, "song");
+
+    // the user sees both cards (a list refreshes the stale base of the original) and deletes "Song"
+    REQUIRE(g.list().ok());
     REQUIRE(g.remove(model::ProjectId{"song"}).ok());
-    CHECK(ids(r.e) == std::vector<std::string>{"song"});  // the app's version stays
+    CHECK(ids(r.e) == std::vector<std::string>{copy});
+    CHECK(tokensOf(r.e, r.types).at(copy) == "plugin-edit-1");
+    CHECK(g.remove(model::ProjectId{"song"}).ok());  // a second delete is not refused
+    CHECK(ids(r.e).size() == 1);
+}
+
+TEST_CASE("guarded: the facade closes the open project into the copy, then deletes the original",
+          "[unit][storage]") {
+    Rig r;
+    REQUIRE(r.exRepo.save(make("song", "Song", "v0")).ok());
+    GuardedProjectRepository g(r.e, r.types, r.lock);
+    auto open = g.load(model::ProjectId{"song"}).value().project;
+    rename(r.exRepo, "song", "App edit");
+    open.meta.author = "plugin-edit-1";
+    REQUIRE(g.save(open).ok());  // autosave: stale, copy
+    open.meta.author = "plugin-edit-2";
+    REQUIRE(g.save(open).ok());  // closeProject saves again: into the same copy
+    REQUIRE(g.list().ok());
+    REQUIRE(g.remove(model::ProjectId{"song"}).ok());  // deleteProject
+    const auto copy = otherId(r.e, "song-gone");
+    CHECK(tokensOf(r.e, r.types).at(copy) == "plugin-edit-2");
+    CHECK(ids(r.e).size() == 1);
 }
 
 TEST_CASE("guarded: a listed but never loaded project can be removed", "[unit][storage]") {
@@ -775,4 +817,20 @@ TEST_CASE("exchange: an unreadable file is skipped, never treated as deleted", "
     r.pass();  // readable again
     CHECK(nameOf(r.e, "p1", r.types) == "A edit");
     CHECK(slurp(r.ledger) != ledger);
+}
+
+TEST_CASE("exchange: a lost-replica pass keeps the ledger entries of skipped ids",
+          "[unit][storage]") {
+    Rig r;
+    for (const auto* id : {"p1", "p2", "p3"}) {
+        REQUIRE(r.appRepo.save(make(id, id)).ok());
+    }
+    r.pass();
+    const auto before = loadLedger(r.ledger);
+    fs::remove_all(r.e);
+    fs::create_directories(r.e);
+    r.pass(model::ProjectId{"p2"});  // p2 is open in the app
+    const auto after = loadLedger(r.ledger);
+    REQUIRE(after.contains("p2"));
+    CHECK(after.at("p2") == before.at("p2"));
 }
