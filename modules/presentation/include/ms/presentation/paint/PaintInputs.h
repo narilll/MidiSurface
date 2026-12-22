@@ -21,7 +21,6 @@ struct StaticPaintInput {
     const design::ResolvedTheme* theme = nullptr;  // never null when painted
     design::SlotColours slot;                      // style.color resolved
     design::Rgba textColour;  // label control: style.color or color.text.primary; others primary
-    design::Rgba backdrop;    // color.surface.base or the enclosing group's fill
     std::string label;        // label row text, group title or label text; "" = none
     FontSpec labelFont;
     FontSpec valueFont;

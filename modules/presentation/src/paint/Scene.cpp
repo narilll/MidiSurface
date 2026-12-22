@@ -222,8 +222,6 @@ SurfaceScene buildScene(const SceneRequest& request) {
         s.slot = theme.slot(c.style.color.value_or("palette.amber"));
         const bool isLabel = c.type == "label";
         s.textColour = isLabel && c.style.color ? s.slot.base : theme.colour("color.text.primary");
-        s.backdrop =
-            theme.colour(it->second.inGroup ? "color.surface.chrome" : "color.surface.base");
         s.label = text(*def, c, isLabel ? "text" : "label");
         // Size class of §6.4 from the smaller side of the body (the frame minus the label row).
         const float body = std::min(s.size.width, s.size.height - 18.F);

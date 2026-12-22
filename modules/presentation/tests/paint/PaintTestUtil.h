@@ -22,7 +22,6 @@ inline StaticPaintInput staticInput(float w, float h, std::string label = "Cut",
     s.theme = &theme();
     s.slot = theme().slot("palette.cyan");
     s.textColour = theme().colour("color.text.primary");
-    s.backdrop = theme().colour("color.surface.base");
     s.label = std::move(label);
     s.labelFont = {12, FontWeight::medium};
     s.valueFont = {15, FontWeight::semibold};

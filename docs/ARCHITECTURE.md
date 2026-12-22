@@ -716,7 +716,6 @@ struct StaticPaintInput {                    // every field is an input of the s
     const design::ResolvedTheme* theme;      // never null; semantic and component tokens (component.<type>.*)
     design::SlotColours slot;                // style.color resolved: base, dim, bright, onColor
     design::Rgba textColour;                 // label control: style.color or color.text.primary; others text.primary
-    design::Rgba backdrop;                   // R9: color.surface.base or the enclosing group's fill
     SizeClass sizeClass;                     // from the body's short side
     std::string label;                       // label row text, group title, or the label control's text; "" = none
     FontSpec labelFont;                      // from size class, or style.font where the type has it
