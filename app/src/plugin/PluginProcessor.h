@@ -73,7 +73,8 @@ public:
 private:
     void timerCallback() override;
     void handleAsyncUpdate() override;
-    void refreshState();  // main thread: encode the open project into the cache
+    bool placementChanged();  // the repository moved the open project since the cache was built
+    void refreshState();      // main thread: encode the open project into the cache
     bool restoreState(const std::string& blob);
 
     PluginRoot root_;
@@ -83,7 +84,7 @@ private:
     foundation::Connection changed_;
     bool stateDirty_ = true;    // a facade change since the cache was built
     bool foreignBlob_ = false;  // cache_ is a host blob this build could not read
-    int ticksSinceRefresh_ = 0;
+    storage::GuardedProjectRepository::Placement encoded_;  // what the cache was built from
 
     std::mutex stateMutex_;  // guards cache_ and pending_
     std::string cache_;      // what getStateInformation returns

@@ -28,6 +28,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace ms;
@@ -671,4 +672,72 @@ TEST_CASE("plugin: two instances on one group folder editing one project make on
     REQUIRE(b->root().facade().saveNow());
     CHECK(projectFiles(s.dir).size() == 2);  // the same copy goes on
     CHECK(loadFile(*a, s.dir, id).meta.name == "From A");
+}
+
+namespace {
+
+// The cached blob, as a host thread other than main gets it (no refresh on request).
+std::string cachedBlob(PluginProcessor& p) {
+    std::string out;
+    std::thread host([&] {
+        juce::MemoryBlock b;
+        p.getStateInformation(b);
+        out.assign(static_cast<const char*>(b.getData()), b.getSize());
+    });
+    host.join();
+    return out;
+}
+
+std::uint64_t blobBase(const std::string& blob) {
+    std::uint64_t v = 0;
+    for (int i = 0; i < 8; ++i) {
+        v |= static_cast<std::uint64_t>(
+                 static_cast<unsigned char>(blob[16 + static_cast<std::size_t>(i)]))
+             << (8 * i);
+    }
+    return v;
+}
+
+}  // namespace
+
+TEST_CASE("plugin: the cache follows a save that moved the base, without a facade change",
+          "[integration][plugin]") {
+    const juce::ScopedJuceInitialiser_GUI juce;
+    const Scratch s;
+    auto p = sharedProcessor(s.dir);
+    auto& f = p->root().facade();
+    const auto created = f.createProject("Base");
+    REQUIRE(created.ok());
+    const auto id = created.value().value();
+    REQUIRE(f.openProject(created.value(), application::Mode::performance).ok());
+    REQUIRE(f.execute(editing::RenameProjectCommand("Edited")).ok());
+    pump(100);  // the cache is rebuilt from the edit, still on the old base
+    REQUIRE(f.saveNow());
+    pump(100);  // the next tick sees the new base
+    const auto file = exchangeProjects(s.dir) / (id + ".midisurface");
+    std::ifstream in(file, std::ios::binary);
+    std::stringstream bytes;
+    bytes << in.rdbuf();
+    const auto blob = cachedBlob(*p);
+    REQUIRE(blob.size() > 24);
+    CHECK(blobBase(blob) == storage::fnv1a64(bytes.str()));
+}
+
+TEST_CASE("plugin: a kept blob gives way when a project is opened from the library",
+          "[integration][plugin]") {
+    const juce::ScopedJuceInitialiser_GUI juce;
+    const Scratch s;
+    auto p = sharedProcessor(s.dir);
+    const auto created = p->root().facade().createProject("Opened");
+    REQUIRE(created.ok());
+    const std::string junk = "kept junk kept junk kept junk";
+    p->setStateInformation(junk.data(), static_cast<int>(junk.size()));
+    pump(100);
+    CHECK(cachedBlob(*p) == junk);
+    REQUIRE(p->root().facade().openProject(created.value(), application::Mode::performance).ok());
+    pump(100);
+    const auto blob = cachedBlob(*p);
+    CHECK(blob != junk);
+    CHECK(blob.substr(0, 4) == "MSAU");
+    CHECK(blob.size() > 24);
 }

@@ -127,16 +127,26 @@ void PluginProcessor::timerCallback() {
     if (!displayRuns || facade.mode() == application::Mode::library) {
         facade.frame();
     }
-    // A save can move the instance's file (a conflict copy) without a facade change, so the
-    // cache is also refreshed about once a second.
-    if (stateDirty_ || ++ticksSinceRefresh_ >= 30) {
+    // A save can move the instance's file (a conflict copy, a new base hash) without a facade
+    // change: compare where saves land now with what the cache was built from.
+    if (stateDirty_ || placementChanged()) {
         refreshState();
     }
 }
 
+bool PluginProcessor::placementChanged() {
+    auto* guarded = root_.guarded();
+    auto& facade = root_.facade();
+    if (guarded == nullptr || facade.mode() == application::Mode::library) {
+        return false;
+    }
+    const auto now = guarded->placementOf(facade.project().id);
+    return now.id != encoded_.id || now.base != encoded_.base || now.copyName != encoded_.copyName;
+}
+
 void PluginProcessor::refreshState() {
-    ticksSinceRefresh_ = 0;
     stateDirty_ = false;
+    encoded_ = {};
     auto& facade = root_.facade();
     if (foreignBlob_) {
         // A blob this build could not read stays what the host stored until the user leaves the
@@ -157,6 +167,7 @@ void PluginProcessor::refreshState() {
             // the copy, with the name the repository gave it. A restore then continues the copy
             // instead of making another one.
             const auto placed = guarded->placementOf(project.id);
+            encoded_ = placed;
             if (placed.isCopy) {
                 project.id = placed.id;
                 if (!placed.copyName.empty()) {
