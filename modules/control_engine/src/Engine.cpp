@@ -135,7 +135,7 @@ struct Engine::Impl {
     std::vector<Held> held;
     std::vector<bool> touchChanged;  // by control entry, until the next pullFrame
     TickSource ticks;
-    std::mt19937 arpRng;  // ponytail: fixed default seed; Engine::seedArp for tests
+    std::mt19937 arpRng{std::random_device{}()};  // Engine::seedArp makes it deterministic (tests)
 
     Impl(MidiEventSink& s, const BehaviorRegistry& b, const registry::ControlTypeRegistry& t,
          const foundation::Clock& c)
