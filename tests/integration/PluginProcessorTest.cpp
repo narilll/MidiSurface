@@ -4,6 +4,7 @@
 
 #include "plugin/PluginProcessor.h"
 
+#include "ManualClock.h"
 #include "plugin/PluginEditor.h"
 
 #include "ms/application/AppPaths.h"
@@ -526,8 +527,7 @@ TEST_CASE("plugin: the editor has its own look, 960 x 600, resizable down to 480
         CHECK(editor->getConstrainer()->getMinimumHeight() == 320);
         CHECK(&juce::LookAndFeel::getDefaultLookAndFeel() == before);
         CHECK(&editor->getLookAndFeel() != before);
-        // With an editor open and the library shown, the timer still runs the frames; in
-        // Performance the editor's views do.
+        // The library has no VBlank frame: the timer runs it while the editor shows.
         CHECK(p->root().facade().mode() == application::Mode::library);
         openFirst(*p);
         pump(50);  // the deferred view swap
@@ -536,4 +536,139 @@ TEST_CASE("plugin: the editor has its own look, 960 x 600, resizable down to 480
     }
     CHECK(&juce::LookAndFeel::getDefaultLookAndFeel() == before);
     pump(20);
+}
+
+TEST_CASE("plugin: the timer frames unless the display stamps, never both",
+          "[integration][plugin]") {
+    const juce::ScopedJuceInitialiser_GUI juce;
+    const Scratch s;
+    foundation::ManualClock clock;
+    auto p =
+        std::make_unique<PluginProcessor>(fs::path{}, std::make_unique<TempPaths>(s.dir), &clock);
+    p->prepareToPlay(48000.0, 512);
+    openFirst(*p);
+    auto& f = p->root().facade();
+    dragKnob(*p);
+    block(*p);
+    REQUIRE(f.live(kKnob).positions[0] > 0.0);
+
+    // No stamp yet (an editor may exist but its display is not running): the timer frames.
+    block(*p, {{0xB0, 0x10, 0x00}});
+    pump(200);
+    CHECK(f.live(kKnob).positions[0] == 0.0);
+
+    // Fresh stamps: the display frames, the timer leaves the feedback queued.
+    dragKnob(*p);
+    block(*p);
+    REQUIRE(f.live(kKnob).positions[0] > 0.0);
+    p->displayRefreshed();
+    block(*p, {{0xB0, 0x10, 0x00}});
+    pump(200);
+    CHECK(f.live(kKnob).positions[0] > 0.0);
+    // The stamps go stale: the timer takes over again.
+    clock.advance(std::chrono::milliseconds(100));
+    pump(200);
+    CHECK(f.live(kKnob).positions[0] == 0.0);
+}
+
+TEST_CASE("plugin: a blob that cannot be read stays what the host stored",
+          "[integration][plugin]") {
+    const juce::ScopedJuceInitialiser_GUI juce;
+    const Scratch s;
+    std::string good;
+    {
+        auto a = sharedProcessor(s.dir);
+        const auto created = a->root().facade().createProject("Keep me");
+        REQUIRE(created.ok());
+        REQUIRE(
+            a->root().facade().openProject(created.value(), application::Mode::performance).ok());
+        juce::MemoryBlock blob;
+        a->getStateInformation(blob);
+        good.assign(static_cast<const char*>(blob.getData()), blob.getSize());
+    }
+    auto future = good;
+    future[4] = 2;  // a version from a newer build
+    const std::vector<std::string> bad{"junk, junk, junk, junk, junk, junk",
+                                       good.substr(0, good.size() - 40), future};
+    auto c = sharedProcessor(s.dir);
+    const auto stored = [&] {
+        juce::MemoryBlock out;
+        c->getStateInformation(out);
+        return std::string(static_cast<const char*>(out.getData()), out.getSize());
+    };
+    bool first = true;
+    for (const auto& blob : bad) {
+        c->setStateInformation(blob.data(), static_cast<int>(blob.size()));
+        CHECK(stored() == blob);   // still pending: main has not decoded it yet
+        pump(first ? 1100 : 100);  // the first also crosses the 1 s cache refresh
+        first = false;
+        CHECK(c->root().facade().mode() == application::Mode::library);
+        CHECK(stored() == blob);  // rejected: kept byte for byte
+    }
+    c->setStateInformation(good.data(), static_cast<int>(good.size()));
+    pump(100);
+    REQUIRE(c->root().facade().mode() == application::Mode::performance);
+    CHECK(c->root().facade().project().meta.name == "Keep me");
+    CHECK(stored().size() > 24);
+}
+
+TEST_CASE("plugin: the library file changed, then restore and edit: nothing lost, one copy",
+          "[integration][plugin]") {
+    const juce::ScopedJuceInitialiser_GUI juce;
+    const Scratch s;
+    juce::MemoryBlock blob;
+    std::string id;
+    {
+        auto a = sharedProcessor(s.dir);
+        const auto created = a->root().facade().createProject("Doc");
+        REQUIRE(created.ok());
+        id = created.value().value();
+        REQUIRE(
+            a->root().facade().openProject(created.value(), application::Mode::performance).ok());
+        a->getStateInformation(blob);
+    }
+    auto b = sharedProcessor(s.dir);
+    {
+        auto changed = loadFile(*b, s.dir, id);  // the app syncs an edit into E
+        changed.meta.name = "Doc from the app";
+        storage::FileProjectRepository repo(exchangeProjects(s.dir), b->root().uiDeps().types);
+        REQUIRE(repo.save(changed).ok());
+    }
+    b->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    pump(100);
+    auto& f = b->root().facade();
+    REQUIRE(f.mode() == application::Mode::performance);
+    REQUIRE(f.execute(editing::RenameProjectCommand("Doc in AUM")).ok());
+    REQUIRE(f.saveNow());
+    const auto files = projectFiles(s.dir);
+    REQUIRE(files.size() == 2);
+    CHECK(loadFile(*b, s.dir, id).meta.name == "Doc from the app");
+    for (const auto& other : files) {
+        if (other != id) {
+            CHECK(loadFile(*b, s.dir, other).meta.name == "Doc in AUM (AUM)");
+        }
+    }
+}
+
+TEST_CASE("plugin: two instances on one group folder editing one project make one copy",
+          "[integration][plugin]") {
+    const juce::ScopedJuceInitialiser_GUI juce;
+    const Scratch s;
+    auto a = sharedProcessor(s.dir);
+    auto b = sharedProcessor(s.dir);
+    const auto created = a->root().facade().createProject("Shared");
+    REQUIRE(created.ok());
+    const auto id = created.value().value();
+    REQUIRE(a->root().facade().openProject(created.value(), application::Mode::performance).ok());
+    REQUIRE(b->root().facade().openProject(created.value(), application::Mode::performance).ok());
+    REQUIRE(a->root().facade().execute(editing::RenameProjectCommand("From A")).ok());
+    REQUIRE(a->root().facade().saveNow());
+    REQUIRE(b->root().facade().execute(editing::RenameProjectCommand("From B")).ok());
+    REQUIRE(b->root().facade().saveNow());  // stale base: a copy
+    REQUIRE(projectFiles(s.dir).size() == 2);
+    CHECK(loadFile(*a, s.dir, id).meta.name == "From A");
+    REQUIRE(b->root().facade().execute(editing::RenameProjectCommand("From B again")).ok());
+    REQUIRE(b->root().facade().saveNow());
+    CHECK(projectFiles(s.dir).size() == 2);  // the same copy goes on
+    CHECK(loadFile(*a, s.dir, id).meta.name == "From A");
 }

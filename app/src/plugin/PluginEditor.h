@@ -33,6 +33,7 @@ private:
     PluginProcessor& processor_;
     ui_juce::MsLookAndFeel look_;  // before modeRoot_: the views are gone before it is
     ModeRoot modeRoot_;
+    juce::VBlankAttachment vblank_;  // tells the processor the display runs (it then stops framing)
 };
 
 }  // namespace ms::app

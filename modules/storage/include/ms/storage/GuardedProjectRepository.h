@@ -45,6 +45,7 @@ public:
         model::ProjectId id;
         std::optional<std::uint64_t> base;
         bool isCopy = false;
+        std::string copyName;  // the name the copy file got; empty when none was written yet
     };
     [[nodiscard]] Placement placementOf(const model::ProjectId& id) const;
 
@@ -60,6 +61,7 @@ private:
     std::map<std::string, std::uint64_t> base_;  // from load, save, noteBase: saves trust these
     std::map<std::string, std::uint64_t>
         shown_;  // from the last list(): only a remove trusts these
+    std::map<std::string, std::string> copyName_;  // copy id -> name last written to it
     std::map<std::string, std::string> redirect_;  // id of a stale project -> id of its copy
 };
 

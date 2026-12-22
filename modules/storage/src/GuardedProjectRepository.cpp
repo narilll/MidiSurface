@@ -104,6 +104,9 @@ foundation::Result<void> GuardedProjectRepository::saveChecked(const model::Proj
         if (const auto h = hashFile(path)) {
             base_[id] = *h;
         }
+        if (isCopy) {
+            copyName_[id] = project.meta.name;
+        }
         return {};
     }
     if (depth >= kMaxCopies) {
@@ -158,10 +161,13 @@ void GuardedProjectRepository::noteBase(const model::ProjectId& id, std::uint64_
 
 GuardedProjectRepository::Placement
 GuardedProjectRepository::placementOf(const model::ProjectId& id) const {
-    Placement out{id, std::nullopt, false};
+    Placement out{id, std::nullopt, false, {}};
     if (const auto r = redirect_.find(id.value()); r != redirect_.end()) {
         out.id = model::ProjectId{r->second};
         out.isCopy = true;
+        if (const auto n = copyName_.find(r->second); n != copyName_.end()) {
+            out.copyName = n->second;
+        }
     }
     if (const auto b = base_.find(out.id.value()); b != base_.end()) {
         out.base = b->second;

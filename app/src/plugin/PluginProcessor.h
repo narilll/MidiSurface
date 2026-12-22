@@ -2,15 +2,19 @@
 
 #include "PluginRoot.h"
 
+#include "ms/foundation/Clock.h"
+#include "ms/foundation/Signal.h"
 #include "ms/midi_host/HostClock.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_events/juce_events.h>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 
 namespace ms::app {
@@ -36,14 +40,17 @@ public:
     static constexpr std::size_t kMaxPullPerBlock = 128;
 
     // `groupRoot`: the App Group container, empty when unavailable (PluginRoot).
+    // `stampClock` (null: the root's) times the editor's display-refresh stamps; tests inject one.
     explicit PluginProcessor(const std::filesystem::path& groupRoot,
-                             std::unique_ptr<application::AppPaths> fallbackPaths = nullptr);
+                             std::unique_ptr<application::AppPaths> fallbackPaths = nullptr,
+                             const foundation::Clock* stampClock = nullptr);
     ~PluginProcessor() override;
 
     [[nodiscard]] PluginRoot& root() { return root_; }
-    // The editor counts itself in and out (main thread); the timer drives frames while none shows.
-    void editorOpened() { ++editors_; }
-    void editorClosed() { --editors_; }
+    // The editor calls this on every display refresh (main thread). While stamps keep coming the
+    // views frame the facade; otherwise the 30 Hz timer does.
+    void displayRefreshed();
+    static constexpr std::chrono::milliseconds kDisplayStale{50};
 
     const juce::String getName() const override { return "MidiSurface"; }
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
@@ -67,11 +74,15 @@ private:
     void timerCallback() override;
     void handleAsyncUpdate() override;
     void refreshState();  // main thread: encode the open project into the cache
-    void restoreState(const std::string& blob);
+    bool restoreState(const std::string& blob);
 
     PluginRoot root_;
     midi_host::HostClock hostClock_;  // render thread only
-    int editors_ = 0;
+    const foundation::Clock& stampClock_;
+    std::optional<foundation::TimePoint> lastDisplayRefresh_;
+    foundation::Connection changed_;
+    bool stateDirty_ = true;    // a facade change since the cache was built
+    bool foreignBlob_ = false;  // cache_ is a host blob this build could not read
     int ticksSinceRefresh_ = 0;
 
     std::mutex stateMutex_;  // guards cache_ and pending_

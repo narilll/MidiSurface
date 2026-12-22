@@ -373,6 +373,7 @@ TEST_CASE("guarded: placementOf follows the conflict copy and reports its base",
     placed = g.placementOf(p1);
     CHECK(placed.isCopy);
     CHECK(placed.id.value() == copy);
+    CHECK(placed.copyName == "Mine (AUM)");
     CHECK(placed.base == fnv1a64(slurp(file(r.e, copy))));
 }
 
