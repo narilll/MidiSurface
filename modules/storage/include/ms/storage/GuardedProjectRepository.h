@@ -1,0 +1,49 @@
+#pragma once
+
+#include "ms/registry/ControlTypeRegistry.h"
+#include "ms/storage/ExchangeLock.h"
+#include "ms/storage/FileProjectRepository.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <string>
+
+namespace ms::storage {
+
+// The repository of a plugin instance over the exchange library E: every write is checked against
+// the hash this instance last loaded or saved (its base), under the lock, so nothing is ever
+// overwritten from a stale base (design auv3-design.md §4). Thread: main.
+//  - save: file matches the base or is missing (deleted elsewhere: the edit wins, same id) ->
+//  write.
+//    Otherwise a copy "<name> (AUM)" with a new id is written and later saves of the same id go
+//    to that copy, so one conflict makes one copy.
+//  - remove: only when the file matches the base; otherwise it is kept and an Error is returned.
+class GuardedProjectRepository final : public ProjectRepository {
+public:
+    GuardedProjectRepository(std::filesystem::path directory,
+                             const registry::ControlTypeRegistry& types, ExchangeLock& lock);
+
+    [[nodiscard]] foundation::Result<std::vector<ProjectSummary>> list() override;
+    [[nodiscard]] foundation::Result<LoadedProject> load(model::ProjectId id) override;
+    [[nodiscard]] foundation::Result<void> save(const model::Project& project) override;
+    [[nodiscard]] foundation::Result<void> remove(model::ProjectId id) override;
+
+    // Declares `hash` (fnv1a64 of the file bytes) as the state this instance has of the project,
+    // e.g. a project restored from a host session blob.
+    void noteBase(const model::ProjectId& id, std::uint64_t hash);
+
+private:
+    [[nodiscard]] foundation::Result<void>
+    saveChecked(const model::Project& project, const std::string& origin, bool isCopy, int depth);
+
+    std::filesystem::path directory_;
+    const registry::ControlTypeRegistry& types_;
+    ExchangeLock& lock_;
+    FileProjectRepository inner_;
+    std::map<std::string, std::uint64_t> base_;
+    std::map<std::string, std::string> redirect_;  // id of a stale project -> id of its copy
+};
+
+}  // namespace ms::storage

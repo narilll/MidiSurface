@@ -873,6 +873,32 @@ One file per device: `<settings directory>/settings.json`. The settings director
 
 **Written:** immediately after the user changes a mapping, the default endpoints or a preference, and when re-matching by name updates an identifier. **Read:** at start-up. The file is invalid if it is not well-formed JSON, has another `format` or a newer `schemaVersion`, contains a key not listed above, or has a value of the wrong type (for example a non-boolean `networkSessionEnabled`). An unreadable or invalid file is renamed to `settings.invalid.json`, the user is told once, and empty settings are used. Entries for a deleted project are removed. Duplicating a project copies its `ports` entry under the new id.
 
+### 9.3 Exchange folder and ledger — AUv3 mode (fast track)
+
+On iOS the app and its AUv3 plugin cannot see each other's sandbox, so the library has two replicas
+kept equal by a sync run by the app (`storage::syncExchange`; design `auv3-design.md` §4). No project
+JSON field changes.
+
+```
+<App Group container>/Exchange/
+    Projects/<projectId>.midisurface    the plugin's library (E): same file format as the app's
+    .lock                               flock file; held only for one sync pass or one plugin save
+Documents/MidiSurface/State/exchange-ledger.json    the ledger (L), app side only
+```
+
+**Ledger** `exchange-ledger.json`: `{ "version": 1, "hashes": { "<projectId>": "<hex>" } }`. The value
+is the FNV-1a 64-bit hash of the project file's bytes (lower-case hex, no leading zeros) as it was on
+both sides after the last sync. An id that is not listed was missing on both sides. A side counts as
+changed when its file's hash differs from the listed one (a missing file counts as "not listed").
+It is written last in a pass, through a temp file and a rename. A missing, unreadable or invalid
+ledger is read as empty: equal files merge, differing files become a conflict copy, and no deletion
+propagates in that pass.
+
+**Merge** per id, first matching row: both sides equal → only the ledger is set; one side changed →
+it overwrites the other (a deletion included); both changed → A keeps the id and E's version is
+written to both sides under a new id with the name `"<name> (AUM)"`; a deletion against an edit
+restores the edit. A project open in the app is skipped until it is closed.
+
 ---
 
 ## 10. Versioning and migration

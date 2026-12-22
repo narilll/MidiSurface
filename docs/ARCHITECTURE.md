@@ -365,7 +365,7 @@ A module may include public headers only of the modules listed; CMake links only
 | `presentation` | presentation | application and every module below it |
 | `midi_juce` | adapter | foundation, midi, routing; JUCE non-GUI modules (through `ms_juce`) |
 | `midi_host` | adapter | foundation, midi, routing |
-| `platform_apple` | adapter | foundation, routing, application; Apple system frameworks (link items `-framework <Name>`) |
+| `platform_apple` | adapter | foundation, routing, application, storage; Apple system frameworks (link items `-framework <Name>`) |
 | `ui_juce` | adapter | presentation and public types of lower modules; JUCE GUI modules (through `ms_juce`) |
 | `app` | composition | everything; JUCE (through `ms_juce`, ADR-01); the bundled fonts as BinaryData target `ms_fonts` (private, ADR-20) |
 
