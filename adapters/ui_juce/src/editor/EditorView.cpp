@@ -513,7 +513,9 @@ public:
                     continue;
                 }
                 if (f.key == "page.background.image") {
-                    addBackgroundImage(f, y);
+                    if (hooks_.chooseImage) {  // none when hosted (document picker)
+                        addBackgroundImage(f, y);
+                    }
                     continue;
                 }
                 if (f.key == "page.background.dim") {
@@ -1219,7 +1221,8 @@ private:
 struct EditorView::Impl final : juce::AsyncUpdater {
     Impl(EditorView& owner, UiDeps d)
         : view(owner), deps(d), mdeps{d.facade, d.types, d.theme, d.painters, d.clock},
-          canvasModel(mdeps), inspector(d.facade, d.types, d.theme), bindings(d.facade, d.types),
+          canvasModel(mdeps), inspector(d.facade, d.types, d.theme),
+          bindings(d.facade, d.types, d.hosted),
           canvas(
               canvasModel, d.clock, d.theme,
               [this] {
@@ -1424,6 +1427,9 @@ struct EditorView::Impl final : juce::AsyncUpdater {
     }
 
     void exportProject() {  // UX-LIB-14 from Edit Mode: the saved current document
+        if (deps.hosted) {  // document pickers in an appex are untested
+            return;
+        }
         static_cast<void>(deps.facade.saveNow());
         pres::LibraryModel lib{deps.facade};
         lib.refresh();
@@ -1635,7 +1641,9 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         }
         h.error = [this](const std::string& e) { lastError = e; };
         h.changed = [this] { triggerAsyncUpdate(); };
-        h.chooseImage = [this] { chooseBackgroundImage(); };
+        if (!deps.hosted) {
+            h.chooseImage = [this] { chooseBackgroundImage(); };
+        }
         shownLearn = bindings.learnView();
         const auto sel = canvasModel.selection();
         Shown now{canvasModel.selectedControls(),

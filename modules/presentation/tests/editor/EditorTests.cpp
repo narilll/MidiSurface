@@ -1150,6 +1150,14 @@ TEST_CASE("editor: learn needs a selected control and an existing row", "[unit]"
     CHECK(bindings.learnView() == BindingEditorModel::LearnView{});
 }
 
+TEST_CASE("editor: hosted learn hint never says the input is not connected", "[unit]") {
+    Session s;
+    BindingEditorModel bindings{s.facade, s.types, true};
+    bindings.setSelection(kKnob1);
+    REQUIRE(bindings.learn(0).ok());
+    CHECK(bindings.learnView() == BindingEditorModel::LearnView{true, 0, "Waiting for MIDI\u2026"});
+}
+
 TEST_CASE("editor: learn view states, overlay and cancel by selection change", "[unit]") {
     Session s;
     BindingEditorModel bindings{s.facade, s.types};

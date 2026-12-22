@@ -17,7 +17,9 @@ namespace ms::presentation {
 class BindingEditorModel {
 public:
     // Everything referenced outlives the model.
-    BindingEditorModel(application::AppFacade& facade, const registry::ControlTypeRegistry& types);
+    // `hosted`: no Connections to offer, so a missing input reads "Waiting for MIDI…".
+    BindingEditorModel(application::AppFacade& facade, const registry::ControlTypeRegistry& types,
+                       bool hosted = false);
     ~BindingEditorModel();
     BindingEditorModel(const BindingEditorModel&) = delete;
     BindingEditorModel& operator=(const BindingEditorModel&) = delete;

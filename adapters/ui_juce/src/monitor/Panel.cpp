@@ -145,7 +145,11 @@ public:
         : juce::DocumentWindow(title, toColour(theme.colour("color.surface.chrome")),
                                juce::DocumentWindow::closeButton),
           watch_(owner, *this) {
-        setLookAndFeel(&owner.getLookAndFeel());  // the owner's look, not the process default
+        // The owner's look, unless it is the process default: the owner's own look dies before
+        // this window is deleted (OwnerWatch), which JUCE asserts on in debug.
+        if (&owner.getLookAndFeel() != &juce::LookAndFeel::getDefaultLookAndFeel()) {
+            setLookAndFeel(&owner.getLookAndFeel());
+        }
         setUsingNativeTitleBar(true);
         content->setSize(size.getWidth(), size.getHeight());
         setContentOwned(content.release(), true);

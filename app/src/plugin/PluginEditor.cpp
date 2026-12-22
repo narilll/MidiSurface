@@ -16,7 +16,10 @@ PluginEditor::PluginEditor(PluginProcessor& processor)
     setSize(kDefaultWidth, kDefaultHeight);
 }
 
-PluginEditor::~PluginEditor() { setLookAndFeel(nullptr); }
+PluginEditor::~PluginEditor() {
+    juce::PopupMenu::dismissAllActiveMenus();  // menus hold this editor's look
+    setLookAndFeel(nullptr);
+}
 
 void PluginEditor::resized() { modeRoot_.setBounds(getLocalBounds()); }
 

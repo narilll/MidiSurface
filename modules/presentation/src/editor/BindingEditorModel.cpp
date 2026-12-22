@@ -17,6 +17,7 @@ struct BindingEditorModel::Impl {
     application::AppFacade& facade;
     const registry::ControlTypeRegistry& types;
     std::optional<model::ControlId> selection;
+    bool hosted;
 
     [[nodiscard]] const model::Control* control() const {
         if (!selection || facade.mode() == application::Mode::library) {
@@ -42,8 +43,8 @@ struct BindingEditorModel::Impl {
 };
 
 BindingEditorModel::BindingEditorModel(application::AppFacade& facade,
-                                       const registry::ControlTypeRegistry& types)
-    : impl_(std::make_unique<Impl>(Impl{facade, types, std::nullopt})) {}
+                                       const registry::ControlTypeRegistry& types, bool hosted)
+    : impl_(std::make_unique<Impl>(Impl{facade, types, std::nullopt, hosted})) {}
 
 BindingEditorModel::~BindingEditorModel() = default;
 
@@ -155,7 +156,7 @@ BindingEditorModel::LearnView BindingEditorModel::learnView() const {
     LearnView view{true, target->binding, m.facade.learnMessage()};
     if (view.text.empty()) {
         // UX-LEARN-02
-        view.text = m.facade.inputStatus() == routing::PortStatus::connected
+        view.text = m.hosted || m.facade.inputStatus() == routing::PortStatus::connected
                         ? "Waiting for MIDI\u2026"
                         : "No MIDI input connected";
     }
