@@ -18,13 +18,10 @@ namespace ms::ui_juce {
 class ArpPanel final : public juce::Component {
 public:
     ArpPanel(const UiDeps& deps, presentation::ArpPanelModel model)
-        : theme_(deps.theme), model_(std::move(model)), project_(deps.facade.project().id),
-          facade_(deps.facade) {}
+        : theme_(deps.theme), model_(std::move(model)) {}
 
-    // The keyboard or its project is gone (a state restore can replace the project in place).
-    [[nodiscard]] bool stale() const {
-        return facade_.project().id != project_ || !model_.exists();
-    }
+    // The keyboard or its project is gone (closed, or replaced in place by a state restore).
+    [[nodiscard]] bool stale() const { return !model_.exists(); }
     [[nodiscard]] const model::ControlId& control() const { return model_.control(); }
 
     // Button width and the title column are the chrome row height (a 44 pt touch target).
@@ -120,13 +117,12 @@ private:
         g.setColour(toColour(theme_.colour(lit       ? "color.text.onColor"
                                            : enabled ? "color.text.primary"
                                                      : "color.text.disabled")));
-        g.drawText(text, r, juce::Justification::centred, false);
+        // Shrinks to fit the button (at most to 70 %, then clipped) instead of spilling over.
+        g.drawFittedText(text, r.reduced(px("space.1"), 0), juce::Justification::centred, 1, 0.7F);
     }
 
     const design::ResolvedTheme& theme_;
     presentation::ArpPanelModel model_;
-    model::ProjectId project_;
-    application::AppFacade& facade_;
     bool compact_ = false;
 };
 

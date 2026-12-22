@@ -43,7 +43,7 @@ public:
     ArpPanelModel(ModelDeps deps, model::ControlId keyboard);
 
     [[nodiscard]] const model::ControlId& control() const { return control_; }
-    // The keyboard is still in the open project.
+    // A project is open (the one this model was made for) and still holds the keyboard.
     [[nodiscard]] bool exists() const;
     [[nodiscard]] std::vector<Row> rows() const;  // MODE, RATE, OCT
     [[nodiscard]] int gate() const;               // percent
@@ -61,6 +61,7 @@ private:
 
     ModelDeps deps_;
     model::ControlId control_;
+    model::ProjectId project_;  // of the project open at construction
 };
 
 }  // namespace ms::presentation

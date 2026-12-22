@@ -498,3 +498,16 @@ TEST_CASE("arp panel: exists follows the project", "[unit][presentation]") {
     CHECK(ArpPanelModel{f.deps(), f.kb}.exists());
     CHECK_FALSE(ArpPanelModel{f.deps(), model::ControlId{"gone"}}.exists());
 }
+
+TEST_CASE("arp panel: closing the project leaves nothing to read or write",
+          "[unit][presentation]") {
+    ArpPerf f;
+    ArpPanelModel panel{f.deps(), f.kb};
+    REQUIRE(panel.exists());
+    REQUIRE(f.facade.closeProject().ok());
+    CHECK_FALSE(panel.exists());
+    CHECK(panel.rows().empty());
+    CHECK_FALSE(panel.stepGate(1));
+    CHECK_FALSE(panel.choose(0, 0));
+    CHECK(panel.gate() == 50);
+}

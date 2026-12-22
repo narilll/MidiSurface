@@ -57,15 +57,26 @@ ArpPanelPlacement placeArpPanel(foundation::Rect anchor, float width, float heig
 }
 
 ArpPanelModel::ArpPanelModel(ModelDeps deps, model::ControlId keyboard)
-    : deps_(deps), control_(std::move(keyboard)) {}
+    : deps_(deps), control_(std::move(keyboard)) {
+    if (deps_.facade.mode() != application::Mode::library) {
+        project_ = deps_.facade.project().id;
+    }
+}
 
 bool ArpPanelModel::exists() const {
+    if (deps_.facade.mode() == application::Mode::library ||
+        deps_.facade.project().id != project_) {
+        return false;
+    }
     const auto* c = find(deps_.facade.project(), control_);
     return c != nullptr && c->type == "keyboard";
 }
 
 std::vector<ArpPanelModel::Row> ArpPanelModel::rows() const {
     std::vector<Row> out;
+    if (!exists()) {
+        return out;
+    }
     const auto& project = deps_.facade.project();
     const auto* control = find(project, control_);
     const auto* type = control != nullptr ? deps_.types.find(control->type) : nullptr;
@@ -103,6 +114,9 @@ std::vector<ArpPanelModel::Row> ArpPanelModel::rows() const {
 }
 
 int ArpPanelModel::gate() const {
+    if (!exists()) {
+        return 50;
+    }
     const auto* c = find(deps_.facade.project(), control_);
     const auto* type = c != nullptr ? deps_.types.find(c->type) : nullptr;
     return type == nullptr
@@ -119,6 +133,9 @@ bool ArpPanelModel::canStepGate(int direction) const {
 }
 
 bool ArpPanelModel::set(const std::string& key, const std::string& value) {
+    if (!exists()) {
+        return false;
+    }
     auto command =
         editor::inspectorCommand(deps_.facade.project(), control_, deps_.types, key, value);
     return command.ok() && deps_.facade.execute(*command.value()).ok();
