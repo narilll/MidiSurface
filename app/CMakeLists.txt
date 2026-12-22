@@ -30,7 +30,14 @@ if(IOS)
 else()
     set(MS_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/AppIcon-macos.png")
 endif()
+# App Group shared with the AUv3 plugin (iOS only, design auv3-design.md §1): the id derives from the bundle id.
+set(MS_APP_GROUP_ARGS "")
+if(IOS)
+    set(MS_APP_GROUP_ID "group.${MS_BUNDLE_ID}")
+    set(MS_APP_GROUP_ARGS APP_GROUPS_ENABLED TRUE APP_GROUP_IDS "${MS_APP_GROUP_ID}")
+endif()
 juce_add_gui_app(MidiSurface
+    ${MS_APP_GROUP_ARGS}
     ICON_BIG "${MS_APP_ICON}"
     PRODUCT_NAME "MidiSurface"
     VERSION ${MS_APP_VERSION}
@@ -59,3 +66,23 @@ target_compile_definitions(MidiSurface PRIVATE MS_APP_VERSION="${MS_APP_VERSION}
 target_link_libraries(MidiSurface PRIVATE ms_app)
 ms_apply_warnings(MidiSurface)
 ms_apply_sanitizer(MidiSurface PRIVATE)
+
+# AUv3 MIDI-processor plugin embedded in the app (design auv3-design.md §1). iOS only; the JUCE Standalone
+# wrapper is not used, the gui app above stays the container. Plugin code: app/plugin/.
+if(IOS)
+    target_compile_definitions(MidiSurface PRIVATE MS_APP_GROUP_ID="${MS_APP_GROUP_ID}")
+    juce_add_plugin(MidiSurfacePlugin
+        FORMATS AUv3
+        PRODUCT_NAME "MidiSurface" PLUGIN_NAME "MidiSurface" COMPANY_NAME "MidiSurface"
+        BUNDLE_ID "${MS_BUNDLE_ID}"
+        VERSION ${MS_APP_VERSION}
+        PLUGIN_MANUFACTURER_CODE Msrf PLUGIN_CODE Mscr # fixed forever: AUM sessions store them
+        IS_MIDI_EFFECT TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT TRUE
+        AU_MAIN_TYPE kAudioUnitType_MIDIProcessor
+        APP_GROUPS_ENABLED TRUE APP_GROUP_IDS "${MS_APP_GROUP_ID}")
+    target_sources(MidiSurfacePlugin PRIVATE plugin/PluginProcessor.cpp)
+    target_compile_definitions(MidiSurfacePlugin PRIVATE MS_APP_GROUP_ID="${MS_APP_GROUP_ID}")
+    target_link_libraries(MidiSurfacePlugin PRIVATE ms_juce)
+    add_dependencies(MidiSurface MidiSurfacePlugin_AUv3)
+    set_target_properties(MidiSurface PROPERTIES XCODE_EMBED_APP_EXTENSIONS MidiSurfacePlugin_AUv3)
+endif()
