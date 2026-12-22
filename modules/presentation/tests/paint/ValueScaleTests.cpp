@@ -1,5 +1,6 @@
 #include "ms/controls/BuiltinControls.h"
 #include "ms/controls/NoteGeometry.h"
+#include "ms/presentation/paint/Painters.h"
 #include "ms/presentation/paint/Scene.h"
 #include "ms/presentation/paint/ValueScale.h"
 
@@ -98,4 +99,11 @@ TEST_CASE("scale: steps show the label of the nearest step", "[unit][presentatio
 TEST_CASE("scale: custom and an absent key keep the display range", "[unit][presentation]") {
     CHECK(text({{"scale", s("custom")}, {"unit", s("dB")}}, 1.0) == "127 dB");
     CHECK(text({}, 1.0) == "127");
+}
+
+TEST_CASE("scale: a narrow control drops the unit instead of an ellipsis", "[unit][presentation]") {
+    CHECK(fitValue("-inf dB", 50, 14) == "-inf");
+    CHECK(fitValue("-13.8 dB", 50, 14) == "-13.8");
+    CHECK(fitValue("2.5 kHz", 30, 14) == "2.5k");
+    CHECK(fitValue("-inf dB", 200, 14) == "-inf dB");  // fits: unchanged
 }

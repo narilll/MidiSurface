@@ -45,7 +45,10 @@ model::PropertyBag momentary() {
 }
 
 model::PropertyBag volume() {
-    return model::PropertyBag{}.with("scale", std::string{"liveVolume"});
+    return model::PropertyBag{}
+        .with("scale", std::string{"liveVolume"})
+        .with("defaultValue", 108.0 / 127.0)  // Live's 0 dB is CC 108
+        .with("doubleTapReset", true);
 }
 
 // First CC of each strip's knobs A, B, C; the fader is the one after C.

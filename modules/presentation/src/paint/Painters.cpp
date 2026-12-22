@@ -189,8 +189,9 @@ void knobDynamic(const DynamicPaintInput& d, DrawList& out) {
                    Stroke{col(s, "color.text.primary"), num(s, "component.knob.pointerWidth")}});
     if (!d.valueText.empty()) {
         const float row = num(s, "component.knob.valueRowHeight");
-        textRun(out, {0, g.dialRect.bottom(), s.size.width, row}, d.valueText, s.valueFont,
-                valueInk(d), TextAlign::center);
+        textRun(out, {0, g.dialRect.bottom(), s.size.width, row},
+                fitValue(d.valueText, s.size.width, s.valueFont.size), s.valueFont, valueInk(d),
+                TextAlign::center);
     }
     feedbackTick(d, g.dialRect, out);
 }
@@ -321,10 +322,12 @@ void faderDynamic(const DynamicPaintInput& d, DrawList& out) {
     if (!d.valueText.empty()) {
         const float row = num(s, "component.fader.valueRowHeight");
         if (g.vertical) {
-            textRun(out, {0, 0, s.size.width, row}, d.valueText, s.valueFont, valueInk(d),
+            textRun(out, {0, 0, s.size.width, row},
+                    fitValue(d.valueText, s.size.width, s.valueFont.size), s.valueFont, valueInk(d),
                     TextAlign::center);
         } else {
-            textRun(out, {s.size.width / 2, 0, s.size.width / 2, row}, d.valueText, s.valueFont,
+            textRun(out, {s.size.width / 2, 0, s.size.width / 2, row},
+                    fitValue(d.valueText, s.size.width / 2, s.valueFont.size), s.valueFont,
                     valueInk(d), TextAlign::right);
         }
     }
@@ -674,6 +677,24 @@ std::string formatValue(double position, double displayMin, double displayMax, i
         text += unit;
     }
     return text;
+}
+
+// A value text that does not fit loses its unit before it is cut: "-inf dB" -> "-inf",
+// "2.5 kHz" -> "2.5k", "1.5 s" stays; the other units are dropped.
+std::string fitValue(const std::string& text, float maxWidth, float fontSize) {
+    const auto fit = static_cast<std::size_t>(std::max(0.F, maxWidth / (fontSize * 0.55F)));
+    if (glyphCount(text) <= fit) {
+        return text;
+    }
+    const auto space = text.rfind(' ');
+    if (space == std::string::npos) {
+        return text;
+    }
+    const auto unit = text.substr(space + 1);
+    if (unit == "kHz") {
+        return text.substr(0, space) + "k";
+    }
+    return unit == "s" ? text : text.substr(0, space);
 }
 
 }  // namespace ms::presentation

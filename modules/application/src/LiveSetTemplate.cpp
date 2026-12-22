@@ -15,7 +15,8 @@ namespace {
 using model::Direction;
 
 constexpr std::uint8_t kChannel = 2;
-constexpr double kCentre = 64.0 / 127.0;  // the bipolar centre sends CC 64
+constexpr double kZeroDb = 108.0 / 127.0;  // Live's 0 dB is CC 108
+constexpr double kCentre = 64.0 / 127.0;   // the bipolar centre sends CC 64
 
 struct Builder {
     std::string prefix;  // keeps control ids unique across pages
@@ -100,6 +101,9 @@ struct Builder {
         auto props = model::PropertyBag{};
         if (scale != nullptr) {
             props = props.with("scale", std::string{scale});
+        }
+        if (std::string_view{scale != nullptr ? scale : ""} == "liveVolume") {
+            props = props.with("defaultValue", kZeroDb).with("doubleTapReset", true);
         }
         if (!shown.empty()) {
             props = props.with("label", shown);

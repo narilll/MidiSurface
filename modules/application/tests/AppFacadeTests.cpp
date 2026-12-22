@@ -761,19 +761,43 @@ TEST_CASE("application: the built-in templates show volume faders, sends and pan
         }
         return std::string{"missing"};
     };
+    const auto restsAt0 = [](const model::Project& p, const std::string& name,
+                             std::size_t page = 1) {
+        for (const auto& c : p.pages[page].controls) {
+            if (c.name == name) {
+                const auto* v = c.props.find("defaultValue");
+                return v != nullptr && std::get<double>(*v) == 108.0 / 127.0;
+            }
+        }
+        return false;
+    };
     REQUIRE(rig.app->openProject(listed.value().front().id, Mode::edit).ok());
     auto project = rig.app->project();
     CHECK(scale(project, 0, "fader-1") == "liveVolume");
+    const auto restsAtZeroDb = [&](const std::string& id) {
+        for (const auto& c : project.pages[0].controls) {
+            if (c.id.value() == id) {
+                const auto* v = c.props.find("defaultValue");
+                return v != nullptr && std::get<double>(*v) == 108.0 / 127.0;
+            }
+        }
+        return false;
+    };
+    CHECK(restsAtZeroDb("fader-1"));
+    CHECK(restsAtZeroDb("fader-master"));
     CHECK(scale(project, 0, "fader-master") == "liveVolume");
     REQUIRE(rig.app->openProject(listed.value()[1].id, Mode::edit).ok());
     project = rig.app->project();
     for (int i = 1; i <= 8; ++i) {
         const auto n = std::to_string(i);
         CHECK(scale(project, 1, "Volume " + n) == "liveVolume");
+        CHECK(restsAt0(project, "Volume " + n));
         CHECK(scale(project, 1, "Send A " + n) == "liveSend");
         CHECK(scale(project, 1, "Send B " + n) == "liveSend");
         CHECK(scale(project, 1, "Pan " + n) == "pan");
     }
     CHECK(scale(project, 0, "Master") == "liveVolume");
+    CHECK(restsAt0(project, "Return A", 0));
+    CHECK(restsAt0(project, "Master", 0));
     CHECK(scale(project, 0, "Crossfader").empty());
 }
