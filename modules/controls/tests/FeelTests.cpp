@@ -46,12 +46,12 @@ TEST_CASE("feel: keys press, a glissando onto a new key presses, octave and HOLD
     CHECK(r.move("kb", 58, kWhiteY, 1, kKeys) == Feel::press);
     CHECK(r.up("kb", 58, kWhiteY, 1, kKeys) == Feel::none);
     for (int i = 0; i < 4; ++i) {
-        CHECK(r.down("kb", 300, kRowY, 2, kKeys) == Feel::step);
-        r.up("kb", 300, kRowY, 2, kKeys);
+        CHECK(r.down("kb", 240, kRowY, 2, kKeys) == Feel::step);
+        r.up("kb", 240, kRowY, 2, kKeys);
     }
     CHECK(r.engine.live(model::ControlId{"kb"}).octave == 4);
-    CHECK(r.down("kb", 300, kRowY, 2, kKeys) == Feel::none);  // at the limit
-    r.up("kb", 300, kRowY, 2, kKeys);
+    CHECK(r.down("kb", 240, kRowY, 2, kKeys) == Feel::none);  // at the limit
+    r.up("kb", 240, kRowY, 2, kKeys);
     CHECK(r.down("kb", 350, kRowY, 3, kKeys) == Feel::step);  // HOLD
     r.up("kb", 350, kRowY, 3, kKeys);
     CHECK(r.down("kb", 10, kWhiteY, 1, kKeys) == Feel::press);

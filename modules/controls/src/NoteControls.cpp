@@ -1,6 +1,7 @@
 #include "NoteControls.h"
 
 #include "ms/control_engine/ControlBehavior.h"
+#include "ms/control_engine/Repeat.h"
 #include "ms/controls/NoteGeometry.h"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace ms::controls {
 
@@ -78,15 +80,44 @@ void keyboardConstraints(const model::Control& c, const std::string& path,
     }
 }
 
+// Arpeggiator props (MIDI_SPEC.md §8.3); the Engine reads them at every step.
+PropertyDescriptor arpChoice(std::string key, std::string label, std::string def,
+                             std::vector<std::string> allowed) {
+    PropertyDescriptor d;
+    d.key = std::move(key);
+    d.label = std::move(label);
+    d.type = PropertyType::enumeration;
+    d.defaultValue = std::move(def);
+    d.allowedValues = std::move(allowed);
+    return d;
+}
+PropertyDescriptor arpRange(std::string key, std::string label, std::int64_t def, double min,
+                            double max) {
+    auto d = integer(std::move(key), std::move(label), def, max);
+    d.min = min;
+    return d;
+}
+std::vector<std::string> rateLabels() {
+    std::vector<std::string> out;
+    for (const auto& r : control_engine::kRepeatRates) {
+        out.emplace_back(r.label);
+    }
+    return out;
+}
+
 registry::ControlTypeDefinition keyboardType() {
     return {"keyboard",
             "Keyboard",
             {{"notes", ChannelKind::noteEvents}},
             {integer("lowNote", "Low note", kLowNote, 127),
-             integer("highNote", "High note", kHighNote, 127)},
+             integer("highNote", "High note", kHighNote, 127),
+             arpChoice("arpMode", "Arp mode", "up", {"up", "down", "upDown", "asPlayed", "random"}),
+             arpChoice("arpRate", "Arp rate", "1/16", rateLabels()),
+             arpRange("arpOctaves", "Arp octaves", 1, 1, 4),
+             arpRange("arpGate", "Arp gate", 50, 10, 100)},
             {"color"},
             {384, 200},
-            {240, 120},
+            {288, 120},
             true,
             false,
             &keyboardConstraints};
@@ -140,10 +171,11 @@ public:
             const int step = layout.octaveDown.contains(ev.position) ? -1
                              : layout.octaveUp.contains(ev.position) ? 1
                                                                      : 0;
-            if (layout.hold.contains(ev.position)) {
+            if (layout.hold.contains(ev.position) || layout.arp.contains(ev.position)) {
                 st.ignore = true;
                 BehaviorOutput out;
-                out.toggleHold = true;
+                out.toggleHold = layout.hold.contains(ev.position);
+                out.toggleArp = !out.toggleHold;
                 out.feel = Feel::step;
                 return out;
             }

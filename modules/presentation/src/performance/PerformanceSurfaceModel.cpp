@@ -104,6 +104,7 @@ struct PerformanceSurfaceModel::Impl {
         in.notes = live.notes;
         in.octave = live.octave;
         in.hold = live.hold;
+        in.arp = live.arp;
         in.repeat = live.repeat;
         in.repeating = live.repeating;
         in.rate = live.rate;

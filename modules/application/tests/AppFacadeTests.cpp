@@ -620,6 +620,35 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     CHECK(decoded.value().project == project);
 }
 
+TEST_CASE("application: keyboard arp props validate and round-trip through the codec",
+          "[unit][application]") {
+    Rig rig;
+    REQUIRE(rig.app->listProjects().ok());
+    auto project = rig.repo.projects.front();
+    model::Control kb{model::ControlId{"kb"}, "keyboard", "Keys", {}, {}, {}, {}};
+    kb.bindings.push_back(model::Binding{
+        model::BindingId{"b1"}, "notes", model::Direction::inout, model::NoteSpec{}, {}});
+    project.pages[0].controls.push_back(kb);
+    project.pages[0].layouts[0].second.placements.emplace_back(kb.id,
+                                                               model::Placement{32, 616, 384, 144});
+    const auto roundTrip = [&] {
+        REQUIRE(registry::validate(project, rig.types).empty());
+        const auto decoded = storage::ProjectCodec::decode(
+            storage::ProjectCodec::encode(project, rig.types), rig.types);
+        REQUIRE(decoded.ok());
+        CHECK(decoded.value().project == project);
+    };
+    roundTrip();  // defaults: no arp props stored
+    auto& props = project.pages[0].controls.back().props;
+    props = props.with("arpMode", std::string{"upDown"})
+                .with("arpRate", std::string{"1/8T"})
+                .with("arpOctaves", std::int64_t{3})
+                .with("arpGate", std::int64_t{80});
+    roundTrip();
+    props = props.with("arpMode", std::string{"sideways"});  // not in the enum
+    CHECK_FALSE(registry::validate(project, rig.types).empty());
+}
+
 TEST_CASE("application: a new project is blank", "[unit][application]") {
     Rig rig;
     const auto created = rig.app->createProject("Untitled");

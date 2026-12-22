@@ -39,15 +39,17 @@ bool isWhiteKey(int note) {
 
 namespace {
 
+// `holdWidth` 0: no ARP and HOLD cells (padGrid).
 KeyboardLayout rowLayout(foundation::Size size, float holdWidth) {
     const float row = std::min(kOctaveRowHeight, size.height / 2);
     const float button = std::min(kOctaveButtonWidth, size.width / 3);
-    const float hold = std::min(holdWidth, size.width / 4);
+    const float hold = std::min(holdWidth, size.width / 5);
     KeyboardLayout l;
     l.octaveDown = {0, 0, button, row};
-    l.octaveUp = {size.width - hold - button, 0, button, row};
+    l.octaveUp = {size.width - (2 * hold) - button, 0, button, row};
+    l.arp = {size.width - (2 * hold), 0, hold, row};
     l.hold = {size.width - hold, 0, hold, row};
-    l.readout = {button, 0, std::max(0.F, size.width - hold - (2 * button)), row};
+    l.readout = {button, 0, std::max(0.F, size.width - (2 * hold) - (2 * button)), row};
     l.keys = {0, row, size.width, std::max(0.F, size.height - row)};
     return l;
 }

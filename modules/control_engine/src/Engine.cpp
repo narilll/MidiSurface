@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -49,7 +50,17 @@ struct ControlEntry {
     bool repeat = false;
     std::uint8_t rate = kDefaultRepeatRate;
     std::int64_t lastGrid = 0;  // the grid tick of the last hit
-    bool shownSynced = false;   // `synced` as the UI last saw it (marks the control changed)
+    // Keyboard arpeggiator (MIDI_SPEC.md §8.3). Session state. While on, the sounding set (held or
+    // latched) is played by the arp instead of sounding.
+    bool arp = false;
+    bool arpRunning = false;             // the arp has started on the current non-empty set
+    int arpNote = -1;                    // the arp note on now; -1 none
+    std::uint64_t arpStep = 0;           // steps played since the set became non-empty
+    std::int64_t arpNext = 0;            // tick of the next step
+    std::int64_t arpGrid = 0;            // grid tick of the last step
+    std::int64_t arpOffAt = -1;          // tick of the gate note off; -1 none
+    std::vector<std::uint8_t> arpOrder;  // the set in press order
+    bool shownSynced = false;  // `synced` as the UI last saw it (marks the control changed)
 };
 
 struct BindingState {
@@ -124,6 +135,7 @@ struct Engine::Impl {
     std::vector<Held> held;
     std::vector<bool> touchChanged;  // by control entry, until the next pullFrame
     TickSource ticks;
+    std::mt19937 arpRng;  // ponytail: fixed default seed; Engine::seedArp for tests
 
     Impl(MidiEventSink& s, const BehaviorRegistry& b, const registry::ControlTypeRegistry& t,
          const foundation::Clock& c)
@@ -173,7 +185,13 @@ struct Engine::Impl {
 
     // Every noteStream binding of the control's channel, in array order (MIDI_SPEC.md §8.3);
     // velocity range.max.
+    // With the arp on, the keys do not sound: only emitNote (the arp itself) sends.
     void sendNote(const ControlEntry& e, std::uint8_t note, bool on, foundation::TimePoint cause) {
+        if (!e.arp) {
+            emitNote(e, note, on, cause);
+        }
+    }
+    void emitNote(const ControlEntry& e, std::uint8_t note, bool on, foundation::TimePoint cause) {
         for (const auto& b : compiled()->outgoing) {
             if (b.channel != e.first || b.kind != mapping::TargetKind::noteStream) {
                 continue;
@@ -187,6 +205,179 @@ struct Engine::Impl {
                 sendNoteOff(b, cause, note);
             }
         }
+    }
+
+    // ---- arpeggiator
+
+    [[nodiscard]] static std::bitset<128> soundingSet(const ControlEntry& e) {
+        std::bitset<128> set = e.latched;
+        for (std::size_t n = 0; n < e.held.size(); ++n) {
+            if (e.held.at(n) > 0) {
+                set.set(n);
+            }
+        }
+        return set;
+    }
+
+    [[nodiscard]] static int arpRateTicks(const ControlEntry& e) {
+        const auto label = registry::effectiveString(*e.type, e.control->props, "arpRate");
+        for (const auto& r : kRepeatRates) {
+            if (label == r.label) {
+                return r.ticks;
+            }
+        }
+        return kRepeatRates.at(kDefaultRepeatRate).ticks;
+    }
+
+    // The pattern for the current set: expanded over the octaves, in the mode's order.
+    [[nodiscard]] std::vector<int> arpPattern(const ControlEntry& e) {
+        const auto mode = registry::effectiveString(*e.type, e.control->props, "arpMode");
+        const int octaves = static_cast<int>(std::clamp(
+            registry::effectiveNumber(*e.type, e.control->props, "arpOctaves"), 1.0, 4.0));
+        std::vector<int> list;
+        for (int o = 0; o < octaves; ++o) {
+            for (const auto n : e.arpOrder) {
+                if (n + (12 * o) <= 127) {
+                    list.push_back(n + (12 * o));
+                }
+            }
+        }
+        if (mode == "asPlayed" || mode == "random") {
+            return list;
+        }
+        std::sort(list.begin(), list.end());
+        list.erase(std::unique(list.begin(), list.end()), list.end());
+        if (mode == "down") {
+            std::reverse(list.begin(), list.end());
+        } else if (mode == "upDown") {  // up then down, the top and bottom not repeated
+            for (auto i = static_cast<std::ptrdiff_t>(list.size()) - 2; i >= 1; --i) {
+                list.push_back(list.at(static_cast<std::size_t>(i)));
+            }
+        }
+        return list;
+    }
+
+    void arpOff(ControlEntry& e, foundation::TimePoint now) {
+        if (e.arpNote >= 0) {
+            emitNote(e, static_cast<std::uint8_t>(e.arpNote), false, now);
+            e.arpNote = -1;
+        }
+        e.arpOffAt = -1;
+    }
+
+    // Step: the previous arp note off, the next on; `at` is the tick the gate counts from.
+    void arpPlay(ControlEntry& e, foundation::TimePoint now, std::int64_t at) {
+        const auto pattern = arpPattern(e);
+        arpOff(e, now);
+        if (pattern.empty()) {
+            return;
+        }
+        const auto len = pattern.size();
+        const auto mode = registry::effectiveString(*e.type, e.control->props, "arpMode");
+        const auto i = mode == "random" ? static_cast<std::size_t>(arpRng() % len)
+                                        : static_cast<std::size_t>(e.arpStep % len);
+        ++e.arpStep;
+        e.arpNote = pattern.at(i);
+        emitNote(e, static_cast<std::uint8_t>(e.arpNote), true, now);
+        const double gate = std::clamp(
+            registry::effectiveNumber(*e.type, e.control->props, "arpGate"), 10.0, 100.0);
+        const auto k = arpRateTicks(e);
+        // 100 %: legato, the off comes with the next step
+        e.arpOffAt =
+            gate >= 100 ? -1 : at + std::max<std::int64_t>(1, std::llround(k * gate / 100));
+    }
+
+    // After any change of the set: keeps the press order, starts the arp on the first note (played
+    // at once), ends it when the set is empty.
+    void arpUpdate(std::size_t index, foundation::TimePoint now) {
+        auto& e = controls[index];
+        if (e.type == nullptr || e.type->id != "keyboard") {
+            return;
+        }
+        const auto set = soundingSet(e);
+        std::erase_if(e.arpOrder, [&](std::uint8_t n) { return !set.test(n); });
+        for (std::size_t n = 0; n < set.size(); ++n) {
+            if (set.test(n) &&
+                std::find(e.arpOrder.begin(), e.arpOrder.end(), n) == e.arpOrder.end()) {
+                e.arpOrder.push_back(static_cast<std::uint8_t>(n));
+            }
+        }
+        if (!e.arp) {
+            return;
+        }
+        if (set.none()) {
+            arpOff(e, now);
+            e.arpRunning = false;
+            e.arpStep = 0;
+            return;
+        }
+        if (e.arpRunning) {
+            return;
+        }
+        e.arpRunning = true;
+        e.arpStep = 0;
+        const bool other =
+            std::any_of(controls.begin(), controls.end(),
+                        [&](const ControlEntry& c) { return &c != &e && c.arpRunning; });
+        if (!other) {
+            ticks.align(now);  // internal tempo: the grid starts at the first note
+        }
+        const auto pos = ticks.position(now);
+        const auto k = arpRateTicks(e);
+        e.arpGrid = floorDiv(pos, k) * k;
+        e.arpNext = e.arpGrid + k;
+        arpPlay(e, now, pos);
+    }
+
+    // ponytail: arp steps fire on the display frame after their grid tick (jitter <= 1 frame), like
+    // repeat hits; the gate is counted in ticks (1/24 beat resolution).
+    void arpFrame(std::size_t index, foundation::TimePoint now) {
+        auto& e = controls[index];
+        if (!e.arp || !e.arpRunning) {
+            return;
+        }
+        const auto pos = ticks.position(now);
+        const auto k = arpRateTicks(e);
+        if (pos < e.arpGrid) {  // the position went back (Start): tick 0 is the next step
+            e.arpGrid = floorDiv(pos, k) * k;
+            e.arpNext = std::max<std::int64_t>(0, e.arpGrid);
+        }
+        if (pos >= e.arpNext) {  // a stall gives one step, never a burst
+            e.arpGrid = floorDiv(pos, k) * k;
+            e.arpNext = e.arpGrid + k;
+            arpPlay(e, now, e.arpGrid);
+        }
+        if (e.arpNote >= 0 && e.arpOffAt >= 0 && pos >= e.arpOffAt) {
+            arpOff(e, now);
+        }
+    }
+
+    void setArp(std::size_t index, bool on, foundation::TimePoint cause) {
+        auto& e = controls[index];
+        if (e.arp == on) {
+            return;
+        }
+        const auto set = soundingSet(e);
+        if (on) {  // what sounds goes off; the arp takes the set
+            for (std::size_t n = 0; n < set.size(); ++n) {
+                if (set.test(n)) {
+                    emitNote(e, static_cast<std::uint8_t>(n), false, cause);
+                }
+            }
+            e.arp = true;
+            arpUpdate(index, cause);
+        } else {  // the arp note goes off; the set sounds as without the arp
+            arpOff(e, cause);
+            e.arp = false;
+            e.arpRunning = false;
+            e.arpStep = 0;
+            for (std::size_t n = 0; n < set.size(); ++n) {
+                if (set.test(n)) {
+                    emitNote(e, static_cast<std::uint8_t>(n), true, cause);
+                }
+            }
+        }
+        touchChanged[index] = true;
     }
 
     // A key held by two pointers sounds once and stops when the last one leaves it.
@@ -487,6 +678,9 @@ struct Engine::Impl {
         if (out.toggleHold) {
             setHold(index, !controls[index].hold, cause);
         }
+        if (out.toggleArp) {
+            setArp(index, !controls[index].arp, cause);
+        }
         if (out.toggleRepeat) {
             setRepeat(index, !controls[index].repeat);
         }
@@ -499,6 +693,7 @@ struct Engine::Impl {
         if (out.octave) {
             shiftOctave(index, *out.octave, cause);
         }
+        arpUpdate(index, cause);
         auto& e = controls[index];
         if (out.endPulse || out.pulse) {
             endPulse(e, cause);
@@ -584,6 +779,9 @@ struct Engine::Impl {
                             sendNoteOff(b, now, static_cast<std::uint8_t>(n));
                         }
                     }
+                    if (const int arpNote = controls[owner[b.channel]].arpNote; arpNote >= 0) {
+                        sendNoteOff(b, now, static_cast<std::uint8_t>(arpNote));
+                    }
                 }
             }
         }
@@ -630,6 +828,14 @@ struct Engine::Impl {
                     e.repeat = controls[old].repeat;
                     e.rate = controls[old].rate;
                     e.lastGrid = controls[old].lastGrid;
+                    e.arp = controls[old].arp;
+                    e.arpRunning = controls[old].arpRunning;
+                    e.arpNote = controls[old].arpNote;
+                    e.arpStep = controls[old].arpStep;
+                    e.arpNext = controls[old].arpNext;
+                    e.arpGrid = controls[old].arpGrid;
+                    e.arpOffAt = controls[old].arpOffAt;
+                    e.arpOrder = controls[old].arpOrder;
                 }
                 // ponytail: a key range edited below the shift is clamped without note offs;
                 // edits happen with every pointer cancelled.
@@ -833,6 +1039,10 @@ struct Engine::Impl {
         for (auto& e : controls) {
             e.held.fill(0);
             e.latched.reset();
+            e.arpNote = -1;  // forgotten, not sent: the endpoint is new
+            e.arpRunning = false;
+            e.arpOffAt = -1;
+            e.arpOrder.clear();
         }
         for (auto& h : held) {
             h.sounding = -1;
@@ -848,6 +1058,7 @@ struct Engine::Impl {
         }
         const bool synced = ticks.synced(now);
         for (std::size_t i = 0; i < controls.size(); ++i) {
+            arpFrame(i, now);
             auto& e = controls[i];
             if (!active(i)) {
                 continue;
@@ -918,6 +1129,7 @@ ControlLive Engine::live(const model::ControlId& control) const {
     live.notes |= e.latched;
     live.octave = e.octave;
     live.hold = e.hold;
+    live.arp = e.arp;
     live.repeat = e.repeat;
     live.rate = e.rate;
     live.repeating = impl_->active(index);
@@ -931,7 +1143,10 @@ void Engine::setOctave(const model::ControlId& control, int shift) {
         return;
     }
     impl_->shiftOctave(index, shift, impl_->clock.now());
+    impl_->arpUpdate(index, impl_->clock.now());
 }
+
+void Engine::seedArp(std::uint32_t seed) { impl_->arpRng.seed(seed); }
 
 void Engine::setPosition(const model::ControlId& control, std::string_view channel,
                          double position) {

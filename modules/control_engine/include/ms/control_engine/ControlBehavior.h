@@ -53,6 +53,7 @@ struct BehaviorOutput {
     bool noteRelease = false;
     std::optional<int> octave;
     bool toggleHold = false;           // keyboard: the HOLD cell was pressed (MIDI_SPEC.md §8.3)
+    bool toggleArp = false;            // keyboard: the ARP cell was pressed (MIDI_SPEC.md §8.3)
     bool toggleRepeat = false;         // padGrid: the REPEAT cell was pressed
     std::optional<std::uint8_t> rate;  // padGrid: select this rate (index into kRepeatRates)
     bool stripDown = false;  // padGrid: a touch went down on the rate strip (momentary repeat)

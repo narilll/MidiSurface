@@ -17,10 +17,11 @@ namespace ms::controls {
 
 // ---- keyboard (UI_UX_SPEC.md §7.8, DESIGN_SYSTEM.md §11.7)
 
-// The octave row on top: −, the readout, + and HOLD at the right end (keyboard only); keys below.
+// The octave row on top: −, the readout, +, ARP and HOLD at the right end (keyboard only); keys
+// below.
 inline constexpr float kOctaveRowHeight = 32;        // component.keyboard.octaveRowHeight
 inline constexpr float kOctaveButtonWidth = 44;      // component.keyboard.octaveButtonWidth
-inline constexpr float kHoldButtonWidth = 56;        // component.keyboard.holdButtonWidth
+inline constexpr float kHoldButtonWidth = 56;        // component.keyboard.holdButtonWidth (ARP too)
 inline constexpr float kBlackKeyWidthRatio = 0.6F;   // component.keyboard.blackKeyWidthRatio
 inline constexpr float kBlackKeyHeightRatio = 0.6F;  // component.keyboard.blackKeyHeightRatio
 
@@ -28,6 +29,7 @@ struct KeyboardLayout {
     foundation::Rect octaveDown;
     foundation::Rect readout;
     foundation::Rect octaveUp;
+    foundation::Rect arp;   // keyboard: arpeggiator cell left of HOLD; empty for padGrid
     foundation::Rect hold;  // keyboard: latch cell at the right end; empty for padGrid
     foundation::Rect keys;
 };

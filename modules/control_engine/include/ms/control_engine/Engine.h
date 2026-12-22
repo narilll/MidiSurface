@@ -43,6 +43,7 @@ struct ControlLive {
         notes;          // noteEvents: sounding notes, held by a pointer, latched or lit by inbound
     int octave = 0;     // noteEvents: octave shift
     bool hold = false;  // keyboard: HOLD latch on (session state)
+    bool arp = false;   // keyboard: arpeggiator on (session state)
     bool repeat = false;                     // padGrid: beat repeat latched on (session state)
     bool repeating = false;                  // padGrid: repeat latched or a finger on the strip
     std::uint8_t rate = kDefaultRepeatRate;  // padGrid: index into kRepeatRates
@@ -93,6 +94,8 @@ public:
     // Forgets the last sent value (lastRaw) of every binding: the next value of each is sent even
     // when equal (MIDI_SPEC §9.2, reconnect).
     void resetSentState();
+    // Seeds the arpeggiator's random mode (tests); there is a fixed default seed.
+    void seedArp(std::uint32_t seed);
     // Beat repeat tempo without a MIDI clock, clamped to 20-300 (default 120). Rebases the grid.
     void setTempo(int bpm);
 

@@ -471,12 +471,16 @@ Style: `color`, `showValue` (default `false`; last velocity), `font`, `icon` (V1
 
 ### 4.8 `keyboard` — V1 (REQ-CTRL-009; built on the fast track)
 
-Playable keyboard; several keys may be held. − and + buttons in the frame shift the played notes by an octave; the shift is per control runtime state (§9.1), never written to the project file. A HOLD cell at the right end of the octave row latches released notes (MIDI_SPEC.md §8.3); it is session state, also not stored. The octave row is − (44 pt), readout, + (44 pt), HOLD (56 pt); the minimum size is unchanged. It has no `label` property: keys carry octave labels, and the editor and monitor identify it by `name`. Channels: `notes` (`noteEvents`). Its bindings use the keyboard binding form (§5.2): `message` is `{ "type": "note" }` with an optional `channel` and no `note` field, because the note number comes from the key; `range` is the velocity range (on-velocity `range.max`). Note numbering: 60 is labelled C3 (DESIGN_SYSTEM.md §11.7 "C3 to C5").
+Playable keyboard; several keys may be held. − and + buttons in the frame shift the played notes by an octave; the shift is per control runtime state (§9.1), never written to the project file. A HOLD cell at the right end of the octave row latches released notes (MIDI_SPEC.md §8.3); it is session state, also not stored. An ARP cell left of HOLD (arpeggiator, MIDI_SPEC.md §8.3) is session state too. The octave row is − (44 pt), readout, + (44 pt), ARP (56 pt), HOLD (56 pt); the minimum size is 288 × 120. It has no `label` property: keys carry octave labels, and the editor and monitor identify it by `name`. Channels: `notes` (`noteEvents`). Its bindings use the keyboard binding form (§5.2): `message` is `{ "type": "note" }` with an optional `channel` and no `note` field, because the note number comes from the key; `range` is the velocity range (on-velocity `range.max`). Note numbering: 60 is labelled C3 (DESIGN_SYSTEM.md §11.7 "C3 to C5").
 
 | Key | JSON type | Default | Constraints | Rel. | Brief |
 |---|---|---|---|---|---|
 | `lowNote` | integer | `60` | 0–127; a white key (`E_PROP_CONSTRAINT`) | V1 | — (REQ-CTRL-009) |
 | `highNote` | integer | `72` | 0–127; a white key; `> lowNote` | V1 | — (REQ-CTRL-009) |
+| `arpMode` | enum | `up` | `up`, `down`, `upDown`, `asPlayed`, `random` (labels Up, Down, Up-Down, As played, Random) | fast track | "Arp mode" |
+| `arpRate` | enum | `1/16` | `1/4`, `1/8`, `1/8T`, `1/16`, `1/16T`, `1/32` | fast track | "Arp rate" |
+| `arpOctaves` | integer | `1` | 1–4 | fast track | "Arp octaves" |
+| `arpGate` | integer | `50` | 10–100 (percent of a step) | fast track | "Arp gate" |
 
 Style: `color`. White-key width (placement width ÷ white keys) below 36 pt is `W_PLACEMENT_BELOW_MINIMUM`.
 

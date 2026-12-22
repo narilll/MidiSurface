@@ -429,3 +429,15 @@ TEST_CASE(
     CHECK(on.find("\"1/8T\" 15 semibold #121211") != std::string::npos);  // lit rate cell
     CHECK(on.find("ellipse") != std::string::npos);                       // the clock-sync dot
 }
+
+TEST_CASE("paint: keyboard ARP cell is lit when on", "[unit][presentation]") {
+    auto s = staticInput(384, 200, "");
+    s.lowNote = 60;
+    s.highNote = 72;
+    auto d = dynamicInput(s, 0, ControlVisualState::idle, "");
+    const auto off = paintDynamic(painter("keyboard"), d);
+    CHECK(off.find("\"ARP\" 15 semibold #121211") == std::string::npos);
+    d.arp = true;
+    const auto on = paintDynamic(painter("keyboard"), d);
+    CHECK(on.find("\"ARP\" 15 semibold #121211") != std::string::npos);  // text.onColor
+}

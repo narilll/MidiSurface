@@ -513,6 +513,7 @@ void keyboardDynamic(const DynamicPaintInput& d, DrawList& out) {
     const int shift = 12 * d.octave;
     octaveButton(d, layout.octaveDown, "\xE2\x88\x92", s.lowNote + shift - 12 >= 0, out);
     octaveButton(d, layout.octaveUp, "+", s.highNote + shift + 12 <= 127, out);
+    octaveButton(d, layout.arp, "ARP", true, out, d.arp);
     octaveButton(d, layout.hold, "HOLD", true, out, d.hold);
     textRun(out, layout.readout, controls::noteName(s.lowNote + shift), s.valueFont,
             col(s, "color.text.primary"), TextAlign::center);

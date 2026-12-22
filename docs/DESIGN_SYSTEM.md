@@ -723,6 +723,7 @@ In the tables of §11, `mix(a, b, t)` is `a` at t = 0 and `b` at t = 1, that is 
 | Non-hue cue | The bottom bar (needed because light slots such as `yellow` are close in luminance to white keys) |
 | Label | Control label hidden on the surface (keys carry octave labels); available to VoiceOver |
 | Octave row (fast track) | 32 pt on top: − and + buttons (44 pt, `color.surface.raised` with a `component.button.borderWidth` `border.default` border, `radius.md`, inset `space.half`, glyph in the value font, `text.primary` or `text.disabled` at the limit), readout of the lowest key in the value font, `text.primary`. Key geometry and the row size are shared with hit testing (`controls/NoteGeometry.h`) |
+| ARP cell (fast track) | Immediately left of HOLD, the same width and drawing, legend "ARP"; lit like HOLD while on. |
 | HOLD cell (fast track) | Right end of the octave row, 56 pt (`component.keyboard.holdButtonWidth`), drawn as the − / + buttons with the legend "HOLD"; while on, filled `palette.base` with `text.onColor` text. |
 | Tokens | `color.control.keyWhite`, `color.control.keyBlack`, `color.text.onKey`, `palette.base`, `component.keyboard.*` |
 

@@ -28,6 +28,7 @@ struct LiveInput {
     std::bitset<128> notes;  // noteEvents: sounding notes
     int octave = 0;          // noteEvents: octave shift
     bool hold = false;       // keyboard: HOLD latch on
+    bool arp = false;        // keyboard: arpeggiator on
     bool repeat = false;     // padGrid: beat repeat on
     std::uint8_t rate = 3;   // padGrid: index into control_engine::kRepeatRates
     bool synced = false;     // padGrid: the repeat grid follows a MIDI clock
