@@ -130,6 +130,10 @@ Stage 0 (proof of concept) comes before MVP. It is defined by gates G1–G7, not
 | REQ-PLAT-006 | The app shall support iPadOS 16, iOS 16 and macOS 12 as minimum OS versions. Stage 0 measurements may raise these values; the final values are recorded in PLATFORM_SUPPORT.md. | MVP | derived (K12) | inspection + gate G2 |
 | REQ-PLAT-007 | The app shall provide all of its functions without any bridge, plug-in or companion app running on another computer. | MVP | §4, §8 | inspection + device |
 | REQ-PLAT-008 | The app shall provide all of its functions without an internet connection, server backend, cloud service, user account or registration. | MVP | §4 | inspection + device |
+| REQ-PLAT-009 | On iPadOS the app shall also be installable as an AUv3 MIDI-processor plug-in that a host such as AUM loads; the plug-in shows the app's performance UI as its window, and every instance has its own project, router and engine. | V1 | owner (AUv3 design, ADR-21) | device (DT-26) |
+| REQ-PLAT-010 | The AUv3 plug-in shall send the app's MIDI out to the host's MIDI bus and take the host's MIDI in as the app's input, so feedback from the host updates the controls; there is no MIDI thru, and the Input/Output, Connections and Import/Export functions are not offered inside the plug-in. | V1 | owner (AUv3 design) | integration + device (DT-26) |
+| REQ-PLAT-011 | While the host transport plays, the AUv3 plug-in shall drive beat repeat from the host tempo and position as synthesised MIDI clock (start, then 24 ticks per beat). | V1 | owner (AUv3 design) | integration + device (DT-26) |
+| REQ-PLAT-012 | Each AUv3 instance shall store its project and page in the host session and restore them on reload, and the plug-in's project library shall be kept in step with the app's library without losing a saved version. | V1 | owner (AUv3 design) | integration + device (DT-26) |
 
 ### 7.2 EDIT — Edit Mode
 
@@ -442,7 +446,7 @@ These are explicit non-goals (brief §14). No requirement, task or design may in
 - A custom desktop bridge or companion app.
 - Integrations specific to a DAW.
 - Max for Live devices.
-- VST/AU plug-ins.
+- Plug-in formats other than an AUv3 MIDI processor on iPadOS (VST, VST3, CLAP, AU on macOS, AUv3 on macOS or iPhone, AUv3 audio or instrument units).
 - Audio processing.
 - Audio streaming.
 - A cloud backend.
@@ -726,7 +730,7 @@ Every bullet-list item of brief sections 2–16, in order, with obligation-carry
 | §14 | Vlastní desktopový bridge. | out of scope (section 8) |
 | §14 | Specifické integrace do DAW. | out of scope (section 8) |
 | §14 | Max for Live zařízení. | out of scope (section 8) |
-| §14 | VST/AU pluginy. | out of scope (section 8) |
+| §14 | VST/AU pluginy. | out of scope (section 8), except the AUv3 MIDI processor on iPadOS (REQ-PLAT-009 to REQ-PLAT-012) |
 | §14 | Audio processing. | out of scope (section 8) |
 | §14 | Audio streaming. | out of scope (section 8) |
 | §14 | Cloudový backend. | out of scope (section 8) |

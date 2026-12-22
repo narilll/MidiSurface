@@ -167,6 +167,22 @@ OS transports on Android are USB, software routing and BLE.
 
 ---
 
+### 3.5 AUv3 MIDI processor (iPadOS, fast track, ADR-21)
+
+On iPadOS the app is also an AUv3 MIDI-processor extension (`kAudioUnitType_MIDIProcessor`, manufacturer `Msrf`, code `Mscr`; both fixed because host sessions store them) that a host such as AUM loads. This is not a CoreMIDI transport: the host's MIDI bus is the plug-in's only endpoint.
+
+| Item | Fact | Status |
+|---|---|---|
+| Packaging | `juce_add_plugin(... FORMATS AUv3)` without the Standalone wrapper, embedded into the gui app with `XCODE_EMBED_APP_EXTENSIONS` (`PlugIns/MidiSurface.appex`, id `${MS_BUNDLE_ID}.<last>AUv3`). iOS presets only; macOS AUv3 is not built | `Verified` (G8 S1) |
+| MIDI in and out | Host MIDI in is delivered on the host's render thread; MIDI out is added to the block's `MidiBuffer` (JUCE reserves 2048 bytes per buffer). No MIDI thru | `Verified` (G8 S2, S3) |
+| Host transport | Play head: `bpm`, `ppqPosition`, `isPlaying` per block (JUCE AUv3 wrapper) | `Verified` (G8 S3 read the BPM and playing state) |
+| Shared storage | `getContainerForSecurityApplicationGroupIdentifier(MS_APP_GROUP_ID)`; the app and the appex read each other's files there | `Verified` (G8 S4: the appex read the app's file) |
+| File lock across app and appex | `flock` on `<group>/Exchange/.lock`, held only inside one main-thread call (a suspended process holding a lock in a shared container is killed, 0xdead10cc) | `Unverified → DT-26` (two descriptors tested on macOS only) |
+| Free account | Signed and installed on a Personal Team; app and appex profiles expire after 7 days (G8: 2026-12-29) | `Verified` (G8); the App ID limit for repeated rebuilds `Unverified` |
+| Editor sizes | AUM's offered window sizes were not recorded; the editor is resizable, default 960×600, minimum 480×320 | `Unverified → DT-26` |
+| Pop-ups | `PopupMenu` and `AlertWindow` take the editor's look, not the process default | `Unverified → DT-26` (by source reading only) |
+| Not used in the appex | keep-awake (`NoKeepAwake`), haptics (`NoHaptics`), the network session (`UnavailableNetworkMidiSession`), document pickers (Import and Export are hidden), the display safe area (insets are zero) | by design |
+
 ## 4. Info.plist keys, capabilities and entitlements
 
 "Free account" means an Apple Developer account without paid membership (Xcode Personal Team). Capabilities are listed in Apple's comparison table; Info.plist keys are not capabilities.
@@ -184,7 +200,8 @@ OS transports on Android are USB, software routing and BLE.
 | `com.apple.security.device.bluetooth` | macOS (sandbox) | Bluetooth access | BLE | Unverified → G4 |
 | `com.apple.security.network.client` / `.server` | macOS (sandbox) | Network access | Network RTP-MIDI (need unconfirmed) | Unverified → G4 |
 | `com.apple.security.device.usb` | macOS (sandbox) | USB access | USB (not shown to be needed) | Unverified → G4 |
-| Inter-App Audio, App Groups, Keychain sharing, Wireless Accessory Configuration | iOS/iPadOS | Not needed by any planned transport | — | Yes (listed as available) |
+| App Groups | iOS/iPadOS | **Needed** by AUv3 mode: the app and its appex share `group.<MS_BUNDLE_ID>` (exchange library, plug-in settings). Both targets carry `com.apple.security.application-groups`. G8 S4 passed on a free Personal Team. Without the group the plug-in falls back to its own library (DATA_MODEL §9.3). | AUv3 (ADR-21) | Yes (listed as available; G8) |
+| Inter-App Audio, Keychain sharing, Wireless Accessory Configuration | iOS/iPadOS | Not needed by any planned transport | — | Yes (listed as available) |
 | iCloud, Push notifications, Associated domains, Network extensions | iOS/iPadOS | Not needed | — | No (listed as unavailable) |
 | Android runtime permission `bluetoothMidi` | Android | BLE MIDI | BLE central (`FUT`) | Not applicable |
 | Android manifest entry for UMP virtual endpoints | Android | Virtual port (API 35+) | Virtual ports (`FUT`) | Not applicable |
@@ -391,6 +408,9 @@ The two font families are SIL Open Font License 1.1 (permissive for embedding; t
 | 25 | Interaction of third-party AGPLv3 JUCE builds with the permissive licence | Licensing clarity | Follow-up |
 | 26 | USB connection hardware needed on iPad/iPhone | User documentation | G4 |
 | 27 | Haptics (fast track): UIKit feedback generators play on an iPhone and do nothing on an iPad; the iOS "System Haptics" switch silences them | Perform round 2 haptics; `AppleHaptics` is a no-op where `userInterfaceIdiom` is not phone | Device scenarios H1 to H4 (`docs/device-tests/2026-12-22-iphone.md`) |
+| 28 | AUv3 plug-in: `flock` exclusion between the app and the appex in the App Group container; no 0xdead10cc kill | AUv3 library exchange (ADR-21) | DT-26 |
+| 29 | AUv3 plug-in: the window sizes AUM offers; pop-up and alert look inside the host; two instances and the closed-editor feedback path | Hosted UI (ADR-21) | DT-26 |
+| 30 | App ID limit of a free account when the app, the appex and the group are rebuilt repeatedly | Free-account development of AUv3 mode | Follow-up (G8 installed once) |
 
 ---
 

@@ -291,6 +291,11 @@ Each entry lists the behaviours that must have tests, the kinds used and notable
 ### 8.19 `app`
 - **Behaviours:** `CompositionRoot` builds with the macOS backends, opens a project from a temporary directory and shuts down cleanly (adapter integration smoke test); no logic to test otherwise.
 - **Kinds:** adapter integration, device scenarios.
+- **Plug-in (fast track, ADR-21):** `PluginProcessorTest` (macOS, `tests_integration`, no host: the processor is driven with a `MidiBuffer`, a fake play head and an injected clock) covers: a CC on the host input sets the control; a pointer gesture comes out as a CC in the next block at offset 0; 12 blocks of 2000 samples at 120 BPM drive `live.synced`; no clock while stopped, the host's own F8 passes while stopped and is dropped while playing; no thru; the 30 Hz timer runs the frames only while no editor stamps display refreshes; the state blob round trips project and page, a rejected or pending blob is kept byte for byte, a session whose file was deleted comes back under its old id, a changed file gives one "(AUM)" copy and not one per reload; two processors stay independent, also two on one group folder; the editor keeps the default look and feel untouched; the fallback library seeds the built-ins, a group does not; `UiDeps::hosted` and `libraryShared`. Item visibility of the hosted UI has no harness (screenshots with `MS_DEBUG_HOSTED=1`, FAST_TRACK). `CompositionRootTest` stays green through the `ModeRoot` extraction; `PersistenceTest` has the library-sync hook case.
+
+### 8.20 `midi_host`
+- **Behaviours:** `HostMidiBackend`: send→pull bytes and order, the `max` of a pull, a full queue fails and recovers, more than 16 bytes fails (16 is fine), the stale-pull guard (100 ms boundary; backlog note-ons are dropped, everything else is delivered), unknown or closed handles, no endpoints and `open` errors, `pushIncoming` reaches the handler until `close`, `close` waits for a running callback, `Router` over the backend in both directions (`send` reaches `pullOutgoing`, `pushIncoming` reaches `drainInbound`, no echo). `HostClock`: one beat is 24 F8 and one FA, nothing while stopped and FA after a restart, no drift over 20 000 fractional-ppq blocks, FA on a backward and on a forward jump, degenerate blocks (inf, NaN, negative, huge) send nothing and are capped at 96 F8.
+- **Kinds:** unit; stress (two threads, 1e6 packets below capacity, in order, 60 s deadline; run under `macos-tsan`).
 
 ---
 
@@ -598,6 +603,21 @@ The gate-specific tables below replace the "Measurements" placeholder.
 - **Fallback:** the release hold-off `kReleaseHold` of `MIDI_SPEC.md` §9.3, applied after release and after wheel input alike, implemented in `control_engine` with its own `FB-`-style tests; module structure unchanged.
 - **Measurements table:** `| Host | Delay / transport | Case | Releases | Loops | Touched changes | Max step-back (% range) | Frames visible | Pass |`.
 
+### 13.8 G8 — AUv3 in AUM (fast track)
+
+- **Objective:** the AUv3 appex is signed, installs and loads in AUM on a free account, sends and receives MIDI, reads the host transport and shares the App Group with the app (ADR-21; the riskiest facts first, so that nothing else is built on a wrong assumption).
+- **Setup:** `ios-device` Release build with `MS_BUNDLE_ID` and `MS_DEVELOPMENT_TEAM`, installed on the iPad; AUM with a synth in an audio channel. A spike build (throwaway processor: one note per host beat, an inbound counter, a group probe label) is enough.
+- **Steps:**
+  1. S1: install; the app launches as before; the plug-in is listed in AUM's MIDI slot and loads.
+  2. S2: the plug-in's MIDI out reaches a synth in AUM (note per beat from the play head; every 500 ms when stopped).
+  3. S3: a CC routed from another AUM source raises the inbound counter; BPM and playing state show while AUM plays.
+  4. S4: the app writes a probe file in the App Group container; the appex reads it. (Optional: `flock` between app and appex; covered by DT-26.)
+- **Data recorded:** per step OK or not, the profile expiry, the host and OS.
+- **Pass rule:** S1 to S3 pass. S4 may fail: the plug-in then uses its own library and says so (ADR-21 fallback).
+- **Fallback:** if S1 fails, AUv3 mode stops (no other work depends on it). If S4 fails, no library sync.
+- **Measurements table:** `| Step | What | Result |`.
+- **Outcome:** passed 2026-12-22, `docs/gates/G8-2026-12-22.md`; verdict in ARCHITECTURE.md §16.0.
+
 Before the MVP release G2, G3, G5 and G7 are re-run on the release build and G4 on all MVP transports; results go to new files.
 
 ---
@@ -763,6 +783,12 @@ Every scenario starts from a build of the commit under test installed on the dev
 - **Steps:** 1. Hold four keys on a keyboard control. 2. On the Mac, focus and adjust controls with the keyboard in Performance Mode. 3. Rotate and resize between device classes. 4. Switch projects from the Performance menu. 5. Recall a preset.
 - **Expected:** all held keys sound and release independently; keyboard focus works; the matching variant is shown; the other project opens in Performance Mode; preset values are sent as gestures.
 
+### DT-26 — AUv3 plug-in in AUM
+- **Release:** `V1` (fast track). **Requirements:** REQ-PLAT-009, REQ-PLAT-010, REQ-PLAT-011, REQ-PLAT-012. **Gate:** G8 (passed).
+- **Preconditions:** iPad with the app and the appex installed (G8 procedure); AUM with a synth channel and a MIDI source that can send CC; the library has at least the two built-in projects.
+- **Steps:** 1. Load the plug-in in an AUM MIDI slot routed to the synth; open its window: it starts in Library when the session has no project; open the Live Set in Performance. Play pads and keys: the synth sounds; note offs arrive. 2. Route a CC from another AUM source into the plug-in: the mapped control moves. Close the plug-in window (AUM hides it) and send more CC; reopen: the control shows the latest value. 3. Resize the window with AUM's size options and by dragging, down to the smallest size: the layout stays usable; record the sizes AUM offers. 4. Start the AUM transport at a known tempo; turn REPEAT on and hold a pad: hits are on the host grid at the chosen rate; stop and start again, relocate and loop: the grid follows; with the transport stopped the Settings repeat tempo applies. 5. Add a second instance with another project: both play and receive independently; the first keeps its own values. 6. Save the AUM session, close AUM, reopen it: both instances come back with their project and page. Delete one of the projects in the app first and reopen: the instance plays its embedded copy and, once edited and saved, the project reappears (and in the app). 7. App and AUM side by side (split view): edit a project in the app; within 5 s the plug-in's Library shows the change. Edit another in the plug-in; it reaches the app on foreground. Delete one in each: the deletion arrives on the other side. Edit the same project on both sides: an "(AUM)" copy appears and nothing is lost. Files shows the app's library unchanged. 8. In the plug-in open a "…" menu, the rename dialog and a delete confirmation: popups and alerts use the app's look (colours, fonts), not the system default; closing the window with a menu open does not crash. 9. Settings in the plug-in: no Input/Output, no Connections, no Import or Export; the monitor says "Host". Force-quit the app while the plug-in is loaded and back: nothing is lost, and AUM does not hang (the exchange lock is held only inside one call).
+- **Expected:** every step as stated; no stuck notes after the transport stops; no data lost in step 7; no crash or hang.
+
 ### Fast-track haptics scenarios H1–H4
 Not DT-numbered; run on an iPhone (and once on an iPad) from `docs/device-tests/2026-12-22-iphone.md`: ticks on pads, keys, toggles, octave/HOLD/RPT/RATE buttons, the default detent and end stops of faders and knobs; silent with "Haptic feedback" off and with iOS System Haptics off; no switch and no feel on an iPad.
 
@@ -802,7 +828,7 @@ A requirement is verified when the evidence named by its `Verification` value ex
 
 | Requirement area | Test kinds | Evidence |
 |---|---|---|
-| PLAT | device, gate G1/G2/G6, inspection | `docs/device-tests/` (DT-01, DT-02, DT-03, DT-20), `docs/gates/` |
+| PLAT | device, gate G1/G2/G6/G8, inspection | `docs/device-tests/` (DT-01, DT-02, DT-03, DT-20, DT-26), `docs/gates/` |
 | EDIT | unit (`editing`, `presentation`), golden, device | `ms_editing_tests`, `ms_presentation_tests`, `tests_golden`; device: DT-17, DT-18 (REQ-EDIT-019 tabs in DT-17, DT-18) |
 | PERF | unit (`presentation`, `application`, `controls`), golden, device, gate G2 | `ms_presentation_tests`, `ms_application_tests`, DT-12, DT-19 |
 | CTRL | unit (`controls`, `registry`), snapshot, golden, device | `ms_controls_tests`, `presentation` snapshots, `tests_golden`; device: DT-25 (REQ-CTRL-009) |

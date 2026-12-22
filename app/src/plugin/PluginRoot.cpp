@@ -27,7 +27,7 @@ namespace ms::app {
 
 namespace {
 
-// The built-in projects the app seeds into the exchange library (AppFacade's kBuiltins). A
+// The built-in projects the app seeds into the exchange library (kBuiltinProjectIds). A
 // shared library gets them from the app, so each instance records them as seeded or it would
 // create duplicates that then sync into the app. Existing settings are kept.
 void markBuiltinsSeeded(storage::FileSettingsStore& store) {
@@ -37,7 +37,7 @@ void markBuiltinsSeeded(storage::FileSettingsStore& store) {
         done = std::vector<std::string>{};
     }
     bool changed = false;
-    for (const char* id : {"midi-mixer", "live-set"}) {
+    for (const char* id : application::kBuiltinProjectIds) {
         if (std::find(done->begin(), done->end(), id) == done->end()) {
             done->emplace_back(id);
             changed = true;

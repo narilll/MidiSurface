@@ -180,6 +180,8 @@ Tasks not listed are `todo`. Agents add or update a row when a task changes stat
 | T-150 | in progress | 2026-12-21 | Built by the fast track, merge R2-04 fc30ebd; R2-09 0b1e02e. Open: Definition of done 4 (asan and tsan not run on the fast track), 5 (clang-tidy not clean: 309 findings left, fast3/tidy-report.md), 7 (GCC and MSVC jobs not confirmed); tests written with the code, no red step. Coverage gate passes (79e280e). |
 | T-152 | in progress | 2026-12-21 | Built by the fast track, merge WP-12 2fb9b89; R2-08 c278d4c; R2-09 0b1e02e. No view tests for the ui_juce screens. Open: Definition of done 4 (asan and tsan not run on the fast track), 5 (clang-tidy not clean: 309 findings left, fast3/tidy-report.md), 7 (GCC and MSVC jobs not confirmed); tests written with the code, no red step. Coverage gate passes (79e280e). |
 
+**AUv3 mode (fast track, no task numbers).** The AUv3 MIDI-processor mode (ADR-21, REQ-PLAT-009 to REQ-PLAT-012) was built as packages P0 to P5 outside this task list; see FAST_TRACK.md "AUv3 mode". Gate G8 passed (`docs/gates/G8-2026-12-22.md`). Open: device scenario DT-26, prepared in `docs/device-tests/2026-12-22-ipad-auv3.md` and waiting for the owner; the AUv3 debts in FAST_TRACK.md.
+
 ---
 
 # Stage 0 — Foundation and proof of concept
@@ -2606,6 +2608,10 @@ Each requirement with the tasks (`T-NNN`), stories (`E-NN.n`) or Stage 3 epics t
 | REQ-PLAT-006 | `MVP` | T-052, T-159 |
 | REQ-PLAT-007 | `MVP` | T-046, T-050, T-100, T-160 |
 | REQ-PLAT-008 | `MVP` | T-046, T-050, T-100, T-118, T-144, T-160 |
+| REQ-PLAT-009 | `V1` | no task: fast-track AUv3 packages P1 to P5 (FAST_TRACK.md), DT-26 |
+| REQ-PLAT-010 | `V1` | no task: fast-track AUv3 packages P1, P3, P4, DT-26 |
+| REQ-PLAT-011 | `V1` | no task: fast-track AUv3 packages P1, P3, DT-26 |
+| REQ-PLAT-012 | `V1` | no task: fast-track AUv3 packages P2, P3, DT-26 |
 | REQ-EDIT-001 | `MVP` | T-121, T-129, T-140 |
 | REQ-EDIT-002 | `MVP` | T-129, T-137, T-140 |
 | REQ-EDIT-003 | `MVP` | T-121, T-128, T-140 |

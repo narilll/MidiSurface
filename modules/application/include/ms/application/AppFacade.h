@@ -23,6 +23,7 @@
 #include "ms/storage/RuntimeStateStore.h"
 #include "ms/storage/SettingsStore.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -36,6 +37,10 @@ namespace ms::application {
 
 // meta.author of the built-in projects (UX-LIB-18): the library tags them "BUILT-IN".
 inline constexpr const char* kBuiltinAuthor = "MidiSurface";
+
+// Ids of the built-in projects, in seeding order. The plug-in root marks them seeded (the app
+// seeds the shared library); AppFacade's seeding table uses the same names.
+inline constexpr std::array<const char*, 2> kBuiltinProjectIds{"midi-mixer", "live-set"};
 
 // Fast track: an enum instead of a variant of state objects.
 enum class Mode : std::uint8_t { library, edit, performance };

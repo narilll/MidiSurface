@@ -904,8 +904,15 @@ JSON field changes.
 <App Group container>/Exchange/
     Projects/<projectId>.midisurface    the plugin's library (E): same file format as the app's
     .lock                               flock file; held only for one sync pass or one plugin save
+<App Group container>/Plugin/
+    Settings/settings.json              plugin settings (same format as 9.2), shared by all instances, last writer wins; `seededProjects` lists the built-ins as already seeded because the app seeds them
+    State/                              runtime values per project id (same format as 9.1), not synced; instances of one project share the values last saved
 Documents/MidiSurface/State/exchange-ledger.json    the ledger (L), app side only
 ```
+
+When the App Group container is unavailable (the path is empty) the plugin keeps its library, settings and
+state in its own appex container with the built-ins seeded there, nothing is synced, and Settings shows
+"Library not shared with the app".
 
 **Ledger** `exchange-ledger.json`: `{ "version": 1, "hashes": { "<projectId>": "<hex>" } }`. The value
 is the FNV-1a 64-bit hash of the project file's bytes (lower-case hex, no leading zeros) as it was on
@@ -919,6 +926,33 @@ propagates in that pass.
 it overwrites the other (a deletion included); both changed → A keeps the id and E's version is
 written to both sides under a new id with the name `"<name> (AUM)"`; a deletion against an edit
 restores the edit. A project open in the app is skipped until it is closed.
+
+**Guards.** A replica that looks reset (a folder missing or unlistable, or empty while the ledger lists two
+or more projects) makes the pass behave like a lost ledger: copies and merges, no deletions. An unreadable file
+is skipped and reported. A conflict whose E file cannot be decoded is skipped and retried every pass.
+Plugin writes go through `GuardedProjectRepository` under the lock: a save whose base no longer matches the file
+writes a copy named `"<name> (AUM)"` under a new id; a missing file is re-created under its id; a stale remove is
+refused (`storage.exchange.remove_stale`).
+
+### 9.4 AUv3 session blob (fast track)
+
+Each plugin instance stores its state in the host session (`getStateInformation`). The blob is binary,
+little-endian, with a 24-byte header, then the project JSON:
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | magic `MSAU` |
+| 4 | 4 | `version` (u32, 1) |
+| 8 | 4 | `page` (u32, index of the current page) |
+| 12 | 4 | `flags` (u32; bit 0: `base` is present) |
+| 16 | 8 | `base` (u64: FNV-1a-64 of the project's file in the exchange folder as this instance last loaded or saved it) |
+| 24 | rest | canonical project JSON (`ProjectCodec::encode`, §3.8); empty: the library was shown |
+
+Restore decodes and validates the project first, then `noteBase(id, base)`, then opens it in Performance Mode and
+sets the page; it never writes to the library, so a session plays its embedded copy until the user edits it (a
+deleted project comes back under its old id, a changed one is saved as an "(AUM)" copy). After a guarded save
+redirected into a copy, the blob carries the copy's id and name. A blob that cannot be read (wrong magic, a
+future version, truncated or invalid JSON) is kept byte for byte in the host session. No project JSON field changes.
 
 ---
 

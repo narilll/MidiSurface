@@ -71,6 +71,7 @@ All risks are `Open` or `Gate pending` in Draft 1. Nothing has been implemented 
 | RISK-24 | Scope is large for a first release | Process | High | High | Monitoring at each stage end | both | Open |
 | RISK-25 | Development by AI agents erodes the architecture or tests | Process | Medium | High | Monitoring; architecture tests | both | Open |
 | RISK-26 | Three-compiler builds depend on hosted CI | Process | Medium | Medium | Owner decision 5 | owner | Open |
+| RISK-27 | AUv3 mode: library exchange and host behaviour not yet proven on a device | Technical | Medium | Medium | DT-26 | both | Open |
 
 ---
 
@@ -387,6 +388,18 @@ All risks are `Open` or `Gate pending` in Draft 1. Nothing has been implemented 
 - **Fallback:** If hosted CI is unavailable, use a local container or another host for GCC, and a Windows machine for MSVC (the owner decides), or accept an unchecked guarantee for FUT platforms.
 - **Settled by:** Owner decision 5.
 - **Related:** REQ-QUAL-012, REQ-DEV-004; ADR-17; RISK-18.
+
+### RISK-27 — AUv3 mode: library exchange and host behaviour not yet proven on a device
+
+- **Category:** Technical
+- **Description:** The AUv3 plug-in shares its library with the app through an App Group folder, kept in step by a three-way merge, a `flock` and a base check (ADR-21). G8 proved the appex loads in AUM, MIDI flows, the transport is readable and the group is shared. Not proven on a device: `flock` between app and appex (a suspended process holding a lock in a shared container is killed), the sync under real use, the look of pop-ups inside the host, AUM's window sizes, and the free account's App ID limit over repeated rebuilds (PLATFORM_SUPPORT.md §10 items 28 to 30).
+- **Likelihood:** Medium.
+- **Impact:** Medium. The worst case is a duplicate "(AUM)" project; the design and its property test keep every saved version. A kill or hang would cost an AUM session.
+- **Early warning:** DT-26 steps 6 to 9; a project that reappears after deletion; "(AUM)" copies the owner did not expect; an AUM session that hangs on load.
+- **Mitigation:** the lock is held only inside one main-thread call; plug-in writes check their base; a reset replica never deletes; sync failures are logged.
+- **Fallback:** without the group (or if `flock` is unsafe) the plug-in uses its own library and says "Library not shared with the app"; drop the periodic sync.
+- **Settled by:** DT-26 (`docs/device-tests/2026-12-22-ipad-auv3.md`).
+- **Related:** ARCHITECTURE.md ADR-21; DATA_MODEL.md §9.3; PLATFORM_SUPPORT.md §3.5; FAST_TRACK.md "AUv3 debts".
 
 ---
 

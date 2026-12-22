@@ -403,3 +403,68 @@ Night Desk part 2 (fast3, branch `fast/nightdesk2`)
 - `scale` and `stepLabels` on knob and fader (DATA_MODEL.md §4.1a); formatter `presentation/paint/ValueScale`, table `LiveVolumeCurve.h` (MIT data, LICENSING.md). Enum options carry labels (`PropertyDescriptor::allowedLabels`, `Field::choiceLabels`); `PointerState::raw` keeps the unquantized position of a relative drag on a stepped control. Wheel on a stepped control moves one step per event (a trackpad fling runs through the steps).
 - Built-in templates: Live Set volume faders (tracks, returns, cue, master), sends and pans carry the Live scales; MIDI Mixer faders and master `liveVolume`. The MIDI Mixer's knobs A/B/C are generic and keep `custom`.
 - Debt, unverified on device (owner checks): CC to Live parameter value is assumed `v = CC/127`. On a Live volume fader CC 108 shows 0.0 dB. `liveSend` is assumed to be the volume curve at `x = v/127 × 0.85`: check CC 127 shows 0.0 dB and CC 64 (expected -16.9 dB). `pan` is assumed `p = 2v/127 − 1`, centre "C" for CC 63 and 64: check CC 63, 64, 0 and 127 on a Live pan (expected C, C, 50L, 50R). A stepped fader prints one tick per step (`StaticPaintInput::stepTicks`).
+
+## AUv3 mode (fast3)
+
+Design `fast3/auv3-design.md`, ADR-21, gate G8 (`docs/gates/G8-2026-12-22.md`). iPadOS only. Departure from
+the ground rules: besides `macos-debug`, each package ran `cmake --preset ios-device` and an Xcode Release
+build for `generic/platform=iOS` (BUILD SUCCEEDED, never installed except the P0 spike); the docs were written
+in P5, not per package. Each package had a review and fix rounds (`fast3/auv3-pN-review.md`).
+
+- P0 spike (`f78915c`, result `a58eba0`): `juce_add_plugin(MidiSurfacePlugin FORMATS AUv3)` embedded in the gui app
+  with `XCODE_EMBED_APP_EXTENSIONS`, App Group on both targets (`MS_APP_GROUP_ID`); a throwaway processor. G8 S1 to S4 passed on the owner's iPad.
+- P1 `midi_host` (`adapters/midi_host`): `HostMidiBackend` (the four routing ports over two SPSC queues, 128 packets pulled per block,
+  16 bytes per packet, stale-pull guard), `HostClock` (FA/F8 from the host transport). Matrix row, ADR-21. 21 unit cases, TSan stress.
+- P2 library sync (`modules/storage`, `platform_apple`, `app/src/LibrarySync`): `ExchangeLock` port, `syncExchange` with the FNV-1a-64
+  ledger, `GuardedProjectRepository`, `FileExchangeLock` (`flock`), the app's sync at launch, resume, suspend and every 5 s,
+  `LibraryView::reload()`. A property test (6 seeds × 300 steps) checks that no saved version is lost.
+- P3 plug-in root (`app/src/plugin`, `app/src/ModeRoot`): `PluginRoot`, `PluginProcessor` (processBlock, 30 Hz frames, session blob),
+  `PluginEditor`, `ModeRoot` extracted from `MainWindow` (screenshot byte-identical), `NoKeepAwake`, `JuceAppPaths(root)`,
+  `GuardedProjectRepository::placementOf`. Blob header carries `flags` and `base` (DATA_MODEL §9.4). 13 processor cases.
+- P4 hosted UI (`ui_juce`): `UiDeps::hosted` and `libraryShared` (see UI_UX_SPEC §9, Hosted), popups and alerts in the editor's look,
+  zero insets, monitor "Host". Debug hook `MS_DEBUG_HOSTED`. Checked by macOS screenshots only (no view harness).
+- P5 docs sweep: PRD §8 and REQ-PLAT-009 to 012, ARCHITECTURE §5.12, §5.17 to §5.20, §6.1, §7.2/§7.3, §9, §15, §16, ADR-21, PLATFORM_SUPPORT §3.5, MIDI_SPEC, DATA_MODEL §9.3/§9.4,
+  TESTING §8.19/§8.20, §13.8 (G8), DT-26, BACKLOG, RISKS (RISK-27). The built-in project ids are exposed once as
+  `application::kBuiltinProjectIds` (AppFacade.h) and used by `AppFacade` and `PluginRoot` (review P3 m6).
+  Hand-off `docs/device-tests/2026-12-22-ipad-auv3.md` (DT-26 plus the P2 side-by-side, P3 session-reload and P4 look checks).
+
+### AUv3 debts (ceilings kept on purpose; each has its upgrade path)
+
+Scope and design (auv3-design.md "Ceilings")
+- macOS AUv3 is not built (needs the Xcode generator and the `_AUv3_Framework` embedding). Add when asked.
+- Clock: `FA` aligns tick 0 to the start point, not a bar line; the host BPM is not used while stopped (the Settings repeat tempo is).
+- Values: instances of one project share the values last saved (`Plugin/State` per project id). Upgrade: a per-instance store in the blob.
+- Sync latency: app → AUM within 5 s while the app is active; AUM → app at the app's next launch, foreground or timer tick; the project open in the app merges only after it is closed.
+- A lost ledger (reinstall): deletions do not propagate in that pass and differences become copies.
+- A plug-in instance does not reload its open project when the app changes it; its next save makes a "(AUM)" copy.
+
+P1 `midi_host`
+- m-2: stale note-ons beyond the first pull's `max` (128) still play when more than 128 other packets sit ahead of them after a host stop. Upgrade: a render-only `staleBacklog_` flag, set on a stale pull and cleared when the queue is empty.
+- M-2 (ruled): `HostClock` counts statelessly from the host's `ppqStart`; a tempo ramp or host jitter can drop or double one F8. Upgrade: a stateful `lastTick_` (emit `endTick − lastTick_`, reset on FA).
+
+P2 library sync
+- M4: every pass reads and hashes both folders on the main thread every 5 s (about 420 ms in debug for 150 × 100 KB per side; a few ms for real projects). Upgrade: skip the pass when neither folder's listing (names and sizes) changed; time it on the device with a large library.
+- M7: a delete confirmed on a stale library view can delete a plug-in edit merged a moment before (the deletion propagates). Upgrade: re-check the file hash when the dialog is confirmed.
+- M8: repeated conflicts stack names ("X (AUM) (AUM)"); conflict copies lose the per-project port mapping and runtime values (keyed by the old id). Upgrade: strip the suffix; copy the values with the project.
+- R1: `GuardedProjectRepository::list()` hashes each file in a second read after the listing decoded it, so a replace in between records a newer hash than the card shows. Upgrade: hash the bytes the listing decoded.
+- R2: the no-loss property test runs 6 seeds × 300 steps to keep `ctest -j8` short. Upgrade: a hidden `[.][long]` variant with more seeds × 1000 steps for manual runs.
+- R3: `remove` leaves `shown_[id]` behind in the "already gone" branch (harmless; the next `list()` replaces the map).
+- With exactly one ledger entry a reset replica still deletes that one project on the other side (the guard needs two or more).
+- A partially wiped replica is not detected (only a missing, unreadable or empty folder with two or more ledger entries is).
+- Deleting two or more (all) projects within one 5 s pass interval is undone by the lost-replica guard. Upgrade: record deletions the app itself made.
+- An undecodable E file in a conflict is skipped and retried every pass; the owner sees it only in the log. Upgrade: one notice.
+- A conflict crash between the writes can leave two copies of E's version (no loss, a duplicate).
+
+P3 plug-in root
+- m1: a packet that holds several messages (NRPN, 14-bit CC) would be truncated by `MidiBuffer::addEvent`; `processBlock` sends one message per packet today (`ponytail:` note at `addEvent`). Split when NRPN/E-31 lands, within the 128 × 9 B budget.
+- m4: restoring a blob into an instance with unsaved edits drops them (host-initiated load; only runtime values are saved first).
+- n1: setting a "library" (empty-JSON) blob on an instance that has a project open does not close the project; hosts restore into fresh instances.
+- n3: a blob rejected while a project is open stays as the cache until the next facade change, placement change, or `getStateInformation` on main; an off-main host save in that window keeps the unreadable blob.
+- Blob refresh off main can be about a frame behind a save; the render path allocates nothing in our code but was not measured on a device.
+
+P4 hosted UI
+- M3: `MS_DEBUG_PANEL=connections` still opens the Connections sheet under `MS_DEBUG_HOSTED` (debug only).
+- M4: the hidden-item behaviour is screenshot-verified only; `ui_juce` has no UI harness. Upgrade: a view test when a harness exists.
+- A macOS build of the plug-in would still hit a debug-only "deleting a LookAndFeel still in use" assert on quit with a panel window open (the iOS target and the app are unaffected; `dismissAllActiveMenus` does not cover panel windows).
+- `PanelWindow` ignores `hosted` (the macOS own-window path); the Edit strip reserves one gap for the hidden capsule.
+- Unverified on a device: the look of popups and alerts inside the host, AUM's window sizes, the `flock` exclusion between app and appex (DT-26).

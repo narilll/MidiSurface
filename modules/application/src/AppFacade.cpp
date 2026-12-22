@@ -267,8 +267,8 @@ struct BuiltinProject {
     model::Project (*make)(std::string);
 };
 // UX-LIB-18: each is seeded once ever, in this order.
-constexpr BuiltinProject kBuiltins[]{{"midi-mixer", "MIDI Mixer", &createMixerTemplate},
-                                     {"live-set", "Live Set", &createLiveSetTemplate}};
+constexpr BuiltinProject kBuiltins[]{{kBuiltinProjectIds[0], "MIDI Mixer", &createMixerTemplate},
+                                     {kBuiltinProjectIds[1], "Live Set", &createLiveSetTemplate}};
 }  // namespace
 
 foundation::Result<std::vector<storage::ProjectSummary>> AppFacade::listProjects() {

@@ -755,7 +755,7 @@ Global panels open modally over the Library or Edit Mode. Connections is a sheet
 |---|---|---|---|---|---|
 | `networkSessionEnabled` | boolean | `false` | The network session is enabled at launch and re-asserted on resume (ARCHITECTURE.md §8g). Ignored where `NetworkMidiSession::available()` is false. | UX-CONN-05 | MVP |
 
-**Hosted (AUv3 plug-in, `UiDeps::hosted`).** No Input/Output defaults, no Connections sheet or capsule (the host routes MIDI; learn says "Waiting for MIDI…"), no Import, Export or Share, no page background image picker (document pickers in an appex are untested), zero platform insets, the monitor endpoint reads "Host". Settings adds "Library not shared with the app" when the plug-in has its own library.
+**Hosted (AUv3 plug-in, `UiDeps::hosted`).** No Input/Output defaults, no Connections sheet or capsule (the host routes MIDI; learn says "Waiting for MIDI…"), no Import, Export or Share, no page background image picker (document pickers in an appex are untested), zero platform insets, the monitor endpoint reads "Host". Settings adds "Library not shared with the app" when the plug-in has its own library. **Window:** the plug-in editor is resizable, default 960×600, minimum 480×320 (the views lay out at any size); the sizes AUM offers are recorded by DT-26. It opens in Performance with the session's project and in Library when the session has none. The repeat tempo stays in Settings (it is used while the host transport is stopped). Popups, menus and alerts take the editor's own look, never the process default. Keep-awake and haptics are off. The window has no safe area (zero insets); an editor that AUM hides does not draw, so frames and feedback run from the processor's 30 Hz timer.
 
 ---
 
