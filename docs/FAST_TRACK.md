@@ -440,7 +440,7 @@ Scope and design (auv3-design.md "Ceilings")
 
 P1 `midi_host`
 - m-2: stale note-ons beyond the first pull's `max` (128) still play when more than 128 other packets sit ahead of them after a host stop. Upgrade: a render-only `staleBacklog_` flag, set on a stale pull and cleared when the queue is empty.
-- M-2 (ruled): `HostClock` counts statelessly from the host's `ppqStart`; a tempo ramp or host jitter can drop or double one F8. Upgrade: a stateful `lastTick_` (emit `endTick − lastTick_`, reset on FA).
+- M-2 (ruled): `HostClock` counts statelessly from the host's `ppqStart`; a tempo ramp or host jitter can drop or double one F8 (negligible with AUM's Float64 beat position; a ramp biases it one way). Upgrade: a stateful `lastTick_` (emit `endTick − lastTick_`, reset on FA).
 
 P2 library sync
 - M4: every pass reads and hashes both folders on the main thread every 5 s (about 420 ms in debug for 150 × 100 KB per side; a few ms for real projects). Upgrade: skip the pass when neither folder's listing (names and sizes) changed; time it on the device with a large library.
@@ -448,9 +448,9 @@ P2 library sync
 - M8: repeated conflicts stack names ("X (AUM) (AUM)"); conflict copies lose the per-project port mapping and runtime values (keyed by the old id). Upgrade: strip the suffix; copy the values with the project.
 - R1: `GuardedProjectRepository::list()` hashes each file in a second read after the listing decoded it, so a replace in between records a newer hash than the card shows. Upgrade: hash the bytes the listing decoded.
 - R2: the no-loss property test runs 6 seeds × 300 steps to keep `ctest -j8` short. Upgrade: a hidden `[.][long]` variant with more seeds × 1000 steps for manual runs.
-- R3: `remove` leaves `shown_[id]` behind in the "already gone" branch (harmless; the next `list()` replaces the map).
-- With exactly one ledger entry a reset replica still deletes that one project on the other side (the guard needs two or more).
-- A partially wiped replica is not detected (only a missing, unreadable or empty folder with two or more ledger entries is).
+- R3: `remove` leaves `shown_[id]` behind in the "already gone" branch (harmless; the next `list()` replaces the map). Upgrade: none planned, erase the entry.
+- With exactly one ledger entry a reset replica still deletes that one project on the other side (the guard needs two or more). Upgrade: none planned (deleting the last project must stay possible).
+- A partially wiped replica is not detected (only a missing, unreadable or empty folder with two or more ledger entries is). Upgrade: compare the file count with the ledger's count and treat a large drop as a reset.
 - Deleting two or more (all) projects within one 5 s pass interval is undone by the lost-replica guard. Upgrade: record deletions the app itself made.
 - An undecodable E file in a conflict is skipped and retried every pass; the owner sees it only in the log. Upgrade: one notice.
 - A conflict crash between the writes can leave two copies of E's version (no loss, a duplicate).

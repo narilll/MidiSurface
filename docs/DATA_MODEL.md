@@ -907,6 +907,7 @@ JSON field changes.
 <App Group container>/Plugin/
     Settings/settings.json              plugin settings (same format as 9.2), shared by all instances, last writer wins; `seededProjects` lists the built-ins as already seeded because the app seeds them
     State/                              runtime values per project id (same format as 9.1), not synced; instances of one project share the values last saved
+    Projects/, Logs/                    created by `JuceAppPaths(root)`, unused in shared mode (the library is Exchange/Projects)
 Documents/MidiSurface/State/exchange-ledger.json    the ledger (L), app side only
 ```
 

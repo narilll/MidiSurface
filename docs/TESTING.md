@@ -818,7 +818,7 @@ A requirement is verified when the evidence named by its `Verification` value ex
 - [ ] Everything in 15.1 still holds on the V1 release commit.
 - [ ] Every `V1` requirement has its evidence; golden matrix extended to the `V1` control types, variants and iPhone screens.
 - [ ] Every `MIDI_SPEC.md` vector whose release column is `V1` (58 vectors) has a passing test.
-- [ ] Device scenarios DT-01 to DT-25 PASS; DT-12, DT-14, DT-15, DT-17 and DT-19 repeated on the iPhone (DT-20).
+- [ ] Device scenarios DT-01 to DT-26 PASS; DT-12, DT-14, DT-15, DT-17 and DT-19 repeated on the iPhone (DT-20).
 - [ ] G2, G3 and G5 re-run on the iPhone; G4 includes BLE peripheral.
 - [ ] DT-21 PASS: signed build validated for App Store submission (REQ-DEV-009); paid-account features listed in `PLATFORM_SUPPORT.md`.
 
