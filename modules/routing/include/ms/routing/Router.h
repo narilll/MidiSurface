@@ -65,7 +65,9 @@ public:
     [[nodiscard]] std::uint64_t sentCount() const;
     [[nodiscard]] std::uint64_t receivedCount() const;
     // Calls `visit` for every event received since the last drain, in arrival order (selected
-    // input, then virtual destination); SysEx and real-time are dropped. Returns the count.
+    // input, then virtual destination); SysEx, Active Sensing and Reset are dropped;
+    // Clock/Start/Continue/Stop are delivered but not counted in `receivedCount`. Returns the count
+    // visited.
     std::size_t drainInbound(const std::function<void(const midi::MidiEvent&)>& visit);
 
     // Reconciles the selections (by identifier, then by name), then emits `changed`.

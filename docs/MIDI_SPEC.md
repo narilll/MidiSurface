@@ -242,7 +242,7 @@ All vectors in this table are `V1`.
 
 ### 4.12 System real-time — `V1` send, `MVP` decode
 
-Single bytes. Sent: `FA` Start, `FB` Continue, `FC` Stop, from a `realtime` binding on press. Received `F8`, `FE`, `FF` are decoded (D10) and never bound; `FA`, `FB`, `FC` are not bindable in `V1` either.
+Single bytes. Sent: `FA` Start, `FB` Continue, `FC` Stop, from a `realtime` binding on press. Received `F8`, `FE`, `FF` are decoded (D10) and never bound; the input pipeline queues `F8`, `FA`, `FB`, `FC` for the app (beat-repeat tempo) and drops `FE`, `FF` and SysEx, and the realtime events do not count as received activity; `FA`, `FB`, `FC` are not bindable in `V1` either.
 
 All vectors in this table are `V1`.
 

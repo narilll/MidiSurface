@@ -132,13 +132,14 @@ TEST_CASE("routing: inbound bytes split across calls arrive in order", "[unit][r
     CHECK(drain(r.router).empty());
     r.receiver.deliver(h, b);
     r.receiver.deliver(h, c);
-    const auto events = drain(r.router);  // clock and SysEx dropped
-    REQUIRE(events.size() == 3);
+    const auto events = drain(r.router);  // SysEx dropped, clock kept
+    REQUIRE(events.size() == 4);
     CHECK(events[0].kind == midi::MessageKind::controlChange);
     CHECK(events[0].index == 0x4A);
     CHECK(events[0].value == 0x10);
     CHECK(events[1].kind == midi::MessageKind::noteOn);
-    CHECK(events[2].kind == midi::MessageKind::noteOff);
+    CHECK(events[2].kind == midi::MessageKind::realtime);
+    CHECK(events[3].kind == midi::MessageKind::noteOff);
     CHECK(drain(r.router).empty());
 }
 
@@ -346,4 +347,22 @@ TEST_CASE("routing: All devices merges every foreign input", "[unit][routing]") 
     REQUIRE(r.router.selectInput(kKeys.ref).ok());  // back to one: the others close
     CHECK(r.receiver.closed.size() == 2);
     CHECK(r.receiver.opened.size() == 3);
+}
+
+TEST_CASE("routing: clock and transport are delivered, FE/FF/SysEx dropped, none count as received",
+          "[unit][routing]") {
+    Rig r;
+    r.directory.add(kKeys);
+    REQUIRE(r.router.selectInput(kKeys.ref).ok());
+    const std::vector<std::uint8_t> bytes{0xF8, 0xFA, 0xFB, 0xFC, 0xFE, 0xFF, 0xF0,
+                                          0x7D, 0x01, 0xF7, 0x90, 60,   100};
+    r.receiver.deliver(InputHandle{1}, bytes);
+    const auto got = drain(r.router);
+    REQUIRE(got.size() == 5);
+    CHECK(got[0].index == 0xF8);
+    CHECK(got[1].index == 0xFA);
+    CHECK(got[2].index == 0xFB);
+    CHECK(got[3].index == 0xFC);
+    CHECK(got[4].kind == midi::MessageKind::noteOn);
+    CHECK(r.router.receivedCount() == 1);
 }

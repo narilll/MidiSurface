@@ -301,6 +301,7 @@ void Router::send(const midi::MidiEvent& event) noexcept {
 std::size_t Router::drainInbound(const std::function<void(const midi::MidiEvent&)>& visit) {
     auto& i = *impl_;
     std::size_t count = 0;
+    std::size_t realtime = 0;  // clock and transport: returned, but not "received" activity
     const auto take = [&](InputPipeline* p) {
         while (p != nullptr) {
             const auto e = p->pop();
@@ -309,6 +310,7 @@ std::size_t Router::drainInbound(const std::function<void(const midi::MidiEvent&
             }
             visit(*e);
             ++count;
+            realtime += e->kind == midi::MessageKind::realtime ? 1 : 0;
         }
     };
     take(i.inputPipeline.get());
@@ -317,12 +319,13 @@ std::size_t Router::drainInbound(const std::function<void(const midi::MidiEvent&
     }
     const bool ownSelected = i.inputOpened && !i.inputHandle;  // the virtual destination
     if (!ownSelected && i.inputStatus == PortStatus::connected) {
-        i.received += count;  // the selected input(s) only
+        i.received += count - realtime;  // the selected input(s) only
     }
     const std::size_t before = count;
+    const std::size_t realtimeBefore = realtime;
     take(i.virtualPipeline.get());
     if (ownSelected) {
-        i.received += count - before;
+        i.received += (count - before) - (realtime - realtimeBefore);
     }
     return count;
 }

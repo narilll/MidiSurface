@@ -383,3 +383,7 @@ Night Desk part 2 (fast3, branch `fast/nightdesk2`)
 ## Page background package (fast3)
 
 - `pages[].background` (colour, embedded base64 image, fit, dim) per page: `model::PageBackground`, `SetPageBackgroundCommand` (undoable), codec stage 1 validation, schema and DATA_MODEL §3.5; the image is downscaled to 2048 px / JPEG 0.85 on import (Files picker only, no PHPicker) and drawn by `ui_juce::BackdropCache` (decoded once, pre-fitted and pre-dimmed at canvas size).
+
+## Perform round 2 (fast3)
+
+- P1 clock passthrough: `InputPipeline` queues F8/FA/FB/FC (drops FE, FF, SysEx); `Router::drainInbound` returns them but `receivedCount` skips realtime.
