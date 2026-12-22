@@ -147,6 +147,7 @@ struct Engine::Impl {
         const auto& e = controls[index];
         BehaviorContext ctx{*e.type, *e.control, {}, otherPointers};
         ctx.octave = e.octave;
+        ctx.rate = e.rate;
         for (std::size_t c = 0; c < e.count; ++c) {
             ctx.positions[c] = values->value(e.first + c);
             ctx.defaults[c] = compiled()->channels[e.first + c].defaultValue;
@@ -213,7 +214,7 @@ struct Engine::Impl {
         if (e.held.at(un)++ == 0 && !e.latched.test(un)) {
             sendNote(e, static_cast<std::uint8_t>(n), true, cause);
         }
-        if (e.repeat) {
+        if (active(index)) {
             armRepeat(index, pointer);
         }
         touchChanged[index] = true;
@@ -231,7 +232,7 @@ struct Engine::Impl {
         auto& e = controls[index];
         const auto now = clock.now();
         const bool other = std::any_of(held.begin(), held.end(), [&](const Held& h) {
-            return &h != &pointer && h.sounding >= 0 && controls[h.control].repeat;
+            return &h != &pointer && h.sounding >= 0 && active(h.control);
         });
         if (!other) {
             ticks.align(now);
@@ -241,24 +242,53 @@ struct Engine::Impl {
         pointer.repeatFrom = ticks.position(now) + (rateTicks(e) / 2) + 1;
     }
 
+    // Repeating: latched on, or a finger rests on the rate strip (momentary).
+    [[nodiscard]] bool active(std::size_t index) const {
+        return controls[index].repeat || std::any_of(held.begin(), held.end(), [&](const Held& h) {
+                   return h.control == index && h.state.strip;
+               });
+    }
+
+    // Repeat just became active: no instant hit, held pointers join from now.
+    void arm(std::size_t index) {
+        auto& e = controls[index];
+        const auto pos = ticks.position(clock.now());
+        e.lastGrid = floorDiv(pos, rateTicks(e)) * rateTicks(e);
+        for (auto& h : held) {
+            if (h.control == index) {
+                h.repeatFrom = pos;
+            }
+        }
+    }
+
     void setRepeat(std::size_t index, bool on) {
         auto& e = controls[index];
+        const bool was = active(index);
         e.repeat = on;
-        if (on) {
-            const auto pos = ticks.position(clock.now());
-            e.lastGrid = floorDiv(pos, rateTicks(e)) * rateTicks(e);
-            for (auto& h : held) {
-                if (h.control == index) {
-                    h.repeatFrom = pos;
-                }
-            }
+        if (on && !was) {
+            arm(index);
         }
         touchChanged[index] = true;
     }
 
-    void nextRate(std::size_t index) {
+    // The first finger on the strip starts a momentary repeat unless one is already running.
+    void stripDown(std::size_t index, const Held& pointer) {
+        const bool other = std::any_of(held.begin(), held.end(), [&](const Held& h) {
+            return &h != &pointer && h.control == index && h.state.strip;
+        });
+        if (!controls[index].repeat && !other) {
+            arm(index);
+        }
+        touchChanged[index] = true;
+    }
+
+    // A rate change keeps the grid: no instant hit, the new spacing from the next grid tick.
+    void setRate(std::size_t index, std::uint8_t rate) {
         auto& e = controls[index];
-        e.rate = static_cast<std::uint8_t>((e.rate + 1) % kRepeatRates.size());
+        if (rate == e.rate || rate >= kRepeatRates.size()) {
+            return;
+        }
+        e.rate = rate;
         e.lastGrid = floorDiv(ticks.position(clock.now()), rateTicks(e)) * rateTicks(e);
         touchChanged[index] = true;
     }
@@ -460,8 +490,11 @@ struct Engine::Impl {
         if (out.toggleRepeat) {
             setRepeat(index, !controls[index].repeat);
         }
-        if (out.nextRate) {
-            nextRate(index);
+        if (out.rate) {
+            setRate(index, *out.rate);
+        }
+        if (out.stripDown && pointer != nullptr) {
+            stripDown(index, *pointer);
         }
         if (out.octave) {
             shiftOctave(index, *out.octave, cause);
@@ -498,6 +531,9 @@ struct Engine::Impl {
         const auto out = up != nullptr ? e.behavior->onPointer(*up, ctx, h.state)
                                        : e.behavior->onCancel(ctx, h.state);
         const auto feel = apply(h.control, out, cause, &h);
+        if (h.state.strip) {
+            touchChanged[h.control] = true;  // the momentary repeat ends
+        }
         if (--e.pointers == 0) {
             setTouched(h.control, false);
         }
@@ -813,7 +849,7 @@ struct Engine::Impl {
         const bool synced = ticks.synced(now);
         for (std::size_t i = 0; i < controls.size(); ++i) {
             auto& e = controls[i];
-            if (!e.repeat) {
+            if (!active(i)) {
                 continue;
             }
             if (e.pointers > 0) {
@@ -884,7 +920,8 @@ ControlLive Engine::live(const model::ControlId& control) const {
     live.hold = e.hold;
     live.repeat = e.repeat;
     live.rate = e.rate;
-    live.synced = e.repeat && impl_->ticks.synced(impl_->clock.now());
+    live.repeating = impl_->active(index);
+    live.synced = live.repeating && impl_->ticks.synced(impl_->clock.now());
     return live;
 }
 

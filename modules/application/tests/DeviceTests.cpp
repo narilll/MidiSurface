@@ -202,7 +202,7 @@ TEST_CASE("application: a keyboard's octave shift is runtime state, not a projec
     press(control_engine::PointerPhase::up, {300, 10});
     CHECK(rig.app->live(kb.id).octave == 1);
     control_engine::PointerEvent bank;  // the drum grid's bank + (a bank is 16 notes)
-    bank.position = {150, 10};
+    bank.position = {250, 10};
     bank.controlSize = {272, 272};
     bank.timestamp = rig.clock.now();
     bank.phase = control_engine::PointerPhase::down;

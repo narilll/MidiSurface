@@ -16,7 +16,8 @@ namespace {
 
 // keyboard 384 × 200: octave row 32 pt, eight white keys 48 pt wide below it.
 const foundation::Size kKeys{384, 200};
-const foundation::Size kGrid{272, 272};  // bank row 32 pt, then 68 × 60 pt cells
+const foundation::Size kGrid{272,
+                             272};  // bank row 32 pt, then 54 × 60 pt cells; the strip is x 216-272
 const midi::Channel ch1{1};
 
 float whiteX(int index) { return (static_cast<float>(index) * 48) + 10; }
@@ -162,7 +163,7 @@ TEST_CASE("padGrid: 36 bottom-left, 51 top-right, left to right then upward", "[
     CHECK(controls::padAt(kGrid, {90, 240}) == 1);
     CHECK(controls::padAt(kGrid, {30, 180}) == 4);
     CHECK(controls::padAt(kGrid, {210, 60}) == 15);
-    CHECK(controls::padRect(kGrid, 0) == foundation::Rect{0, 212, 68, 60});
+    CHECK(controls::padRect(kGrid, 0) == foundation::Rect{0, 212, 54, 60});
     CHECK(controls::noteName(36) == "C1");
     CHECK(controls::noteName(60) == "C3");
     CHECK(controls::noteName(61) == "C#3");
@@ -250,7 +251,7 @@ TEST_CASE("padGrid: bank buttons shift the notes by 16, note off first, clamped 
     };
     r.down("pg", 30, 240, 1, kGrid);
     CHECK(r.sink.take() == "99 24 7F");
-    bank(150);  // + while pad 0 is held
+    bank(250);  // + while pad 0 is held
     CHECK(r.sink.take() == "89 24 40");
     CHECK(r.engine.live(model::ControlId{"pg"}).octave == 1);
     r.up("pg", 30, 240, 1, kGrid);
@@ -266,7 +267,7 @@ TEST_CASE("padGrid: bank buttons shift the notes by 16, note off first, clamped 
     bank(20);
     CHECK(r.engine.live(model::ControlId{"pg"}).octave == -2);
     for (int i = 0; i < 8; ++i) {
-        bank(150);
+        bank(250);
     }
     CHECK(r.engine.live(model::ControlId{"pg"}).octave == 4);  // 36 + 64 = 100 .. 115
     r.down("pg", 210, 60, 3, kGrid);                           // top-right pad: 51 + 64

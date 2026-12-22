@@ -93,8 +93,8 @@ registry::ControlTypeDefinition keyboardType() {
 }
 
 registry::ControlTypeDefinition padGridType() {
-    // A pad stays at least 44 pt: (224 - the 32 pt bank row) / 4 = 48; 232 pt wide keeps the
-    // bank readout at 48 pt beside − + REPEAT RATE.
+    // A pad stays at least 44 pt: (224 - the 32 pt bank row) / 4 = 48 high, (232 - the 56 pt
+    // repeat strip) / 4 = 44 wide.
     return {"padGrid",
             "Drum grid 4\u00D7"
             "4",
@@ -191,6 +191,19 @@ public:
 
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
+        if (st.strip) {  // a finger on the rate strip slides between the rates
+            BehaviorOutput out;
+            const auto layout = padGridLayout(ev.controlSize);
+            if (ev.phase != PointerPhase::up && ev.position.x >= layout.rates.x &&
+                ev.position.x < layout.rates.right()) {  // sideways out of the strip: last rate
+                const int rate = rateAt(ev.controlSize, ev.position.y);
+                if (rate != ctx.rate) {
+                    out.rate = static_cast<std::uint8_t>(rate);
+                    out.feel = Feel::step;
+                }
+            }
+            return out;
+        }
         if (ev.phase == PointerPhase::up) {
             return st.ignore ? BehaviorOutput{} : release(st);
         }
@@ -198,6 +211,14 @@ public:
             return {};
         }
         const auto layout = padGridLayout(ev.controlSize);
+        if (layout.rates.contains(ev.position)) {
+            st.strip = true;  // its own pointer: slides the rate, repeats while it rests here
+            BehaviorOutput out;
+            out.stripDown = true;
+            out.rate = static_cast<std::uint8_t>(rateAt(ev.controlSize, ev.position.y));
+            out.feel = Feel::step;
+            return out;
+        }
         const int step = layout.octaveDown.contains(ev.position) ? -1
                          : layout.octaveUp.contains(ev.position) ? 1
                                                                  : 0;
@@ -205,8 +226,7 @@ public:
             st.ignore = true;  // a button press, or the readout: no pad for this touch
             BehaviorOutput out;
             out.toggleRepeat = layout.repeat.contains(ev.position);
-            out.nextRate = layout.rate.contains(ev.position);
-            if (out.toggleRepeat || out.nextRate) {
+            if (out.toggleRepeat) {
                 out.feel = Feel::step;
             }
             if (step != 0) {

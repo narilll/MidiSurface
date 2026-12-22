@@ -22,6 +22,7 @@ struct BehaviorContext {
     std::array<double, 2> defaults{};   // default positions, by channel declaration order
     bool doubleTap = false;  // on a `down`: the second tap of a double-tap (UI_UX_SPEC.md §1.1)
     int octave = 0;          // noteEvents: the control's octave or bank shift (runtime state)
+    std::uint8_t rate = 0;   // padGrid: the current repeat rate index (runtime state)
 };
 
 // Per-pointer state, owned by the Engine from `down` to `up` or `cancel`.
@@ -34,6 +35,7 @@ struct PointerState {
     bool fine = false;     // fine adjustment for the rest of the gesture (UX-CTL-04)
     bool ignore = false;   // the rest of the gesture does nothing (after a reset)
     int key = -1;          // noteEvents: the key (unshifted note) this pointer holds; -1 none
+    bool strip = false;    // padGrid: this pointer rests on the rate strip (momentary repeat)
 };
 
 // How an input event should feel under the finger (haptics), ordered by strength. The Engine
@@ -50,10 +52,11 @@ struct BehaviorOutput {
     std::optional<std::uint8_t> note;
     bool noteRelease = false;
     std::optional<int> octave;
-    bool toggleHold = false;    // keyboard: the HOLD cell was pressed (MIDI_SPEC.md §8.3)
-    bool toggleRepeat = false;  // padGrid: the REPEAT cell was pressed
-    bool nextRate = false;      // padGrid: the RATE cell was pressed (next rate, wraps)
-    Feel feel = Feel::none;     // button, pad or key press, toggle, octave/HOLD/RPT/RATE step
+    bool toggleHold = false;           // keyboard: the HOLD cell was pressed (MIDI_SPEC.md §8.3)
+    bool toggleRepeat = false;         // padGrid: the REPEAT cell was pressed
+    std::optional<std::uint8_t> rate;  // padGrid: select this rate (index into kRepeatRates)
+    bool stripDown = false;  // padGrid: a touch went down on the rate strip (momentary repeat)
+    Feel feel = Feel::none;  // button, pad or key press, toggle, octave/HOLD/RPT/rate step
 };
 
 // Gestures → value changes and events, one implementation per control type (ARCHITECTURE.md §7.4).

@@ -100,15 +100,25 @@ std::optional<int> keyAt(foundation::Rect area, int lowNote, int highNote, found
 }
 
 PadGridLayout padGridLayout(foundation::Size size) {
-    const float rate = std::min(kRateWidth, size.width / 5);
-    const float repeat = std::min(kRepeatButtonWidth, size.width / 6);
+    const float strip = std::min(kRateStripWidth, size.width / 4);
     PadGridLayout l{rowLayout(size, 0), {}, {}};
-    const float button = l.octaveDown.width;
-    l.repeat = {size.width - rate - repeat, 0, repeat, l.octaveDown.height};
-    l.rate = {size.width - rate, 0, rate, l.octaveDown.height};
-    l.octaveUp = {l.repeat.x - button, 0, button, l.octaveDown.height};
-    l.readout = {button, 0, std::max(0.F, l.octaveUp.x - button), l.octaveDown.height};
+    const float top = l.keys.y;
+    const float cellH = l.keys.height / static_cast<float>(kRateCells + 1);
+    l.keys.width = size.width - strip;
+    l.repeat = {l.keys.width, top, strip, cellH};
+    l.rates = {l.keys.width, top + cellH, strip, cellH * static_cast<float>(kRateCells)};
     return l;
+}
+
+foundation::Rect rateRect(foundation::Size size, int rate) {
+    const auto r = padGridLayout(size).rates;
+    const float h = r.height / static_cast<float>(kRateCells);
+    return {r.x, r.y + (static_cast<float>(kRateCells - 1 - rate) * h), r.width, h};
+}
+
+int rateAt(foundation::Size size, float y) {
+    const auto r = padGridLayout(size).rates;
+    return kRateCells - 1 - cell(y - r.y, r.height, kRateCells);
 }
 
 foundation::Rect padRect(foundation::Size size, int pad) {

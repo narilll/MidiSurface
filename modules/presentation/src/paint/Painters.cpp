@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <numbers>
+#include <optional>
 #include <string>
 
 namespace ms::presentation {
@@ -489,11 +490,12 @@ FontSpec noteFont(const StaticPaintInput& s) {
 }
 
 void octaveButton(const DynamicPaintInput& d, Rect r, const char* glyph, bool enabled,
-                  DrawList& out, bool lit = false) {
+                  DrawList& out, bool lit = false, std::optional<Rgba> fill = std::nullopt) {
     const auto& s = *d.control;
     const Rect body = r.inset(num(s, "space.half"));
     out.commands.emplace_back(draw::RoundedRectangle{
-        body, num(s, "radius.md"), Fill{lit ? s.slot.base : col(s, "color.surface.raised")}});
+        body, num(s, "radius.md"),
+        Fill{fill ? *fill : (lit ? s.slot.base : col(s, "color.surface.raised"))}});
     const float bw = num(s, "component.button.borderWidth");
     out.commands.emplace_back(draw::RoundedRectangle{body.inset(bw / 2),
                                                      num(s, "radius.md") - (bw / 2),
@@ -558,9 +560,16 @@ void padGridDynamic(const DynamicPaintInput& d, DrawList& out) {
     octaveButton(d, layout.octaveDown, "\xE2\x88\x92", first - controls::kPadCount >= 0, out);
     octaveButton(d, layout.octaveUp, "+", first + (2 * controls::kPadCount) - 1 <= 127, out);
     octaveButton(d, layout.repeat, "RPT", true, out, d.repeat);
-    octaveButton(d, layout.rate, control_engine::kRepeatRates.at(d.rate).label, true, out);
-    if (d.synced) {  // the grid follows the MIDI clock: the feedback tick dot on the RATE cell
-        const Rect body = layout.rate.inset(num(s, "space.half"));
+    // The rate strip: every rate visible, fastest on top; the current one lit (stronger while the
+    // repeat runs, either latched or by a finger on the strip).
+    for (std::size_t rate = 0; rate < control_engine::kRepeatRates.size(); ++rate) {
+        const bool current = rate == d.rate;
+        octaveButton(d, controls::rateRect(s.size, static_cast<int>(rate)),
+                     control_engine::kRepeatRates.at(rate).label, true, out, current && d.repeating,
+                     current && !d.repeating ? std::optional{s.slot.dim} : std::nullopt);
+    }
+    if (d.synced) {  // the grid follows the MIDI clock: the feedback tick dot on the RPT cell
+        const Rect body = layout.repeat.inset(num(s, "space.half"));
         const float dia = num(s, "component.control.feedbackTickDiameter");
         const float tickInset = num(s, "component.control.feedbackTickInset");
         out.commands.emplace_back(

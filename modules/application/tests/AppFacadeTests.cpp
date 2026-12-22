@@ -702,8 +702,8 @@ TEST_CASE("application: the repeat tempo is clamped, stored and used by the engi
             e.controlSize = {272, 272};
             rig.app->pointer(pg, e);
         };
-        tap(1, control_engine::PointerPhase::down, 190, 10);  // RPT
-        tap(1, control_engine::PointerPhase::up, 190, 10);
+        tap(1, control_engine::PointerPhase::down, 244, 48);  // RPT
+        tap(1, control_engine::PointerPhase::up, 244, 48);
         tap(2, control_engine::PointerPhase::down, 30, 240);  // pad 0
         rig.clock.advance(std::chrono::milliseconds{60});
         rig.app->frame();

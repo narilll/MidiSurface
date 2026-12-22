@@ -105,6 +105,7 @@ struct PerformanceSurfaceModel::Impl {
         in.octave = live.octave;
         in.hold = live.hold;
         in.repeat = live.repeat;
+        in.repeating = live.repeating;
         in.rate = live.rate;
         in.synced = live.synced;
         if (live.touched) {

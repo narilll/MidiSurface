@@ -51,16 +51,21 @@ struct Key {
 inline constexpr int kPadColumns = 4;
 inline constexpr int kPadRows = 4;
 inline constexpr int kPadCount = kPadColumns * kPadRows;
-// The bank row on top: −, the readout, +, then REPEAT and RATE at the right end.
-inline constexpr float kRepeatButtonWidth = 44;  // component.padGrid.repeatButtonWidth
-inline constexpr float kRateWidth = 52;          // component.padGrid.rateWidth
+// The beat-repeat strip right of the pads, the full pad-area height: the REPEAT cell on top, then
+// one cell per rate (7 equal cells). The bank row on top spans the whole width.
+inline constexpr float kRateStripWidth = 56;  // component.padGrid.rateStripWidth
+inline constexpr int kRateCells = 6;          // control_engine::kRepeatRates.size()
 
 // octaveDown / readout / octaveUp are the bank −, readout and +; `keys` is the pad area.
 struct PadGridLayout : KeyboardLayout {
-    foundation::Rect repeat;
-    foundation::Rect rate;
+    foundation::Rect repeat;  // the REPEAT cell
+    foundation::Rect rates;   // the rate cells together, below `repeat`
 };
 [[nodiscard]] PadGridLayout padGridLayout(foundation::Size size);
+// The cell of rate index `rate` (kRepeatRates order, 0 = 1/4 slowest): fastest on top.
+[[nodiscard]] foundation::Rect rateRect(foundation::Size size, int rate);
+// The rate index under height `y` (control-local), clamped to the strip ends.
+[[nodiscard]] int rateAt(foundation::Size size, float y);
 [[nodiscard]] foundation::Rect padRect(foundation::Size size, int pad);
 // The cell under `p`, clamped into the grid.
 [[nodiscard]] int padAt(foundation::Size size, foundation::Point p);

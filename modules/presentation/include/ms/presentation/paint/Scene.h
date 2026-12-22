@@ -31,6 +31,7 @@ struct LiveInput {
     bool repeat = false;     // padGrid: beat repeat on
     std::uint8_t rate = 3;   // padGrid: index into control_engine::kRepeatRates
     bool synced = false;     // padGrid: the repeat grid follows a MIDI clock
+    bool repeating = false;  // padGrid: repeat running (latched, or a finger on the rate strip)
     friend bool operator==(const LiveInput&, const LiveInput&) = default;
 };
 

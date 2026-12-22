@@ -66,12 +66,14 @@ TEST_CASE("feel: padGrid pads press; bank, REPEAT and RATE step", "[unit][contro
     r.publish();
     CHECK(r.down("pg", 30, 240, 1, kGrid) == Feel::press);
     CHECK(r.up("pg", 30, 240, 1, kGrid) == Feel::none);
-    CHECK(r.down("pg", 150, 10, 2, kGrid) == Feel::step);  // +
-    r.up("pg", 150, 10, 2, kGrid);
-    CHECK(r.down("pg", 190, 10, 3, kGrid) == Feel::step);  // RPT
-    r.up("pg", 190, 10, 3, kGrid);
-    CHECK(r.down("pg", 240, 10, 4, kGrid) == Feel::step);  // RATE
-    r.up("pg", 240, 10, 4, kGrid);
+    CHECK(r.down("pg", 250, 10, 2, kGrid) == Feel::step);  // +
+    r.up("pg", 250, 10, 2, kGrid);
+    CHECK(r.down("pg", 244, 48, 3, kGrid) == Feel::step);  // RPT
+    r.up("pg", 244, 48, 3, kGrid);
+    CHECK(r.down("pg", 244, 80, 4, kGrid) == Feel::step);   // a rate cell
+    CHECK(r.move("pg", 244, 120, 4, kGrid) == Feel::step);  // slides to the next rate
+    CHECK(r.move("pg", 244, 125, 4, kGrid) == Feel::none);  // same cell
+    r.up("pg", 244, 125, 4, kGrid);
     CHECK(r.down("pg", 100, 10, 5, kGrid) == Feel::none);  // the readout
 }
 

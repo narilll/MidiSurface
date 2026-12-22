@@ -43,7 +43,8 @@ struct ControlLive {
         notes;          // noteEvents: sounding notes, held by a pointer, latched or lit by inbound
     int octave = 0;     // noteEvents: octave shift
     bool hold = false;  // keyboard: HOLD latch on (session state)
-    bool repeat = false;                     // padGrid: beat repeat on (session state)
+    bool repeat = false;                     // padGrid: beat repeat latched on (session state)
+    bool repeating = false;                  // padGrid: repeat latched or a finger on the strip
     std::uint8_t rate = kDefaultRepeatRate;  // padGrid: index into kRepeatRates
     bool synced = false;                     // padGrid: the repeat grid follows a MIDI clock
     friend bool operator==(const ControlLive&, const ControlLive&) = default;
