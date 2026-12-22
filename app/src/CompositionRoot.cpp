@@ -74,8 +74,15 @@ struct CompositionRoot::Impl {
 #else
         static_cast<void>(exchangeRoot);
 #endif
-        window = std::make_unique<MainWindow>(
-            ui_juce::UiDeps{facade, types, theme, painters, clock}, bundledTypefaces());
+        ui_juce::UiDeps deps{facade, types, theme, painters, clock};
+#if JUCE_DEBUG
+        // MS_DEBUG_HOSTED=1|unshared: the hosted UI (plug-in differences) in the macOS app, for
+        // screenshots; "unshared" is the plug-in's own-library fallback.
+        const auto hosted = juce::SystemStats::getEnvironmentVariable("MS_DEBUG_HOSTED", {});
+        deps.hosted = hosted == "1" || hosted == "unshared";
+        deps.libraryShared = hosted != "unshared";
+#endif
+        window = std::make_unique<MainWindow>(deps, bundledTypefaces());
         window->setVisible(true);
 #ifdef __APPLE__
         if (sync) {

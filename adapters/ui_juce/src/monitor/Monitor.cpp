@@ -17,7 +17,8 @@ using presentation::MonitorModel;
 // follows new rows; scrolled up, it stays and offers "Jump to latest".
 class MonitorView final : public juce::Component, private juce::ListBoxModel {
 public:
-    explicit MonitorView(const UiDeps& deps) : theme_(deps.theme), model_(deps.facade, deps.clock) {
+    explicit MonitorView(const UiDeps& deps)
+        : theme_(deps.theme), hosted_(deps.hosted), model_(deps.facade, deps.clock) {
         const auto text = toColour(theme_.colour("color.text.primary"));
         for (auto* b : {&both_, &in_, &out_}) {
             b->setClickingTogglesState(true);
@@ -112,8 +113,10 @@ private:
             const float w = shares[i] * static_cast<float>(width);
             g.setColour(toColour(theme_.colour(
                 i == 1 && r.direction == "OUT" ? "color.accent.default" : "color.text.primary")));
-            g.drawText(juce::String(*cells[i]), juce::roundToInt(x) + pad, 0,
-                       juce::roundToInt(w) - pad, height, juce::Justification::centredLeft, true);
+            // The host bus is the only endpoint there.
+            g.drawText(i == 2 && hosted_ ? juce::String("Host") : juce::String(*cells[i]),
+                       juce::roundToInt(x) + pad, 0, juce::roundToInt(w) - pad, height,
+                       juce::Justification::centredLeft, true);
             x += w;
         }
     }
@@ -168,6 +171,7 @@ private:
     }
 
     const design::ResolvedTheme& theme_;
+    bool hosted_;
     MonitorModel model_;
     juce::TextButton both_{"Both"}, in_{"In"}, out_{"Out"}, pause_{"Pause"}, clear_{"Clear"};
     juce::TextButton jump_;
@@ -183,7 +187,8 @@ private:
 void showMonitor(const UiDeps& deps, juce::Component& anchor) {
     // ponytail: token missing, the monitor's initial window size (macOS)
     const juce::Rectangle<int> size{0, 0, 900, 520};
-    showPanel(anchor, "MIDI Monitor", std::make_unique<MonitorView>(deps), size, deps.theme);
+    showPanel(anchor, "MIDI Monitor", std::make_unique<MonitorView>(deps), size, deps.theme,
+              deps.hosted);
 }
 
 }  // namespace ms::ui_juce

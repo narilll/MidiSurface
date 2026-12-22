@@ -15,10 +15,11 @@ namespace ms::ui_juce {
 
 // The platform safe-area insets of `c`, in its local pt: the display's safe area (iOS: of the
 // app window, which follows Stage Manager and Split View) minus what lies outside `c`.
-[[nodiscard]] presentation::Insets platformInsets(const juce::Component& c);
+// `hosted`: zero, the display's safe area does not apply to a hosted view.
+[[nodiscard]] presentation::Insets platformInsets(const juce::Component& c, bool hosted);
 // presentation::screenFrame for `c`'s size and platform insets.
-[[nodiscard]] presentation::ScreenFrame screenFrameOf(const juce::Component& c,
-                                                      const design::ResolvedTheme& theme);
+[[nodiscard]] presentation::ScreenFrame
+screenFrameOf(const juce::Component& c, const design::ResolvedTheme& theme, bool hosted);
 [[nodiscard]] juce::Rectangle<int> toJuce(const foundation::Rect& r);
 
 // Button looks of the chrome, read by MsLookAndFeel from component properties:
@@ -116,6 +117,10 @@ public:
                                    int standardMenuItemHeight, int& idealWidth,
                                    int& idealHeight) override;
     juce::Font getPopupMenuFont() override;
+    // An alert window is a desktop window: it takes this look itself, not the process default
+    // (which is JUCE's in the plug-in).
+    std::unique_ptr<juce::AlertWindow>
+    createAlertWindowForOptions(const juce::MessageBoxOptions& options) override;
 
 private:
     const design::ResolvedTheme& theme_;

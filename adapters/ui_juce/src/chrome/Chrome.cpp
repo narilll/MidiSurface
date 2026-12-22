@@ -14,8 +14,8 @@ juce::String prop(const juce::Component& c, const char* key) {
 
 }  // namespace
 
-presentation::Insets platformInsets(const juce::Component& c) {
-    if (!c.isShowing()) {
+presentation::Insets platformInsets(const juce::Component& c, bool hosted) {
+    if (hosted || !c.isShowing()) {
         return {};
     }
     const auto* d =
@@ -36,10 +36,10 @@ presentation::Insets platformInsets(const juce::Component& c) {
 }
 
 presentation::ScreenFrame screenFrameOf(const juce::Component& c,
-                                        const design::ResolvedTheme& theme) {
+                                        const design::ResolvedTheme& theme, bool hosted) {
     return presentation::screenFrame(
-        {static_cast<float>(c.getWidth()), static_cast<float>(c.getHeight())}, platformInsets(c),
-        theme);
+        {static_cast<float>(c.getWidth()), static_cast<float>(c.getHeight())},
+        platformInsets(c, hosted), theme);
 }
 
 juce::Rectangle<int> toJuce(const foundation::Rect& r) {
@@ -389,6 +389,15 @@ void MsLookAndFeel::getIdealPopupMenuItemSize(const juce::String& text, bool isS
 
 juce::Font MsLookAndFeel::getPopupMenuFont() {
     return juce::Font{juce::FontOptions{theme_.number("type.size.md")}};
+}
+
+std::unique_ptr<juce::AlertWindow>
+MsLookAndFeel::createAlertWindowForOptions(const juce::MessageBoxOptions& options) {
+    auto window = LookAndFeel_V4::createAlertWindowForOptions(options);
+    if (window != nullptr) {
+        window->setLookAndFeel(this);
+    }
+    return window;
 }
 
 }  // namespace ms::ui_juce

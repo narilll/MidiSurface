@@ -647,7 +647,7 @@ private:
             hooks_.changed();
         });
         const bool noInput = lv.text == "No MIDI input connected";
-        if (noInput) {
+        if (noInput && hooks_.connections) {  // none when hosted
             button(juce::String::fromUTF8("CONNECTIONS…"),
                    r.removeFromRight(bw + px(theme_, "space.4")),
                    [this] { hooks_.connections(*this); });
@@ -1408,7 +1408,7 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         overflow(paletteToggle, "Controls");
         overflow(inspectorToggle, "Inspector");
         overflow(grid, "Snap");
-        if (!connections.isVisible()) {
+        if (!deps.hosted && !connections.isVisible()) {
             m.addItem("Connections", [this] { showConnections(deps.facade, deps.theme, more); });
         }
         if (m.getNumItems() > 0) {
@@ -1416,7 +1416,10 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         }
         m.addItem("Monitor", [this] { showMonitor(deps, more); });
         m.addItem("Settings", [this] { showSettings(deps, more); });
-        m.addItem(juce::String::fromUTF8("Export\xE2\x80\xA6"), [this] { exportProject(); });
+        if (!deps.hosted) {  // document pickers in an appex are untested
+            m.addItem(juce::String::fromUTF8("Export\xE2\x80\xA6"), [this] { exportProject(); });
+        }
+        m.setLookAndFeel(&more.getLookAndFeel());
         m.showMenuAsync(juce::PopupMenu::Options{}.withTargetComponent(&more));
     }
 
@@ -1560,6 +1563,7 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         } else {
             m.addItem(7, "Select all");
         }
+        m.setLookAndFeel(&view.getLookAndFeel());  // the plug-in's look, not the process default
         m.showMenuAsync(juce::PopupMenu::Options{}.withTargetScreenArea({screen.x, screen.y, 1, 1}),
                         [sp = juce::Component::SafePointer<EditorView>(&view)](int r) {
                             if (sp == nullptr) {
@@ -1624,9 +1628,11 @@ struct EditorView::Impl final : juce::AsyncUpdater {
         h.removeRow = [this](std::size_t i) { return bindings.remove(i); };
         h.learn = [this](std::optional<std::size_t> row) { return bindings.learn(row); };
         h.cancelLearn = [this] { bindings.cancelLearn(); };
-        h.connections = [this](juce::Component& anchor) {
-            showConnections(deps.facade, deps.theme, anchor);
-        };
+        if (!deps.hosted) {
+            h.connections = [this](juce::Component& anchor) {
+                showConnections(deps.facade, deps.theme, anchor);
+            };
+        }
         h.error = [this](const std::string& e) { lastError = e; };
         h.changed = [this] { triggerAsyncUpdate(); };
         h.chooseImage = [this] { chooseBackgroundImage(); };
@@ -1761,7 +1767,7 @@ struct EditorView::Impl final : juce::AsyncUpdater {
                 closeProject();
                 return true;
             case 'K':
-                if (shift) {
+                if (shift && !deps.hosted) {
                     showConnections(f, deps.theme, connections);
                     return true;
                 }
@@ -1874,7 +1880,7 @@ void EditorView::paint(juce::Graphics& g) {
     }
     const auto& t = impl_->deps.theme;
     g.fillAll(col(t, "color.surface.sunken"));
-    const auto frame = screenFrameOf(*this, t);
+    const auto frame = screenFrameOf(*this, t, impl_->deps.hosted);
     paintStrip(g, t, getWidth(), juce::roundToInt(frame.strip.bottom()));
     // Title, then the autosave state (UX-NOTE-09) and the page: "SAVED · PAGE 1 PERFORM".
     auto r = impl_->titleArea;
@@ -1907,7 +1913,7 @@ void EditorView::resized() {
     }
     auto& i = *impl_;
     const auto& t = i.deps.theme;
-    const auto frame = screenFrameOf(*this, t);
+    const auto frame = screenFrameOf(*this, t, impl_->deps.hosted);
     // Narrow windows (iPad portrait) start with the side panels hidden until toggled.
     if (!i.userToggled && getWidth() > 0) {
         const bool wide = getWidth() >= (2 * (px(t, "component.chrome.paletteWidth") +
@@ -1944,7 +1950,7 @@ void EditorView::resized() {
     for (auto* c : items) {
         int w = title;
         if (c == &i.connections) {
-            w = i.connections.bestWidth();
+            w = i.deps.hosted ? 0 : i.connections.bestWidth();
         } else if (auto* b = dynamic_cast<juce::TextButton*>(c); b != nullptr) {
             w = best(*b, h);
         }
@@ -1954,7 +1960,7 @@ void EditorView::resized() {
                                         static_cast<float>(gap), static_cast<float>(h + gap));
     for (std::size_t k = 0; k < items.size(); ++k) {
         if (items[k] != nullptr) {
-            items[k]->setVisible(shown[k]);
+            items[k]->setVisible(shown[k] && !(i.deps.hosted && items[k] == &i.connections));
         }
     }
     const auto width = [&](juce::Component& b) {

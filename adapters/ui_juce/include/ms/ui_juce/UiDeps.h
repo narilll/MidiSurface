@@ -16,6 +16,11 @@ struct UiDeps {
     const design::ResolvedTheme& theme;
     const presentation::PainterRegistry& painters;
     const foundation::Clock& clock;
+    // The views run inside a host (AUv3 plug-in): no endpoint choice, no Connections, no document
+    // pickers, no display safe area (design §6). Injected by the composition root.
+    bool hosted = false;
+    // Hosted only: false when the plug-in's library is its own (no App Group); Settings says so.
+    bool libraryShared = true;
 };
 
 }  // namespace ms::ui_juce

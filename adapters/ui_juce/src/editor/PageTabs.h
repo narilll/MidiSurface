@@ -258,6 +258,7 @@ private:
         juce::PopupMenu m;
         m.addItem(1, "Rename");
         m.addItem(2, "Delete page", tabs_.size() > 1);
+        m.setLookAndFeel(&getLookAndFeel());  // the plug-in's look, not the process default
         m.showMenuAsync(juce::PopupMenu::Options{}.withTargetComponent(this),
                         [sp = juce::Component::SafePointer<PageTabs>(this), i](int r) {
                             if (sp == nullptr) {

@@ -258,13 +258,17 @@ struct LibraryView::Impl {
         setLook(emptyImportButton, "secondary");
         add(newButton, "+  NEW PROJECT", [this] { newProject(); });
         add(importButton, "IMPORT", [this] { importFile(); });
+        importButton.setVisible(!d.hosted);
         add(moreButton, "\xC2\xB7\xC2\xB7\xC2\xB7", [this] { moreMenu(); });
         connectionsButton.onClick = [this] {
             showConnections(deps.facade, deps.theme, connectionsButton);
         };
-        owner.addAndMakeVisible(connectionsButton);
+        if (!d.hosted) {  // no Connections or document pickers in a host
+            owner.addAndMakeVisible(connectionsButton);
+        }
         add(emptyNewButton, "NEW PROJECT", [this] { newProject(); });
         add(emptyImportButton, "IMPORT", [this] { importFile(); });
+        emptyImportButton.setVisible(false);
         error.setColour(juce::Label::textColourId, col(d.theme, "color.state.warning"));
         owner.addAndMakeVisible(error);
         viewport.setViewedComponent(&list, false);
@@ -320,7 +324,7 @@ struct LibraryView::Impl {
         const auto empty = isEmpty();
         viewport.setVisible(!empty);
         emptyNewButton.setVisible(empty);
-        emptyImportButton.setVisible(empty);
+        emptyImportButton.setVisible(empty && !deps.hosted);
         error.setText(text(model.lastError().value_or("")), juce::dontSendNotification);
         owner.resized();
         owner.repaint();
@@ -368,6 +372,7 @@ struct LibraryView::Impl {
                 refresh();
             }
         });
+        m.setLookAndFeel(&owner.getLookAndFeel());  // the plug-in's look, not the process default
         m.showMenuAsync(juce::PopupMenu::Options{}.withTargetComponent(&moreButton));
     }
 
@@ -378,12 +383,16 @@ struct LibraryView::Impl {
         m.addItem(juce::String::fromUTF8("Rename\xE2\x80\xA6"),
                   [this, index] { rename(index, ""); });
         m.addItem("Duplicate", [this, index] { duplicate(index); });
-        m.addItem(juce::String::fromUTF8("Export\xE2\x80\xA6"), [this, index] { exportAt(index); });
+        if (!deps.hosted) {  // document pickers in an appex are untested
+            m.addItem(juce::String::fromUTF8("Export\xE2\x80\xA6"),
+                      [this, index] { exportAt(index); });
+        }
         m.addSeparator();
         juce::PopupMenu::Item del(juce::String::fromUTF8("Delete\xE2\x80\xA6"));
         del.setColour(col(deps.theme, "palette.red.bright"));
         del.setAction([this, index] { confirmDelete(index); });
         m.addItem(std::move(del));
+        m.setLookAndFeel(&owner.getLookAndFeel());
         m.showMenuAsync(juce::PopupMenu::Options{}.withTargetComponent(&anchor));
     }
 
@@ -446,6 +455,7 @@ struct LibraryView::Impl {
         const auto id = model.items()[index].id;  // the list may be re-read before the dialog ends
         nameWindow = std::make_unique<juce::AlertWindow>("Rename project", problem,
                                                          juce::MessageBoxIconType::NoIcon, &owner);
+        nameWindow->setLookAndFeel(&owner.getLookAndFeel());  // not the process default
         nameWindow->addTextEditor("name", current);
         nameWindow->addButton("Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
         nameWindow->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
@@ -586,9 +596,9 @@ struct LibraryView::Impl {
         const auto alt = juce::ModifierKeys::altModifier;
         if (k == juce::KeyPress('n', cmd, 0)) {
             newProject();
-        } else if (k == juce::KeyPress('o', cmd, 0)) {
+        } else if (k == juce::KeyPress('o', cmd, 0) && !deps.hosted) {
             importFile();
-        } else if (k == juce::KeyPress('k', cmd | shift, 0)) {
+        } else if (k == juce::KeyPress('k', cmd | shift, 0) && !deps.hosted) {
             showConnections(deps.facade, deps.theme, connectionsButton);
         } else if (k == juce::KeyPress('m', cmd | alt, 0)) {
             showMonitor(deps, moreButton);
@@ -651,7 +661,7 @@ void LibraryView::paint(juce::Graphics& g) {
     }
     const auto& theme = impl_->deps.theme;
     g.fillAll(col(theme, "color.surface.base"));
-    const auto frame = screenFrameOf(*this, theme);
+    const auto frame = screenFrameOf(*this, theme, impl_->deps.hosted);
     const auto bar = toJuce(frame.topBar);
     g.setColour(col(theme, "color.text.primary"));
     g.setFont(toFont({theme.number("type.size.2xl"), presentation::FontWeight::semibold}));
@@ -669,8 +679,9 @@ void LibraryView::paint(juce::Graphics& g) {
                    juce::Justification::centred);
         g.setColour(col(theme, "color.text.secondary"));
         g.setFont(toFont({theme.number("type.size.md"), presentation::FontWeight::medium}));
-        g.drawText("Create a surface or import a .midisurface file.", c.x - (w / 2), c.y - row, w,
-                   row, juce::Justification::centred);
+        g.drawText(impl_->deps.hosted ? "Create a surface."
+                                      : "Create a surface or import a .midisurface file.",
+                   c.x - (w / 2), c.y - row, w, row, juce::Justification::centred);
     }
 }
 
@@ -679,7 +690,7 @@ void LibraryView::resized() {
         return;  // Impl's constructor lays out before impl_ is set
     }
     const auto& t = impl_->deps.theme;
-    const auto frame = screenFrameOf(*this, t);
+    const auto frame = screenFrameOf(*this, t, impl_->deps.hosted);
     const auto h = px(t, "component.chrome.stripControlHeight");
     const auto gap = px(t, "space.3");
     auto bar = toJuce(frame.topBar);
@@ -691,13 +702,18 @@ void LibraryView::resized() {
         b.setBounds(bar.removeFromRight(w));
         bar.removeFromRight(gap);
     };
+    const bool hosted = impl_->deps.hosted;
     place(impl_->newButton, fit(impl_->newButton));
-    place(impl_->importButton, fit(impl_->importButton));
+    if (!hosted) {
+        place(impl_->importButton, fit(impl_->importButton));
+    }
     place(impl_->moreButton, h);
     bar.removeFromRight(gap);
-    place(impl_->connectionsButton,
-          std::min(impl_->connectionsButton.bestWidth(),
-                   std::max(0, bar.getWidth() - px(t, "component.chrome.tabMinWidth"))));
+    if (!hosted) {
+        place(impl_->connectionsButton,
+              std::min(impl_->connectionsButton.bestWidth(),
+                       std::max(0, bar.getWidth() - px(t, "component.chrome.tabMinWidth"))));
+    }
 
     auto body = toJuce(frame.body)
                     .withLeft(toJuce(frame.topBar).getX())
@@ -709,7 +725,8 @@ void LibraryView::resized() {
 
     const auto c = toJuce(frame.body).getCentre();
     const auto bw = px(t, "component.chrome.tabMinWidth") + px(t, "space.12");
-    impl_->emptyNewButton.setBounds(c.x - bw - (gap / 2), c.y + gap, bw, h);
+    impl_->emptyNewButton.setBounds(hosted ? c.x - (bw / 2) : c.x - bw - (gap / 2), c.y + gap, bw,
+                                    h);
     impl_->emptyImportButton.setBounds(c.x + (gap / 2), c.y + gap, bw, h);
 }
 

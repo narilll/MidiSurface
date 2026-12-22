@@ -370,6 +370,8 @@ TEST_CASE("plugin: the fallback seeds the built-ins in its own library; a group 
     {
         auto p = fallbackProcessor(s.dir / "own");
         CHECK_FALSE(p->root().librarySharedWithApp());
+        CHECK(p->root().uiDeps().hosted);               // the plug-in's views are the hosted UI
+        CHECK_FALSE(p->root().uiDeps().libraryShared);  // Settings says "not shared"
         CHECK(p->root().guarded() == nullptr);
         const auto listed = p->root().facade().listProjects();
         REQUIRE(listed.ok());
@@ -378,6 +380,7 @@ TEST_CASE("plugin: the fallback seeds the built-ins in its own library; a group 
     {
         auto p = sharedProcessor(s.dir / "group");
         CHECK(p->root().librarySharedWithApp());
+        CHECK(p->root().uiDeps().libraryShared);
         CHECK(p->root().guarded() != nullptr);
         const auto listed = p->root().facade().listProjects();
         REQUIRE(listed.ok());

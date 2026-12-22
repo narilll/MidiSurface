@@ -29,7 +29,7 @@ struct NoticeOverlay::Impl {
     // most toastMaxWidth wide so they stay between the floating panels.
     std::vector<Placed> layout() const {
         std::vector<Placed> out;
-        const auto frame = screenFrameOf(owner, deps.theme);
+        const auto frame = screenFrameOf(owner, deps.theme, deps.hosted);
         const auto bar = toJuce(frame.topBar);
         const auto h = static_cast<int>(deps.theme.number("component.chrome.toastMinHeight"));
         const auto maxW = static_cast<int>(deps.theme.number("component.chrome.toastMaxWidth"));

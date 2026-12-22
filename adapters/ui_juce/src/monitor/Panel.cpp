@@ -54,8 +54,9 @@ class PanelOverlay final : public juce::Component {
 public:
     PanelOverlay(juce::Component& owner, const juce::String& title,
                  std::unique_ptr<juce::Component> content, juce::Rectangle<int> size,
-                 const design::ResolvedTheme& theme)
-        : theme_(theme), size_(size), content_(std::move(content)), watch_(owner, *this) {
+                 const design::ResolvedTheme& theme, bool hosted)
+        : theme_(theme), hosted_(hosted), size_(size), content_(std::move(content)),
+          watch_(owner, *this) {
         setName(title);
         title_.setText(title, juce::dontSendNotification);
         title_.setFont(toFont({theme_.number("type.size.xl"), presentation::FontWeight::semibold}));
@@ -113,7 +114,7 @@ private:
     // The preferred size (content plus header), at most the safe area between the top bar row
     // and the bottom capsule row, centred in it.
     juce::Rectangle<int> sheet() const {
-        const auto f = screenFrameOf(*this, theme_);
+        const auto f = screenFrameOf(*this, theme_, hosted_);
         const auto area = toJuce(f.body)
                               .withTop(juce::roundToInt(f.topBar.y))
                               .withBottom(juce::roundToInt(f.body.bottom()));
@@ -127,6 +128,7 @@ private:
     }
 
     const design::ResolvedTheme& theme_;
+    bool hosted_;
     juce::Rectangle<int> size_;
     juce::Label title_;
     juce::TextButton done_{"DONE"};
@@ -143,6 +145,7 @@ public:
         : juce::DocumentWindow(title, toColour(theme.colour("color.surface.chrome")),
                                juce::DocumentWindow::closeButton),
           watch_(owner, *this) {
+        setLookAndFeel(&owner.getLookAndFeel());  // the owner's look, not the process default
         setUsingNativeTitleBar(true);
         content->setSize(size.getWidth(), size.getHeight());
         setContentOwned(content.release(), true);
@@ -177,26 +180,27 @@ juce::Component* findPanel(juce::Component& owner, const juce::String& title) {
 
 void showSheet(juce::Component& anchor, const juce::String& title,
                std::unique_ptr<juce::Component> content, juce::Rectangle<int> size,
-               const design::ResolvedTheme& theme) {
+               const design::ResolvedTheme& theme, bool hosted) {
     auto* owner = anchor.getTopLevelComponent();
     if (auto* open = findPanel(*owner, title)) {
         open->toFront(true);
         return;
     }
-    new PanelOverlay(*owner, title, std::move(content), size, theme);  // deletes itself
+    new PanelOverlay(*owner, title, std::move(content), size, theme, hosted);  // deletes itself
 }
 
 void showPanel(juce::Component& anchor, const juce::String& title,
                std::unique_ptr<juce::Component> content, juce::Rectangle<int> size,
-               const design::ResolvedTheme& theme) {
+               const design::ResolvedTheme& theme, bool hosted) {
     auto* owner = anchor.getTopLevelComponent();
     if (auto* open = findPanel(*owner, title)) {
         open->toFront(true);
         return;
     }
 #if JUCE_IOS
-    new PanelOverlay(*owner, title, std::move(content), size, theme);  // deletes itself
+    new PanelOverlay(*owner, title, std::move(content), size, theme, hosted);  // deletes itself
 #else
+    static_cast<void>(hosted);  // a window of its own: the insets are the screen's
     new PanelWindow(*owner, title, std::move(content), size, theme);  // deletes itself
 #endif
 }

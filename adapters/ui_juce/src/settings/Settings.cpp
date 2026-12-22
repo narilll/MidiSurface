@@ -172,10 +172,11 @@ constexpr const char* kLicences =
 // About, and the licences page it pushes (Back returns).
 class SettingsView final : public juce::Component {
 public:
-    explicit SettingsView(const UiDeps& deps) : facade_(deps.facade), theme_(deps.theme) {
+    explicit SettingsView(const UiDeps& deps)
+        : facade_(deps.facade), theme_(deps.theme), hosted_(deps.hosted) {
         const auto secondary = toColour(theme_.colour("color.text.secondary"));
         for (auto* l : {&endpointsHeader_, &aboutHeader_, &inLabel_, &outLabel_, &about_,
-                        &performanceHeader_, &tempoLabel_, &tempoValue_}) {
+                        &performanceHeader_, &tempoLabel_, &tempoValue_, &notShared_}) {
             l->setColour(juce::Label::textColourId, secondary);
             addAndMakeVisible(*l);
         }
@@ -203,6 +204,9 @@ public:
         if (auto* app = juce::JUCEApplication::getInstance()) {
             version = app->getApplicationVersion();
         }
+        notShared_.setText(deps.hosted && !deps.libraryShared ? "Library not shared with the app"
+                                                              : "",
+                           juce::dontSendNotification);
         about_.setText("MidiSurface " + version +
                            juce::String::fromUTF8(" \u00b7 project format ") +
                            juce::String(storage::kCurrentSchemaVersion),
@@ -220,6 +224,7 @@ public:
         licences_.setReadOnly(true);
         licences_.setScrollbarsShown(true);
         licences_.setText(kLicences, false);
+        showEndpoints();
         refresh();
         conn_ = facade_.changed.connect([this] {
             if (!inBox_.isPopupActive() && !outBox_.isPopupActive()) {
@@ -244,15 +249,17 @@ public:
             licences_.setBounds(r);
             return;
         }
-        endpointsHeader_.setBounds(r.removeFromTop(header));
-        auto line = [&](juce::Label& l, juce::ComboBox& b) {
-            auto lr = r.removeFromTop(row);
-            l.setBounds(lr.removeFromLeft(row * 2));
-            b.setBounds(lr.withSizeKeepingCentre(lr.getWidth(), input));
-        };
-        line(inLabel_, inBox_);
-        line(outLabel_, outBox_);
-        r.removeFromTop(gap);
+        if (!hosted_) {  // the host does the routing
+            endpointsHeader_.setBounds(r.removeFromTop(header));
+            auto line = [&](juce::Label& l, juce::ComboBox& b) {
+                auto lr = r.removeFromTop(row);
+                l.setBounds(lr.removeFromLeft(row * 2));
+                b.setBounds(lr.withSizeKeepingCentre(lr.getWidth(), input));
+            };
+            line(inLabel_, inBox_);
+            line(outLabel_, outBox_);
+            r.removeFromTop(gap);
+        }
         performanceHeader_.setBounds(r.removeFromTop(header));
         if (haptics_.isVisible()) {
             haptics_.setBounds(r.removeFromTop(row).withSizeKeepingCentre(r.getWidth(), input));
@@ -265,6 +272,9 @@ public:
         r.removeFromTop(gap);
         aboutHeader_.setBounds(r.removeFromTop(header));
         about_.setBounds(r.removeFromTop(row));
+        if (notShared_.getText().isNotEmpty()) {
+            notShared_.setBounds(r.removeFromTop(row));
+        }
         licencesButton_.setBounds(r.removeFromTop(row).withSizeKeepingCentre(r.getWidth(), input));
     }
 
@@ -295,6 +305,14 @@ private:
             box.addItem(selected->name + " (not connected)", pick);
         }
         box.setSelectedId(pick, juce::dontSendNotification);
+    }
+
+    // Hosted: no Input/Output (the host routes); shown again only by the app's own Settings.
+    void showEndpoints(bool licencesOn = false) {
+        for (juce::Component* c : std::initializer_list<juce::Component*>{
+                 &endpointsHeader_, &inLabel_, &outLabel_, &inBox_, &outBox_}) {
+            c->setVisible(!hosted_ && !licencesOn);
+        }
     }
 
     void refresh() {
@@ -329,6 +347,8 @@ private:
             c->setVisible(!on);
         }
         haptics_.setVisible(!on && facade_.hapticsAvailable());
+        showEndpoints(on);
+        notShared_.setVisible(!on && notShared_.getText().isNotEmpty());
         back_.setVisible(on);
         licences_.setVisible(on);
         resized();
@@ -336,6 +356,8 @@ private:
 
     application::AppFacade& facade_;
     const design::ResolvedTheme& theme_;
+    bool hosted_;
+    juce::Label notShared_;
     juce::Label endpointsHeader_, aboutHeader_, inLabel_, outLabel_, about_, performanceHeader_,
         tempoLabel_, tempoValue_;
     juce::ToggleButton haptics_;
@@ -354,7 +376,7 @@ void showSettings(const UiDeps& deps, juce::Component& anchor) {
     // ponytail: token missing, the settings window height (macOS): eleven rows
     const int height = juce::roundToInt(deps.theme.number("component.chrome.rowHeight")) * 11;
     showPanel(anchor, "Settings", std::make_unique<SettingsView>(deps), {0, 0, width, height},
-              deps.theme);
+              deps.theme, deps.hosted);
 }
 
 }  // namespace ms::ui_juce

@@ -360,6 +360,7 @@ private:
             });
             m.addItem(std::move(item));
         }
+        m.setLookAndFeel(&anchor.getLookAndFeel());
         m.showMenuAsync(juce::PopupMenu::Options{}.withTargetComponent(&anchor));
     }
 

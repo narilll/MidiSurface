@@ -129,7 +129,8 @@ midi_host::HostMidiBackend& PluginRoot::backend() { return impl_->backend; }
 const foundation::Clock& PluginRoot::clock() const { return impl_->clock; }
 
 ui_juce::UiDeps PluginRoot::uiDeps() {
-    return {*impl_->facade, impl_->types, impl_->theme, impl_->painters, impl_->clock};
+    return {*impl_->facade, impl_->types, impl_->theme, impl_->painters,
+            impl_->clock,   true,         impl_->shared};
 }
 
 storage::GuardedProjectRepository* PluginRoot::guarded() { return impl_->guarded; }

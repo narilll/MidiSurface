@@ -18,10 +18,10 @@ namespace ms::ui_juce {
 // same-title rule as showPanel.
 void showSheet(juce::Component& anchor, const juce::String& title,
                std::unique_ptr<juce::Component> content, juce::Rectangle<int> size,
-               const design::ResolvedTheme& theme);
+               const design::ResolvedTheme& theme, bool hosted = false);
 
 void showPanel(juce::Component& anchor, const juce::String& title,
                std::unique_ptr<juce::Component> content, juce::Rectangle<int> size,
-               const design::ResolvedTheme& theme);
+               const design::ResolvedTheme& theme, bool hosted = false);
 
 }  // namespace ms::ui_juce

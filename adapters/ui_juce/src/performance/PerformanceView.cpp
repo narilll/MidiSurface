@@ -104,8 +104,15 @@ struct PerformanceView::Impl {
         return std::max(px("component.chrome.stripControlHeight"), 44);
     }
 
+    // The connection capsule; none in a host (the host does the routing).
+    [[nodiscard]] int statusWidth() const {
+        return deps.hosted
+                   ? 0
+                   : linkStatusWidth(deps.theme, statusText ? text(shownStatus) : juce::String{});
+    }
+
     void layout() {
-        const auto frame = screenFrameOf(owner, deps.theme);
+        const auto frame = screenFrameOf(owner, deps.theme, deps.hosted);
         surface = toJuce(frame.surface);
         strip = toJuce(frame.strip);
         stripBottom = strip.getBottom();
@@ -125,9 +132,8 @@ struct PerformanceView::Impl {
         for (int step = 0; step < 3; ++step) {
             compact = step >= 1;
             statusText = step < 2;
-            rightW = linkStatusWidth(deps.theme, statusText ? text(shownStatus) : juce::String{}) +
-                     gap + settingsWidth() + gap + holdWidth("HOLD TO EDIT") + gap +
-                     holdWidth("HOLD FOR PROJECTS");
+            rightW = statusWidth() + (deps.hosted ? 0 : gap) + settingsWidth() + gap +
+                     holdWidth("HOLD TO EDIT") + gap + holdWidth("HOLD FOR PROJECTS");
             if (tabsW + (tabs.empty() ? 0 : gap) + scribbleW + gap + rightW <= strip.getWidth()) {
                 break;
             }
@@ -147,9 +153,10 @@ struct PerformanceView::Impl {
         row.removeFromRight(gap);
         settingsRect = row.removeFromRight(settingsWidth());
         row.removeFromRight(gap);
-        status = row.removeFromRight(
-            linkStatusWidth(deps.theme, statusText ? text(shownStatus) : juce::String{}));
-        row.removeFromRight(gap);
+        status = row.removeFromRight(statusWidth());
+        if (!deps.hosted) {
+            row.removeFromRight(gap);
+        }
         const int sw = std::min(scribbleW, row.getWidth());
         scribbleRect = sw >= px("component.chrome.tabMinWidth")
                            ? row.removeFromLeft(sw).withSizeKeepingCentre(sw, h)
@@ -354,10 +361,13 @@ struct PerformanceView::Impl {
         // Connection status: symbol and short port text (display-only, UX-PERF-17).
         const auto state =
             presentation::linkState(deps.facade.inputStatus(), deps.facade.outputStatus());
-        paintLinkStatus(g, deps.theme, status, presentation::linkColourToken(state),
-                        statusText ? text(shownStatus) : juce::String{},
-                        model.connectionProblem() ? "color.state.warning" : "color.text.secondary",
-                        lamps.out(), lamps.in());
+        if (!deps.hosted) {
+            paintLinkStatus(g, deps.theme, status, presentation::linkColourToken(state),
+                            statusText ? text(shownStatus) : juce::String{},
+                            model.connectionProblem() ? "color.state.warning"
+                                                      : "color.text.secondary",
+                            lamps.out(), lamps.in());
+        }
         paintSettings(g);
         paintHold(g, editRect, Hold::edit, "HOLD TO EDIT");
         paintHold(g, projectsRect, Hold::projects, "HOLD FOR PROJECTS");

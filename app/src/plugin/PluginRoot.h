@@ -39,7 +39,7 @@ public:
     [[nodiscard]] ui_juce::UiDeps uiDeps();
     // The exchange library's repository; null in the fallback (an own, unshared library).
     [[nodiscard]] storage::GuardedProjectRepository* guarded();
-    // false: the fallback; Settings says "Library not shared with the app" (hosted UI, P4).
+    // false: the fallback; Settings says "Library not shared with the app" (UiDeps::libraryShared).
     [[nodiscard]] bool librarySharedWithApp() const;
 
 private:
