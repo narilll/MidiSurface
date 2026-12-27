@@ -252,7 +252,7 @@ TEST_CASE("library: a row carries its meta line, built-in tag and layout thumbna
     c.meta.author = application::kBuiltinAuthor;
     model::Binding b;
     b.source = "value";
-    b.message = model::CcSpec{3, 7};
+    b.message = model::CcSpec{std::uint8_t{3}, 7};
     c.pages[0].controls[0].bindings.push_back(b);  // channel 3; the fader has none
     c.pages[0].controls[0].style.color = "palette.violet";
     auto label = testing::makeControl("l0", "label");

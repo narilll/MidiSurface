@@ -83,10 +83,10 @@ inline model::CcSpec cc(std::uint8_t controller) { return model::CcSpec{{}, cont
          {32, 392, 120, 96}},
         {control("xyPad-1", "xyPad", "XY", {xy, y}), {496, 96, 496, 400}},
         {control("drumPad-1", "drumPad", "Kick",
-                 {binding("value", Direction::out, model::NoteSpec{{}, 36})}),
+                 {binding("value", Direction::out, model::NoteSpec{{}, std::uint8_t{36}})}),
          {496, 528, 232, 200}},
         {control("drumPad-2", "drumPad", "Snare",
-                 {binding("value", Direction::out, model::NoteSpec{{}, 38})}),
+                 {binding("value", Direction::out, model::NoteSpec{{}, std::uint8_t{38}})}),
          {760, 528, 232, 200}},
     };
 

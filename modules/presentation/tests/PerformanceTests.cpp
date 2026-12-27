@@ -261,7 +261,7 @@ TEST_CASE("performance: the scribble strip shows the last touched control and it
     auto project = p.facade.project();
     model::Binding b;
     b.source = "value";
-    b.message = model::CcSpec{2, 25};
+    b.message = model::CcSpec{std::uint8_t{2}, 25};
     project.pages[0].controls[0].bindings.push_back(b);
     project.pages[0].controls[0].name = "Macro 3";
     REQUIRE(p.facade.openProjectFromMemory(project, application::Mode::performance).ok());

@@ -439,9 +439,9 @@ TEST_CASE("editor: binding rows convert both ways", "[unit]") {
     CHECK(pc.value().message ==
           model::BindingTarget{model::ProgramChangeSpec{std::nullopt, std::uint8_t{5}}});
 
-    const auto note =
-        editor::toRow(model::Binding{model::BindingId{"b4"}, "value", model::Direction::out,
-                                     model::NoteSpec{std::nullopt, 36}, std::nullopt});
+    const auto note = editor::toRow(
+        model::Binding{model::BindingId{"b4"}, "value", model::Direction::out,
+                       model::NoteSpec{std::nullopt, std::uint8_t{36}}, std::nullopt});
     CHECK(note == Row{"value", model::Direction::out, "note", 0, 36, 0, 127});
 
     // The keyboard form: no note number, the range is the velocity (DATA_MODEL.md §5.2).
@@ -500,7 +500,7 @@ TEST_CASE("editor: a new binding takes the lowest unused controller or note", "[
     pad.type = "drumPad";
     const auto n = editor::newBinding(p, pad, *types.find("drumPad"));
     CHECK(n.id == model::BindingId{"b1"});
-    CHECK(n.message == model::BindingTarget{model::NoteSpec{std::nullopt, 36}});
+    CHECK(n.message == model::BindingTarget{model::NoteSpec{std::nullopt, std::uint8_t{36}}});
 
     // UX-BIND-03 for a noteEvents control: the keyboard form on the default channel.
     registry::ControlTypeDefinition keyboard;

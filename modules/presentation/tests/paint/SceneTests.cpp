@@ -216,10 +216,10 @@ TEST_CASE("paint: an XY pad prints its axis bindings under the field", "[unit][p
     Control xy = control("xy-1", "xyPad", "Filter");
     Binding x;
     x.source = "x";
-    x.message = CcSpec{2, 31};
+    x.message = CcSpec{std::uint8_t{2}, 31};
     Binding y = x;
     y.source = "y";
-    y.message = CcSpec{2, 32};
+    y.message = CcSpec{std::uint8_t{2}, 32};
     xy.bindings = {x, y};
     const Project p = project({xy}, {{ControlId{"xy-1"}, {0, 0, 240, 258}}});
     Fixture const f;
