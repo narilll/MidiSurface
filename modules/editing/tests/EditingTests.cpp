@@ -304,7 +304,7 @@ TEST_CASE("editing: StorePreset adds, replaces in place, validates", "[unit][edi
     CHECK(StorePresetCommand{"a b", "C", {e}}.apply(p).error().code == "E_PATTERN");
     CHECK(StorePresetCommand{"", "C", {e}}.apply(p).error().code == "E_PATTERN");
     CHECK(StorePresetCommand{"c", "C", {{kKnob, {}}}}.apply(p).error().code == "E_TYPE");
-    CHECK(StorePresetCommand{"c", "C", {e, e}}.apply(p).error().code == "E_DUPLICATE");
+    CHECK(StorePresetCommand{"c", "C", {e, e}}.apply(p).error().code == "E_DUPLICATE_ID");
     p.presets.resize(256);
     CHECK(StorePresetCommand{"new", "N", {e}}.apply(p).error().code == "E_LIMIT");
 }

@@ -173,7 +173,7 @@ foundation::Result<model::Project> StorePresetCommand::apply(const model::Projec
         }
         for (std::size_t j = 0; j < i; ++j) {
             if (values_[j].control == e.control) {
-                return fail("E_DUPLICATE", "control '" + e.control.value() + "' appears twice");
+                return fail("E_DUPLICATE_ID", "control '" + e.control.value() + "' appears twice");
             }
         }
         for (const auto& v : e.values) {

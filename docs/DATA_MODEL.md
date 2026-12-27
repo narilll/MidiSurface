@@ -788,7 +788,7 @@ A preset is a named snapshot of control values stored in the project (REQ-DATA-0
 |---|---|---|---|---|
 | `id` | id | yes | unique among presets | Preset identity. |
 | `name` | string | yes | 1–100 chars | Shown in the preset list. |
-| `values` | object | yes | keys: control ids of the project (`E_REF_CONTROL`); values: objects mapping a source name to a number 0–1, at least one entry (S) | Channel values `v` per control. |
+| `values` | object | yes | keys: control ids of the project (`E_REF_CONTROL`); values: objects mapping a source name to a number 0–1, at least one entry (S) | Stored channel positions per control (before `invert`, see below). |
 
 Rules:
 
@@ -797,7 +797,7 @@ Rules:
 - A `binary` channel's value is exactly 0 or 1 (`E_PRESET_VALUE`). Preset values are `double`; the app writes them with a fraction (`0.0`, `1.0`), and a file may write `0` or `1`.
 - Storing a preset writes the current values of all continuous persistent channels of all controls (`Engine::snapshot`); toggle buttons are left out by owner decision for now (FAST_TRACK debts); the editor may remove entries afterwards.
 - Preset values are the stored channel positions, before `invert` (as the engine's value store holds them), not the post-invert `v`; turning `invert` on later mirrors a recalled scene.
-- Deleting a control (or its page) removes its preset entries (`model::withoutControl`, `DeletePageCommand`). Presets are written by `StorePresetCommand` and `DeletePresetCommand` (`editing`); `Engine::recall` applies a preset and `Engine::snapshot` captures the values to store. `StorePresetCommand` rejects an id outside `^[A-Za-z0-9_-]{1,64}$` (`E_PATTERN`), an entry without channels (`E_TYPE`) and a control listed twice (`E_DUPLICATE`).
+- Deleting a control (or its page) removes its preset entries (`model::withoutControl`, `DeletePageCommand`). Presets are written by `StorePresetCommand` and `DeletePresetCommand` (`editing`); `Engine::recall` applies a preset and `Engine::snapshot` captures the values to store. `StorePresetCommand` rejects an id outside `^[A-Za-z0-9_-]{1,64}$` (`E_PATTERN`), an entry without channels (`E_TYPE`) and a control listed twice (`E_DUPLICATE_ID`).
 
 ```json
 "presets": [
