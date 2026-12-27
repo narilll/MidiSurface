@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright MidiSurface contributors
-//
 // Bitwig Studio controller script for MidiSurface's built-in "Live Set" template.
 // The CC map is derived from modules/application/src/LiveSetTemplate.cpp (kChannel = 2).
 loadAPI(18);
@@ -23,7 +20,7 @@ const CC = {
     crossfader: 41,
     volume: 42, pan: 50, sendA: 70, sendB: 78, mute: 86, solo: 94, arm: 102, // 8 tracks each
 };
-// User controls, in this order: Bitwig shows them as "MidiSurface User 1..7" (right-click -> Learn).
+// User controls, in this order: Bitwig shows them under these labels (learn: see README).
 const USER = [["FX Reverb", CC.fx], ["FX Delay", CC.fx + 1], ["FX Repeat", CC.fx + 2], ["FX Filter", CC.fx + 3],
     ["Filter X", CC.filterX], ["Filter Y", CC.filterY], ["Cue", CC.cue]];
 // ---------------------------------------------------------------------------------------------
@@ -37,19 +34,24 @@ function send(cc, v) {
     lastSent[cc] = v;
     host.getMidiOutPort(0).sendMidi(STATUS, cc, v);
 }
-// Bind one CC. `param` is a ranged value (linear 0..127 <-> 0..1) or, with `bool`, a boolean value.
+// Bind one CC. `param` is a ranged value (linear 0..127 <-> 0..1).
 function bindRanged(cc, param, centre) {
     handlers[cc] = v => { lastSent[cc] = v; param.value().set(centre && v === 64 ? 0.5 : v / 127); };
     param.value().addValueObserver(128, v => send(cc, v));
 }
-function bindBool(cc, value) {
-    handlers[cc] = v => { lastSent[cc] = v; value.set(v > 0); };
-    value.addValueObserver(on => send(cc, on ? 127 : 0));
+// With `exists` (the track's existence), a strip without a track stays at 0.
+function bindBool(cc, value, exists) {
+    let here = true;
+    handlers[cc] = v => {
+        if (here) { lastSent[cc] = v; value.set(v > 0); } else { lastSent[cc] = undefined; send(cc, 0); }
+    };
+    value.addValueObserver(on => send(cc, here && on ? 127 : 0));
+    if (exists) exists.addValueObserver(on => { here = on; if (!on) send(cc, 0); });
 }
-// A momentary button: acts on press only. Optional boolean `state` drives its light.
-function bindPress(cc, action, state) {
+// A momentary button: acts on press only.
+// ponytail: no light on momentary buttons (feedback is dropped while touched and would swallow the next press, MIDI_SPEC 9.1).
+function bindPress(cc, action) {
     handlers[cc] = v => { if (v > 0) action(); };
-    if (state) state.addValueObserver(on => send(cc, on ? 127 : 0));
 }
 
 // Ableton Live's Volume fader: the dB a 7-bit CC value 0..127 shows, with CC = v * 127 and v the
@@ -117,15 +119,17 @@ function bindVolume(cc, param) {
 
 function init() {
     const transport = host.createTransport();
-    bindPress(CC.play, () => transport.playAction().invoke(), transport.isPlaying());
+    bindPress(CC.play, () => transport.playAction().invoke());
     bindPress(CC.stop, () => transport.stopAction().invoke());
-    bindPress(CC.rec, () => transport.recordAction().invoke(), transport.isArrangerRecordEnabled());
+    bindPress(CC.rec, () => transport.recordAction().invoke());
     bindBool(CC.overdub, transport.isClipLauncherOverdubEnabled());
     bindBool(CC.loop, transport.isArrangerLoopEnabled());
     bindBool(CC.metronome, transport.isMetronomeEnabled());
     bindPress(CC.tap, () => transport.tapTempoAction().invoke());
+    // ponytail: -1 via increaseTempo(-1, 647) is outside the documented [0..range-1]; tempo().incRaw(-1) if it misbehaves.
     bindPress(CC.tempoDown, () => transport.increaseTempo(-1, 647)); // tempo range 20..666 BPM
     bindPress(CC.tempoUp, () => transport.increaseTempo(1, 647));
+    // ponytail: linear, no centre snap (the template's reset sends CC 64 = 0.504); snap like pan if it matters.
     bindRanged(CC.crossfader, transport.crossfade());
 
     // Macros 1-8: remote controls (page of 8) of the selected device.
@@ -137,16 +141,16 @@ function init() {
     }
 
     // Tracks page: the first 8 tracks (no bank scrolling).
-    const tracks = host.createTrackBank(8, 2, 0);
+    const tracks = host.createMainTrackBank(8, 2, 0);
     for (let i = 0; i < 8; i++) {
         const t = tracks.getItemAt(i);
         bindVolume(CC.volume + i, t.volume());
         bindRanged(CC.pan + i, t.pan(), true);
         bindRanged(CC.sendA + i, t.sendBank().getItemAt(0));
         bindRanged(CC.sendB + i, t.sendBank().getItemAt(1));
-        bindBool(CC.mute + i, t.mute());
-        bindBool(CC.solo + i, t.solo());
-        bindBool(CC.arm + i, t.arm());
+        bindBool(CC.mute + i, t.mute(), t.exists());
+        bindBool(CC.solo + i, t.solo(), t.exists());
+        bindBool(CC.arm + i, t.arm(), t.exists());
     }
     const fxTracks = host.createEffectTrackBank(2, 0, 0);
     bindVolume(CC.returnA, fxTracks.getItemAt(0).volume());
