@@ -716,14 +716,22 @@ TEST_CASE("plugin: the cache follows a save that moved the base, without a facad
     REQUIRE(f.execute(editing::RenameProjectCommand("Edited")).ok());
     pump(100);  // the cache is rebuilt from the edit, still on the old base
     REQUIRE(f.saveNow());
-    pump(100);  // the next tick sees the new base
     const auto file = exchangeProjects(s.dir) / (id + ".midisurface");
     std::ifstream in(file, std::ios::binary);
     std::stringstream bytes;
     bytes << in.rdbuf();
-    const auto blob = cachedBlob(*p);
+    const auto saved = storage::fnv1a64(bytes.str());
+    // a later tick sees the new base; wait for it up to 3 s (sanitizer runners tick slowly)
+    std::string blob;
+    for (int waited = 0; waited < 3000; waited += 50) {
+        pump(50);
+        blob = cachedBlob(*p);
+        if (blob.size() > 24 && blobBase(blob) == saved) {
+            break;
+        }
+    }
     REQUIRE(blob.size() > 24);
-    CHECK(blobBase(blob) == storage::fnv1a64(bytes.str()));
+    CHECK(blobBase(blob) == saved);
 }
 
 TEST_CASE("plugin: a kept blob gives way when a project is opened from the library",
