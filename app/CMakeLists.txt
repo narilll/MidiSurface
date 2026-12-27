@@ -1,14 +1,14 @@
 # Composition root and the GUI application target (ARCHITECTURE.md §5.19, §15.0).
 # JUCE comes once, from the static library ms_juce (§6.3); this folder compiles none of its modules.
 
-# The one place of the bundle identifier. PROVISIONAL: the owner confirms it before gate G1
-# (PLATFORM_SUPPORT.md §2). Overridable for a personal device build (the ios-device preset passes
+# The one place of the bundle identifier. FINAL once released: AltStore identifies the app by it
+# (owner decision 2026-12-27). Overridable for a personal device build (the ios-device preset passes
 # $env{MS_BUNDLE_ID}; empty means the default).
-set(MS_BUNDLE_ID "org.midisurface.app" CACHE STRING "Bundle identifier of the MidiSurface app")
+set(MS_BUNDLE_ID "io.github.narilll.midisurface" CACHE STRING "Bundle identifier of the MidiSurface app")
 if(MS_BUNDLE_ID STREQUAL "")
-    set(MS_BUNDLE_ID "org.midisurface.app" CACHE STRING "Bundle identifier of the MidiSurface app" FORCE)
+    set(MS_BUNDLE_ID "io.github.narilll.midisurface" CACHE STRING "Bundle identifier of the MidiSurface app" FORCE)
 endif()
-set(MS_APP_VERSION "0.0.1")
+set(MS_APP_VERSION "0.1.0")
 
 # The bundled typefaces (ADR-20, SIL OFL 1.1; licences beside them): BinaryData target ms_fonts,
 # header <MsFonts.h>, linked privately by `app` (matrix row). Generated code: no clang-tidy.
