@@ -734,7 +734,7 @@ Values are sent only by gestures and by preset recall; no lifecycle event re-sen
 | Return to foreground | — | — | no | `Router::refresh()`, 3 s target (REQ-NFR-004) |
 | Endpoint disappears | note states of bindings on that port set off without sending; trigger pulses end | discarded | — | `Missing` |
 | Endpoint reconnects | — | — | no | `lastRaw` reset (§12.3 step 4) |
-| Preset recall (`V1`) | — | — | covered channels sent as gestures (`ValueOrigin::preset`, dedup applies) | touched channels are skipped: neither applied nor sent (FB-12) |
+| Preset recall (`V1`) | — | — | covered channels sent as gestures (`ValueOrigin::preset`, dedup applies) | touched channels are skipped: neither applied nor sent (FB-12). The sceneMorph crossfader calls it with the mix of two scenes once per frame in which it moved; its own channel is learnable like a fader's and is no part of a scene |
 
 Cancel output per type is §8.2 and §8.3: momentary buttons and pads go to 0, keyboard keys send note off, trigger pulses end. A `note` binding whose source returns to 0 sends note off by §6.1, whatever its `range`.
 

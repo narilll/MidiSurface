@@ -627,7 +627,13 @@ Pointer: mouse-down and mouse-up as touch. No drag behaviour, no wheel, no reset
 |---|---|
 | Drag on the track | The crossfader moves like an absolute horizontal fader (Shift: relative and fine; ⌥-click resets to the default 0). The thumb follows the finger along the track between the "A" and "B" labels. |
 | Wheel or scroll | Moves the crossfader like a fader's (sensitivity 1). |
-| Touch in the slot row or on a label | Does not move the crossfader; a drag that began there stays ignored when it enters the track. Slot taps are routed by the UI to the facade (`controls::sceneSlotAt`). |
+| Touch on a label | Does not move the crossfader; a drag that began there stays ignored when it enters the track. |
+| Tap an empty slot (Play mode) | Stores the current values of the whole project as scene k (`preset-k`, named "Scene k"); one undo step; a haptic tick where haptics are on. |
+| Tap a filled slot | Assigns it to the crossfader side farther from the thumb: thumb at 0.5 or more sets A, below sets B. Nothing is sent until the crossfader moves. |
+| Long-press a filled slot (`motion.duration.longPress`) | Popup menu "Overwrite" (stores the current values into the slot) or "Delete" (removes the scene; an A or B pointing at it counts as empty). A long-press on an empty slot does nothing. |
+| Crossfader moved (touch, wheel or learned MIDI) | When A and B both hold scenes, every channel present in both is set to the mix `A + (B - A) t`, once per display frame and only when the crossfader moved. Channels in one scene only and held controls are left alone. |
+| Touch in the slot row | Never reaches the engine: the control is not touched, the crossfader does not move, and a drag that began there stays in the slot row. The view hit-tests with `controls::sceneSlotAt` and calls `AppFacade::sceneTap` / `sceneStore` / `sceneDelete`. |
+| Edit Mode | The slots are not interactive; the control is selected and moved like any other. |
 
 Geometry: `controls::sceneMorphLayout`, `sceneSlotRect`, `sceneSlotAt` (`SceneGeometry.h`). Look: DESIGN_SYSTEM.md §11.7c.
 

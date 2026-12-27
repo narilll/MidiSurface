@@ -330,8 +330,8 @@ The plan implements vertical and horizontal fader as one control type with an or
 | REQ-DATA-006 | A project shall contain its layout variants and placements. | MVP | §11 | unit |
 | REQ-DATA-007 | A project shall contain its bindings. | MVP | §11 | unit |
 | REQ-DATA-008 | A project shall contain its visual settings. | MVP | §11 | unit |
-| REQ-DATA-009 | The user shall be able to store the current control values as a named preset in the project, and rename and delete presets. | V1 | §11 | unit |
-| REQ-DATA-010 | The user shall be able to recall a preset, setting the stored values on all controls it covers. | V1 | §11 | unit + integration |
+| REQ-DATA-009 | The user shall be able to store the current control values as a named preset in the project, and rename and delete presets. (Fast track: store, overwrite and delete through a sceneMorph control; rename is not offered.) | V1 | §11 | unit |
+| REQ-DATA-010 | The user shall be able to recall a preset, setting the stored values on all controls it covers. (Fast track: the sceneMorph crossfader recalls the mix of two scenes.) | V1 | §11 | unit + integration |
 | REQ-DATA-011 | A project shall contain its MIDI routing configuration as logical port declarations. | MVP | §11, derived (K4) | unit |
 | REQ-DATA-012 | The app shall provide a project library that lists, creates, opens, renames and deletes projects. | MVP | §11, derived (K11) | unit + device |
 | REQ-DATA-013 | The app shall store projects in local device storage. | MVP | §11 | integration |
