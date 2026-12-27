@@ -139,7 +139,7 @@ void perform(Builder& b) {
     for (int i = 0; i < 9; ++i) {
         const std::string_view name = kTransport[i];  // states that stay on: toggle
         b.button(kTransport[i], kTransport[i], 14 + i, {24 + (i * 109), 40, 104, 72}, kColour[i],
-                 name == "Overdub" || name == "Loop" || name == "Metronome");
+                 name == "Rec" || name == "Overdub" || name == "Loop" || name == "Metronome");
     }
     b.legend("Macros", {24, 128, 488, 24});
     for (int i = 0; i < 8; ++i) {

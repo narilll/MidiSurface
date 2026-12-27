@@ -50,7 +50,13 @@ obs(/getItemAt\(2\)\.volume\(\)\.value\(\)$/)(Math.round(0.7937 * 16383));
 has("host.getMidiOutPort(0).sendMidi(177,44,108)");
 assert(Math.abs(ctx.ccToVolume(108) - 0.7937) < 1e-3);
 for (let cc = 0; cc < 128; cc++) assert.equal(ctx.volumeToCc(ctx.ccToVolume(cc)), cc, `round trip CC ${cc}`);
-assert(!Object.keys(observers).some(k => /isPlaying|isArrangerRecordEnabled/.test(k)), "momentary Play/Rec have no light");
+assert(!Object.keys(observers).some(k => /isPlaying/.test(k)), "momentary Play has no light");
+midiCb(B1, 16, 127);
+has("host.createTransport().isArrangerRecordEnabled().set(true)");   // Rec toggle: 127 enables
+midiCb(B1, 16, 0);
+has("host.createTransport().isArrangerRecordEnabled().set(false)");  // 0 disables
+obs(/isArrangerRecordEnabled\(\)$/)(true);
+has("host.getMidiOutPort(0).sendMidi(177,16,127)");                 // state change sends CC 16
 obs(/getItemAt\(4\)\.exists\(\)$/)(false);
 has("host.getMidiOutPort(0).sendMidi(177,106,0)");  // strip 5 has no track: arm stays 0 (the mock keeps the last observer per path)
 obs(/getControl\(6\)\.value\(\)$/)(10);     // Cue

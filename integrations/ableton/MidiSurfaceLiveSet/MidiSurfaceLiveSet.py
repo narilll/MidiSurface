@@ -32,7 +32,6 @@ class MidiSurfaceLiveSet(ControlSurface):
             # duplicate filter swallow the next press (MIDI_SPEC 9.1). Value listeners only.
             s = self.song()
             actions = {PLAY: s.start_playing, STOP: s.stop_playing, TAP: s.tap_tempo,
-                       REC: lambda: setattr(s, "record_mode", not s.record_mode),  # arrangement
                        TEMPO_DN: self._tempo(-1.0), TEMPO_UP: self._tempo(1.0)}
             for cc, act in actions.items():
                 button(cc).add_value_listener(lambda v, f=act: v > 0 and f())
@@ -55,7 +54,8 @@ class MidiSurfaceLiveSet(ControlSurface):
 
             # The template's toggles send 127 / 0 as *state*, so the framework's press-toggles
             # would desync: set the state directly, and echo it back from update_display().
-            self._states = {OVERDUB: (lambda: s.overdub, lambda v: setattr(s, "overdub", v)),
+            self._states = {REC: (lambda: s.record_mode, lambda v: setattr(s, "record_mode", v)),  # arrangement
+                            OVERDUB: (lambda: s.overdub, lambda v: setattr(s, "overdub", v)),
                             LOOP: (lambda: s.loop, lambda v: setattr(s, "loop", v)),
                             METRONOME: (lambda: s.metronome, lambda v: setattr(s, "metronome", v))}
             for i in range(8):

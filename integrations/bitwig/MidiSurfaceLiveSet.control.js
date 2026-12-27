@@ -121,7 +121,7 @@ function init() {
     const transport = host.createTransport();
     bindPress(CC.play, () => transport.play());
     bindPress(CC.stop, () => transport.stop());
-    bindPress(CC.rec, () => transport.record());
+    bindBool(CC.rec, transport.isArrangerRecordEnabled());
     bindBool(CC.overdub, transport.isClipLauncherOverdubEnabled());
     bindBool(CC.loop, transport.isArrangerLoopEnabled());
     bindBool(CC.metronome, transport.isMetronomeEnabled());

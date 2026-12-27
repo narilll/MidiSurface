@@ -568,7 +568,7 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
             if (c.type == "button") {
                 const bool toggle = c.name.starts_with("Mute ") || c.name.starts_with("Solo ") ||
                                     c.name.starts_with("Arm ") || c.name == "Loop" ||
-                                    c.name == "Metronome" || c.name == "Overdub";
+                                    c.name == "Metronome" || c.name == "Overdub" || c.name == "Rec";
                 CHECK(std::get<std::string>(*c.props.find("behavior")) ==
                       (toggle ? "toggle" : "momentary"));
                 toggles += toggle ? 1 : 0;
@@ -579,7 +579,7 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
             }
         }
     }
-    CHECK(toggles == 27);
+    CHECK(toggles == 28);
     // Function colours (Night Desk U1) and the de-duplicated Tracks page (U6).
     std::map<std::string, const model::Control*> named;
     for (const auto& page : project.pages) {

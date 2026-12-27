@@ -46,4 +46,7 @@ assert not got & {31, 32, 33, 34, 35, 36, 1}
 t = MagicMock(); t.mute = True; inst._song.visible_tracks = [t]
 inst.update_display()
 assert (0xB1, 86, 127) in inst.sent and (0xB1, 87, 0) in inst.sent
+inst._song.record_mode = True; inst._cache.clear(); inst.update_display()
+assert (0xB1, 16, 127) in inst.sent  # Rec echoes record_mode
+rec = [c for c in made if c[-1] == 16][0]; assert rec[0] is False, "Rec is a non-momentary button"
 print("selfcheck OK: %d elements, %d CCs, echo OK" % (len(made), len(got)))

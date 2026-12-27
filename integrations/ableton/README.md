@@ -14,8 +14,8 @@ The template uses MIDI channel 2 (`kChannel = 2`, 1-based; MIDI_SPEC: wire nibbl
 ## Mapping (CC on channel 2)
 | Template | CC | Live |
 |---|---|---|
-| Play, Stop, Rec, Tap | 14, 15, 16, 20 | start, stop, arrangement record, tap tempo (no light feedback: MidiSurface's duplicate filter would swallow the next press) |
-| Overdub, Loop, Metronome (toggles) | 17, 18, 19 | `song.overdub`, `song.loop`, `song.metronome` (lit) |
+| Play, Stop, Tap | 14, 15, 20 | start, stop, tap tempo (no light feedback: MidiSurface's duplicate filter would swallow the next press) |
+| Rec, Overdub, Loop, Metronome (toggles) | 16, 17, 18, 19 | `song.record_mode` (arrangement record), `song.overdub`, `song.loop`, `song.metronome` (lit) |
 | Tempo −/+ | 21, 22 | tempo ∓1 BPM (20–999) |
 | Macro 1–8 | 23–30 | first 8 parameters of the selected device (blue hand) |
 | Return A / B | 37, 38 | return tracks 1 / 2 volume |
