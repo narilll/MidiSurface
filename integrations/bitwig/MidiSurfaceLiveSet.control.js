@@ -119,13 +119,13 @@ function bindVolume(cc, param) {
 
 function init() {
     const transport = host.createTransport();
-    bindPress(CC.play, () => transport.playAction().invoke());
-    bindPress(CC.stop, () => transport.stopAction().invoke());
-    bindPress(CC.rec, () => transport.recordAction().invoke());
+    bindPress(CC.play, () => transport.play());
+    bindPress(CC.stop, () => transport.stop());
+    bindPress(CC.rec, () => transport.record());
     bindBool(CC.overdub, transport.isClipLauncherOverdubEnabled());
     bindBool(CC.loop, transport.isArrangerLoopEnabled());
     bindBool(CC.metronome, transport.isMetronomeEnabled());
-    bindPress(CC.tap, () => transport.tapTempoAction().invoke());
+    bindPress(CC.tap, () => transport.tapTempo());
     // ponytail: -1 via increaseTempo(-1, 647) is outside the documented [0..range-1]; tempo().incRaw(-1) if it misbehaves.
     bindPress(CC.tempoDown, () => transport.increaseTempo(-1, 647)); // tempo range 20..666 BPM
     bindPress(CC.tempoUp, () => transport.increaseTempo(1, 647));

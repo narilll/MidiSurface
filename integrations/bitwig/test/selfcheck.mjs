@@ -5,10 +5,12 @@ import fs from "node:fs";
 import vm from "node:vm";
 
 const calls = [], observers = {};
-let midiCb;
+let midiCb, initDone = false;
 const node = path => new Proxy(function () {}, {
     get: (_, prop) => node(path + "." + String(prop)),
     apply: (_, __, args) => {
+        // Bitwig only allows creating objects during init(); the real host throws afterwards.
+        if (initDone && /(^|\.)(create\w*|\w*Action|getItemAt|getParameter|getControl|sendBank)$/.test(path)) throw new Error(`called after init(): ${path}`);
         const plain = args.filter(a => typeof a !== "function");
         const fn = args.find(a => typeof a === "function");
         if (path.endsWith(".addValueObserver")) observers[path.slice(0, -".addValueObserver".length)] = fn;
@@ -21,6 +23,7 @@ const node = path => new Proxy(function () {}, {
 const ctx = vm.createContext({ host: node("host"), loadAPI() {} });
 vm.runInContext(fs.readFileSync(new URL("../MidiSurfaceLiveSet.control.js", import.meta.url), "utf8"), ctx);
 ctx.init();
+initDone = true;
 const has = s => assert(calls.includes(s), `missing call: ${s}`);
 const obs = re => { const k = Object.keys(observers).find(k => re.test(k)); assert(k, `no observer ${re}`); return observers[k]; };
 const B1 = 0xB1; // channel 2
@@ -40,7 +43,7 @@ midiCb(0xB0, 42, 0);                       // wrong channel ignored
 assert(!calls.includes("host.createMainTrackBank(8,2,0).getItemAt(0).volume().value().set(0)"));
 has("host.getMidiInPort(0).createNoteInput(MidiSurface Play,81????,91????,E1????,B101??)");
 midiCb(B1, 14, 127);
-has("host.createTransport().playAction().invoke()");
+has("host.createTransport().play()");
 
 // feedback
 obs(/getItemAt\(2\)\.volume\(\)\.value\(\)$/)(Math.round(0.7937 * 16383));
