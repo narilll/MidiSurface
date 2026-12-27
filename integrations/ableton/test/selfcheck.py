@@ -26,7 +26,6 @@ for mod, attrs in {"ControlSurface": {"ControlSurface": ControlSurface},
                    "SliderElement": {"SliderElement": element},
                    "InputControlElement": {"MIDI_CC_TYPE": "cc"},
                    "MixerComponent": {"MixerComponent": lambda *a, **k: MagicMock()},
-                   "TransportComponent": {"TransportComponent": lambda *a, **k: MagicMock()},
                    "DeviceComponent": {"DeviceComponent": lambda *a, **k: MagicMock()}}.items():
     m = types.ModuleType("_Framework." + mod); m.__dict__.update(attrs)
     sys.modules["_Framework." + mod] = m

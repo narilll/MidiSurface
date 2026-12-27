@@ -1,4 +1,3 @@
-# Copyright MidiSurface contributors. Licensed under the Apache License, Version 2.0.
 # Ableton Live MIDI Remote Script for MidiSurface's built-in "Live Set" template.
 # Source of truth: modules/application/src/LiveSetTemplate.cpp (kChannel = 2 -> wire status 0xB1).
 # UNVERIFIED against a running Live (none was available); see README.md.
@@ -8,7 +7,6 @@ from _Framework.DeviceComponent import DeviceComponent
 from _Framework.InputControlElement import MIDI_CC_TYPE
 from _Framework.MixerComponent import MixerComponent
 from _Framework.SliderElement import SliderElement
-from _Framework.TransportComponent import TransportComponent
 
 CH = 1                      # 0-based channel 2 (MIDI_SPEC: wire nibble = channel - 1)
 STATUS_CC = 0xB0 | CH
@@ -33,13 +31,14 @@ class MidiSurfaceLiveSet(ControlSurface):
             slider = lambda cc: SliderElement(MIDI_CC_TYPE, CH, cc)
             button = lambda cc, momentary=True: ButtonElement(momentary, MIDI_CC_TYPE, CH, cc)
 
-            transport = TransportComponent()
-            transport.set_play_button(button(PLAY))
-            transport.set_stop_button(button(STOP))
-            transport.set_record_button(button(REC))          # arrangement record
-            transport.set_tap_tempo_button(button(TAP))
-            for cc, delta in ((TEMPO_DN, -1.0), (TEMPO_UP, 1.0)):
-                button(cc).add_value_listener(self._tempo(delta))
+            # Momentary buttons never get light feedback: a lit 127 would make MidiSurface's
+            # duplicate filter swallow the next press (MIDI_SPEC 9.1). Value listeners only.
+            s = self.song()
+            actions = {PLAY: s.start_playing, STOP: s.stop_playing, TAP: s.tap_tempo,
+                       REC: lambda: setattr(s, "record_mode", not s.record_mode),  # arrangement
+                       TEMPO_DN: self._tempo(-1.0), TEMPO_UP: self._tempo(1.0)}
+            for cc, act in actions.items():
+                button(cc).add_value_listener(lambda v, f=act: v > 0 and f())
 
             mixer = MixerComponent(8, 2)
             for i in range(8):
@@ -59,7 +58,6 @@ class MidiSurfaceLiveSet(ControlSurface):
 
             # The template's toggles send 127 / 0 as *state*, so the framework's press-toggles
             # would desync: set the state directly, and echo it back from update_display().
-            s = self.song()
             self._states = {OVERDUB: (lambda: s.overdub, lambda v: setattr(s, "overdub", v)),
                             LOOP: (lambda: s.loop, lambda v: setattr(s, "loop", v)),
                             METRONOME: (lambda: s.metronome, lambda v: setattr(s, "metronome", v))}
@@ -67,18 +65,17 @@ class MidiSurfaceLiveSet(ControlSurface):
                 for base, attr in ((MUTE, "mute"), (SOLO, "solo"), (ARM, "arm")):
                     self._states[base + i] = (self._track_get(i, attr), self._track_set(i, attr))
             for cc, (_, setter) in self._states.items():
-                button(cc, False).add_value_listener(lambda v, f=setter: f(v > 0))
+                button(cc, False).add_value_listener(lambda v, f=setter, cc=cc: (f(v > 0), self._cache.pop(cc, None)))
 
     def _tempo(self, delta):
-        def on(value):
-            if value > 0:
-                self.song().tempo = min(999.0, max(20.0, self.song().tempo + delta))
-        return on
+        return lambda: setattr(self.song(), "tempo",
+                               min(999.0, max(20.0, self.song().tempo + delta)))
 
     def _track_get(self, i, attr):
         def get():
             tracks = self.song().visible_tracks
-            return i < len(tracks) and bool(getattr(tracks[i], attr, False))
+            return (i < len(tracks) and (attr != "arm" or tracks[i].can_be_armed)
+                    and bool(getattr(tracks[i], attr)))
         return get
 
     def _track_set(self, i, attr):
@@ -87,6 +84,10 @@ class MidiSurfaceLiveSet(ControlSurface):
             if i < len(tracks) and (attr != "arm" or tracks[i].can_be_armed):
                 setattr(tracks[i], attr, on)
         return put
+
+    def refresh_state(self):
+        self._cache.clear()
+        super().refresh_state()
 
     def update_display(self):  # ~every 100 ms: echo state buttons that changed in Live
         super().update_display()

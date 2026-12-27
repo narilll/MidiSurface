@@ -1,11 +1,11 @@
 # MidiSurface Live Set → Ableton Live (MIDI Remote Script)
 
 Drives Live from MidiSurface's built-in **Live Set** template (pages Perform / Tracks / Play), with value feedback.
-**Unverified:** Live is not installed on the dev machine; the script is written against the documented `_Framework` (Live 11/12, Python 3) and only checked with a stub (`python3 integrations/ableton/test/selfcheck.py`). Expect a first-run fix or two.
+**Unverified:** Live is not installed on the dev machine; the script is written against the `_Framework` (Live 11/12, Python 3) and only checked with a stub (`python3 integrations/ableton/test/selfcheck.py`). Expect a first-run fix or two.
 
 ## Install
 1. Copy the `MidiSurfaceLiveSet` folder into `~/Music/Ableton/User Library/Remote Scripts/`; restart Live.
-2. Settings → Link, Tempo & MIDI → Control Surface: **MidiSurfaceLiveSet**; Input and Output: the MidiSurface port.
+2. Settings (Live 11: Preferences) → Link, Tempo & MIDI → Control Surface: **MidiSurfaceLiveSet**; Input and Output: the MidiSurface port.
 3. On that input port turn **Track** on (Play page notes → armed track) and **Remote** on (needed for Cmd-M mapping below).
 
 ## Channel
@@ -14,7 +14,7 @@ The template uses MIDI channel 2 (`kChannel = 2`, 1-based; MIDI_SPEC: wire nibbl
 ## Mapping (CC on channel 2)
 | Template | CC | Live |
 |---|---|---|
-| Play, Stop, Rec, Tap | 14, 15, 16, 20 | start, stop, arrangement record, tap tempo (lit) |
+| Play, Stop, Rec, Tap | 14, 15, 16, 20 | start, stop, arrangement record, tap tempo (no light feedback: MidiSurface's duplicate filter would swallow the next press) |
 | Overdub, Loop, Metronome (toggles) | 17, 18, 19 | `song.overdub`, `song.loop`, `song.metronome` (lit) |
 | Tempo −/+ | 21, 22 | tempo ∓1 BPM (20–999) |
 | Macro 1–8 | 23–30 | first 8 parameters of the selected device (blue hand) |
@@ -30,4 +30,7 @@ The template uses MIDI channel 2 (`kChannel = 2`, 1-based; MIDI_SPEC: wire nibbl
 - Volume: the template's dB readout uses Live's curve (CC 108 ≈ 0 dB), so linear CC → Live's own mapping matches.
 - No track bank scrolling (the template has no bank buttons): always tracks 1–8.
 - Toggle state is polled every ~100 ms (`update_display`), so lit state lags slightly; faders/knobs get framework feedback.
-- Unverified: the `device_selection_follows_track_selection` argument, MIDI forwarding of elements created in `component_guard`, feedback timing, and Live 12 differences.
+- Direct state setting ignores Live's exclusive-solo / exclusive-arm preferences (the framework's own strips honour them).
+- Unmapped CC 31–36 (FX, Filter XY) also reach the armed track's instrument when Track input is on.
+- API names (`DeviceComponent` kwarg, prehear/crossfader setters, `component_guard` forwarding) were checked against decompiled Live 11/12 `_Framework`, not run.
+- Unverified: first load in Live, reading `arm` on group tracks (guarded by `can_be_armed`), feedback timing.

@@ -1,4 +1,3 @@
-# Copyright MidiSurface contributors. Licensed under the Apache License, Version 2.0.
 from .MidiSurfaceLiveSet import MidiSurfaceLiveSet
 
 
