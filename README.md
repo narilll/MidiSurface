@@ -4,9 +4,9 @@ MidiSurface is an open-source, standalone universal MIDI controller. The user bu
 
 ## Status
 
-The specification is complete as Draft 1. No application code exists yet. Development starts with Stage 0, the foundation and proof of concept with measurable gates G1–G7, as described in [`docs/ROADMAP.md`](docs/ROADMAP.md). "MidiSurface" is a working name.
+The specification is complete as Draft 1 and the app is built on top of it: a macOS and iPadOS app with the library, editor, performance mode, built-in MIDI Mixer and Live Set projects and an AUv3 plug-in. Progress is tracked in [`docs/BACKLOG.md`](docs/BACKLOG.md) and [`docs/FAST_TRACK.md`](docs/FAST_TRACK.md); the roadmap is in [`docs/ROADMAP.md`](docs/ROADMAP.md). To use the app, start with the [user guide](docs/USER_GUIDE.md). "MidiSurface" is a working name.
 
-## What it will do
+## What it does (specified scope)
 
 - Edit Mode: add, move, resize and group controls on a grid, multi-select, copy, undo/redo, an inspector and a binding editor (`MVP`); align and distribute (`V1`).
 - Performance Mode: the surface only, multitouch, one-tap page switching and a deliberate exit gesture (`MVP`).
@@ -17,7 +17,7 @@ The specification is complete as Draft 1. No application code exists yet. Develo
 
 ## What it will not do
 
-- No custom desktop bridge or companion app, no DAW-specific integrations, no Max for Live devices, no VST/AU plug-ins.
+- No custom desktop bridge or companion app, no Max for Live devices, no VST plug-ins. DAW support is limited to the controller scripts in `integrations/`; the AUv3 MIDI plug-in on iPadOS is the only plug-in format.
 - No audio processing or streaming.
 - No cloud backend, mandatory registration or user accounts, marketplace or subscriptions.
 - No automatic retrieval of parameter names from a DAW.
@@ -39,6 +39,7 @@ The architecture is ports and adapters: dependencies point inward, and the build
 
 | Document | Contents |
 |---|---|
+| [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | How to use the app, with screenshots |
 | [`docs/PRD.md`](docs/PRD.md) | Product requirements, release definitions, out of scope |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Technology verdict, modules, dependency rules, ports |
 | [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) | Project file format, validation, versioning, in-memory types |
