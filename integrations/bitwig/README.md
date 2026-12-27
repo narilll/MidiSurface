@@ -28,7 +28,7 @@ Bitwig has no natural target for these. They appear as user controls labelled "F
 
 ## Limitations
 - **No bank scrolling:** the Tracks page is fixed on the first 8 tracks (the template has no bank buttons).
-- **dB readout:** the template's faders show dB on Ableton Live's curve (CC 108 = 0 dB). The script maps CC linearly to Bitwig's normalised volume, so MidiSurface's dB text does not match Bitwig's. Upgrade path: a CC → Bitwig-volume curve table measured by the owner.
+- **Volume curve:** track volume, Return A/B and Master follow Live's dB curve (CC 108 = 0 dB), assuming Bitwig's amplitude is 2·v³ (v = normalised value), fitted to one measurement (0 dB showed +1.8 dB with a linear map). Upgrade path: measure more points in Bitwig.
 - **Overdub** is the clip-launcher overdub toggle, not arranger overdub.
 - Pan: CC 64 snaps to centre; other values map linearly.
 - Stop has no light (Bitwig has no matching state).

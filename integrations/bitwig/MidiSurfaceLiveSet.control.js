@@ -52,6 +52,69 @@ function bindPress(cc, action, state) {
     if (state) state.addValueObserver(on => send(cc, on ? 127 : 0));
 }
 
+// Ableton Live's Volume fader: the dB a 7-bit CC value 0..127 shows, with CC = v * 127 and v the
+// device parameter value 0..1 (v >= 0.4 is linear, dB = (v - 0.85) * 40; below it the curve bends).
+// Data: github.com/2slabs/gain-stage, references/live-fader-curve.tsv (MIT licence, measured
+// in Live 12.4 beta), sampled at v = CC / 127; see docs/LICENSING.md. The CC -> v step is an
+// inference (FAST_TRACK.md debts). Index 0 is -inf.
+//
+// MIT License
+//
+// Copyright (c) 2026 2SLABS, LLC
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+// (Copied from kLiveVolumeDb in LiveVolumeCurve.h: CC 0..127 -> dB.)
+const LIVE_VOLUME_DB = [
+    -Infinity,
+    -67.05, -64.53, -62.40, -60.61, -59.15, -57.67, -56.23, -54.84, -53.48, -52.12,
+    -50.77, -49.46, -48.20, -46.96, -45.71, -44.50, -43.32, -42.17, -41.05, -39.93,
+    -38.85, -37.79, -36.77, -35.76, -34.77, -33.81, -32.88, -31.98, -31.10, -30.23,
+    -29.40, -28.59, -27.81, -27.05, -26.31, -25.61, -24.92, -24.26, -23.63, -23.01,
+    -22.43, -21.87, -21.33, -20.82, -20.34, -19.87, -19.44, -19.02, -18.64, -18.27,
+    -17.94, -17.62, -17.31, -16.99, -16.68, -16.36, -16.05, -15.73, -15.42, -15.10,
+    -14.79, -14.47, -14.16, -13.84, -13.53, -13.21, -12.90, -12.58, -12.27, -11.95,
+    -11.64, -11.32, -11.01, -10.69, -10.38, -10.06, -9.75, -9.43, -9.12, -8.80,
+    -8.49, -8.17, -7.86, -7.54, -7.23, -6.91, -6.60, -6.28, -5.97, -5.65,
+    -5.34, -5.02, -4.71, -4.39, -4.08, -3.76, -3.45, -3.13, -2.82, -2.50,
+    -2.19, -1.87, -1.56, -1.24, -0.93, -0.61, -0.30, 0.02, 0.33, 0.65,
+    0.96, 1.28, 1.59, 1.91, 2.22, 2.54, 2.85, 3.17, 3.48, 3.80,
+    4.11, 4.43, 4.74, 5.06, 5.37, 5.69, 6.00,
+];
+// ponytail: Bitwig volume amplitude is assumed to be 2*v^3 (v normalised 0..1), fitted to ONE owner
+// measurement (CC 108 = 0 dB showed +1.8 dB with a linear map). Upgrade: measure more points.
+function ccToVolume(cc) {
+    if (cc <= 0) return 0;
+    return Math.min(1, Math.cbrt(Math.pow(10, LIVE_VOLUME_DB[cc] / 20) / 2));
+}
+function volumeToCc(v) {
+    if (v <= 0) return 0;
+    const db = 20 * Math.log10(2 * v * v * v);
+    let best = 0;
+    for (let i = 1; i < 128; i++) if (Math.abs(LIVE_VOLUME_DB[i] - db) < Math.abs(LIVE_VOLUME_DB[best] - db)) best = i;
+    return best;
+}
+// Volume faders (tracks, returns, master) follow Live's dB curve instead of a linear map.
+function bindVolume(cc, param) {
+    handlers[cc] = v => { lastSent[cc] = v; param.value().set(ccToVolume(v)); };
+    param.value().addValueObserver(16384, n => send(cc, volumeToCc(n / 16383)));
+}
+
 function init() {
     const transport = host.createTransport();
     bindPress(CC.play, () => transport.playAction().invoke(), transport.isPlaying());
@@ -77,7 +140,7 @@ function init() {
     const tracks = host.createTrackBank(8, 2, 0);
     for (let i = 0; i < 8; i++) {
         const t = tracks.getItemAt(i);
-        bindRanged(CC.volume + i, t.volume());
+        bindVolume(CC.volume + i, t.volume());
         bindRanged(CC.pan + i, t.pan(), true);
         bindRanged(CC.sendA + i, t.sendBank().getItemAt(0));
         bindRanged(CC.sendB + i, t.sendBank().getItemAt(1));
@@ -86,9 +149,9 @@ function init() {
         bindBool(CC.arm + i, t.arm());
     }
     const fxTracks = host.createEffectTrackBank(2, 0, 0);
-    bindRanged(CC.returnA, fxTracks.getItemAt(0).volume());
-    bindRanged(CC.returnB, fxTracks.getItemAt(1).volume());
-    bindRanged(CC.master, host.createMasterTrack(0).volume());
+    bindVolume(CC.returnA, fxTracks.getItemAt(0).volume());
+    bindVolume(CC.returnB, fxTracks.getItemAt(1).volume());
+    bindVolume(CC.master, host.createMasterTrack(0).volume());
 
     // FX buttons, Filter XY, Cue: user controls, mapped by the owner in Bitwig.
     const user = host.createUserControls(USER.length);
