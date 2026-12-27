@@ -6,7 +6,7 @@ How to use MidiSurface. It is task-oriented and short; the exact rules and gestu
 
 MidiSurface is a standalone MIDI controller for iPadOS and macOS. You play ready-made surfaces (knobs, faders, buttons, keyboard, drum pads) or build your own in a visual editor, and it sends and receives MIDI in both directions. It needs no companion app, account or cloud.
 
-- **iPad / iPhone:** install through AltStore, see [README, "Install on iPhone/iPad (AltStore)"](../README.md#install-on-iphoneipad-altstore). In short: iOS/iPadOS 16 or later, turn on Developer Mode, add the source `https://github.com/narilll/MidiSurface/releases/latest/download/source.json` in AltStore and install MidiSurface; with a free Apple ID the app expires after 7 days and AltStore refreshes it while AltServer is on the same Wi-Fi.
+- **iPad / iPhone:** install through AltStore or SideStore, see [README, "Install on iPhone/iPad (AltStore or SideStore)"](../README.md#install-on-iphoneipad-altstore-or-sidestore). In short: iOS/iPadOS 16 or later, turn on Developer Mode, add the source `https://github.com/narilll/MidiSurface/releases/latest/download/source.json` in AltStore and install MidiSurface; with a free Apple ID the app expires after 7 days and AltStore refreshes it while AltServer is on the same Wi-Fi. SideStore needs a computer only for its first install and refreshes on the device.
 - **Developers (Xcode):** `cmake --preset ios-device` (or `macos-debug` for the Mac app) and build; see [TESTING.md](TESTING.md) §11 for the commands.
 
 ## 2. The project library

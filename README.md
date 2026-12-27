@@ -70,7 +70,7 @@ Projects are single JSON files. The schema is [`docs/schema/project.schema.json`
 
 The open questions are in [`docs/RISKS.md`](docs/RISKS.md); the licensing ones are questions 2 to 4: written confirmation of the JUCE terms for a public repository (not obtained), the JUCE tier, and outside contributions ([`docs/LICENSING.md`](docs/LICENSING.md)).
 
-## Install on iPhone/iPad (AltStore)
+## Install on iPhone/iPad (AltStore or SideStore)
 
 Free, no developer account of yours needed beyond a normal Apple ID. Needs iOS/iPadOS 16 or later.
 
@@ -79,6 +79,8 @@ Free, no developer account of yours needed beyond a normal Apple ID. Needs iOS/i
 3. In AltStore open Sources → `+` and add `https://github.com/narilll/MidiSurface/releases/latest/download/source.json`. Install MidiSurface from there.
 4. Apps signed with a free Apple ID expire after 7 days. AltStore refreshes them in the background while AltServer runs on the same Wi-Fi; refresh by hand in AltStore if the app stops opening. A free Apple ID allows 3 active sideloaded apps and 10 App IDs per 7 days; MidiSurface takes one active app and 2 App IDs (the app and its plug-in). AltStore itself also takes an active-app slot.
 5. The AUv3 MIDI plug-in comes with the app. If you installed MidiSurface with Xcode before, delete that copy first: two copies register the same plug-in twice.
+
+**Without a computer running all the time: SideStore.** SideStore is a fork of AltStore that signs and refreshes apps on the device itself. You need a computer once, for the initial install and its pairing file ([official guide](https://docs.sidestore.io/docs/installation/prerequisites)); after an iOS update or reset the pairing file may need replacing, again with a computer. Refreshing needs SideStore's on-device VPN (WireGuard, LocalDevVPN or StosVPN) switched on. Then add the same source as in step 3 and install MidiSurface. The 7-day expiry and the free Apple ID limits of step 4 still apply.
 
 The binary includes JUCE, used under the JUCE 9 End User Licence Agreement. Apache-2.0 covers MidiSurface's own source only and grants no rights to JUCE. The notices are in Settings → Open-source licences.
 
