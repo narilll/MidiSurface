@@ -1,16 +1,20 @@
 #!/bin/sh
 # tools/release_altstore.sh: builds the AltStore IPA and its source.json into dist/ (docs/LICENSING.md §5,
-# README "Releasing"). Publishes nothing: it prints the `gh release create` command for the owner.
+# README "Releasing"). Refuses a dirty tree; the printed command tags the built commit. Publishes nothing: it prints the `gh release create` command for the owner.
 # ponytail: rewrites source.json with the one latest version; no version history.
 set -eu
-cd "$(dirname "$0")/.."
+ROOT=$(CDPATH= cd -P -- "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+[ -z "$(git status --porcelain)" ] || { echo "working tree not clean: commit first (the tag must match the binary)" >&2; exit 1; }
+SHA_HEAD=$(git rev-parse HEAD)
 REPO=narilll/MidiSurface
 B=build/ios-altstore
-cmake -S . -B $B -G Xcode -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
-    -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO -DMS_BUNDLE_ID= -DBUILD_TESTING=OFF > /dev/null 2>&1
+mkdir -p $B
+cmake -S . -B $B -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
+    -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO -DMS_BUNDLE_ID= -DBUILD_TESTING=OFF > $B/configure.log 2>&1 || { tail -30 $B/configure.log; exit 1; }
 cmake --build $B --config Release --target MidiSurface -j8 > $B/build.log 2>&1 || { tail -30 $B/build.log; exit 1; }
 
-rm -rf dist && mkdir -p dist/Payload
+rm -rf "$ROOT/dist" && mkdir -p dist/Payload
 APP=dist/Payload/MidiSurface.app
 cp -R $B/app/MidiSurface_artefacts/Release/MidiSurface.app dist/Payload/
 [ -d $APP/PlugIns/MidiSurface.appex ] || { echo "appex missing from PlugIns/" >&2; exit 1; }
@@ -53,4 +57,4 @@ json.dump({
 PY
 echo "IPA: $IPA ($(stat -f%z $IPA) bytes)"
 echo "Publish (owner only):"
-echo "  gh release create v$V $IPA dist/source.json dist/AppIcon.png --repo $REPO --title 'MidiSurface $V' --notes 'Install through AltStore, see the README. The binary includes JUCE, used under the JUCE 9 EULA; Apache-2.0 covers MidiSurface source only and grants no rights to JUCE.'"
+echo "  gh release create v$V --target $SHA_HEAD $IPA dist/source.json dist/AppIcon.png --repo $REPO --title 'MidiSurface $V' --notes 'Install through AltStore, see the README. The binary includes JUCE, used under the JUCE 9 EULA; Apache-2.0 covers MidiSurface source only and grants no rights to JUCE.'"

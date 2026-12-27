@@ -30,10 +30,10 @@ Versions are the submodule tags of `external/README.md`; the licence is read fro
 | JUCE | 9.0.7 | Dual: AGPLv3 or the JUCE 9 End User Licence Agreement. This project uses the JUCE EULA (free Starter tier), not AGPLv3 (ADR-18). | `external/JUCE/LICENSE.md` | the adapters and `app` only |
 | Catch2 | v3.16.1 | Boost Software License 1.0 | `external/Catch2/LICENSE.txt` | test targets only |
 | nlohmann/json | v3.12.0 | MIT | `external/nlohmann_json/LICENSE.MIT` | `ms_storage` only |
-| Barlow Semi Condensed (Medium, SemiBold; fonts) | google/fonts `ofl/barlowsemicondensed`, main | SIL Open Font License 1.1 | `app/resources/fonts/OFL-BarlowSemiCondensed.txt` | `app` (BinaryData `ms_fonts`, ADR-20); notice in Settings → Licences |
-| JetBrains Mono (Medium, Bold; fonts) | v2.304 | SIL Open Font License 1.1 | `app/resources/fonts/OFL-JetBrainsMono.txt` | `app` (BinaryData `ms_fonts`, ADR-20); notice in Settings → Licences |
-| libwebp (inside JUCE) | as bundled in JUCE 9.0.7 | BSD-3-Clause | `external/JUCE/modules/juce_graphics/image_formats/libwebp/COPYING` | binaries via `adapters/ui_juce` (JUCE); notice in Settings → Licences |
-| HarfBuzz (inside JUCE) | as bundled | Old MIT | `external/JUCE/modules/juce_graphics/fonts/harfbuzz/COPYING` | same |
+| Barlow Semi Condensed (Medium, SemiBold; fonts) | google/fonts `ofl/barlowsemicondensed`, main | SIL Open Font License 1.1 | `app/resources/fonts/OFL-BarlowSemiCondensed.txt` | `app` (BinaryData `ms_fonts`, ADR-20); notice in Settings → Open-source licences |
+| JetBrains Mono (Medium, Bold; fonts) | v2.304 | SIL Open Font License 1.1 | `app/resources/fonts/OFL-JetBrainsMono.txt` | `app` (BinaryData `ms_fonts`, ADR-20); notice in Settings → Open-source licences |
+| libwebp (inside JUCE) | as bundled in JUCE 9.0.7 | BSD-3-Clause | `external/JUCE/modules/juce_graphics/image_formats/libwebp/COPYING` | binaries via `adapters/ui_juce` (JUCE); notice in Settings → Open-source licences |
+| HarfBuzz (inside JUCE) | as bundled | Old MIT (JUCE SPDX: MIT-Modern-Variant) | `external/JUCE/modules/juce_graphics/fonts/harfbuzz/COPYING` | same |
 | SheenBidi (inside JUCE) | as bundled | Apache-2.0 | `external/JUCE/modules/juce_graphics/unicode/sheenbidi/LICENSE` | same |
 | LunaSVG, PlutoVG (inside JUCE) | as bundled | MIT | `external/JUCE/modules/juce_graphics/drawables/lunasvg/LICENSE`, `.../plutovg/LICENSE` | same |
 | IJG libjpeg (inside JUCE) | release 10 | IJG licence (needs the "based in part on the work of the Independent JPEG Group" statement) | `external/JUCE/modules/juce_graphics/image_formats/jpglib/README` | same |
@@ -48,7 +48,7 @@ The JUCE-bundled rows are the libraries found by `nm` on the iOS Release binarie
 | Ableton Live Volume fader curve, 128 dB values (CC 0–127) | github.com/2slabs/gain-stage, `references/live-fader-curve.tsv` (measured in Live 12.4 beta) | MIT | `modules/presentation/include/ms/presentation/paint/LiveVolumeCurve.h` |
 | Ableton Live Volume fader curve, 128 dB values (CC 0–127), copied into the Bitwig script | github.com/2slabs/gain-stage, `references/live-fader-curve.tsv` (measured in Live 12.4 beta) | MIT | `integrations/bitwig/MidiSurfaceLiveSet.control.js` |
 
-The curve data's MIT notice (copyright 2026 2SLABS, LLC, and the permission text) is reproduced in the header of `LiveVolumeCurve.h`, above the table in the Bitwig script, and in Settings → Licences.
+The curve data's MIT notice (copyright 2026 2SLABS, LLC, and the permission text) is reproduced in the header of `LiveVolumeCurve.h`, above the table in the Bitwig script, and in Settings → Open-source licences.
 
 The JUCE licence file points to an SPDX inventory of the third-party software inside JUCE (`external/JUCE/JUCE.spdx.json`). It has not been reviewed for this document (`Unverified`).
 
@@ -91,6 +91,6 @@ Before each release (REQ-DEV-010) re-read: the JUCE EULA and the JUCE tier again
 
 Release record (binary releases through AltStore, `tools/release_altstore.sh`):
 
-| Version | Date | JUCE EULA re-read (clause 1.2.1 changed 2026-12-10), revenue inside the Starter cap | JUCE seat holder recorded (clause 1.8) | Notices in Settings → Licences complete |
+| Version | Date | JUCE EULA re-read (clause 1.2.1 changed 2026-12-10), revenue inside the Starter cap | JUCE seat holder recorded (clause 1.8) | Notices in Settings → Open-source licences complete |
 |---|---|---|---|---|
 | 0.1.0 | to be filled by owner at release | to be filled by owner at release | to be filled by owner at release | yes (JUCE-bundled libraries added 2026-12-27) |

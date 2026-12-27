@@ -308,7 +308,7 @@ Each entry names the brief §12 module it implements; together they record the m
 - **Purpose:** Apple APIs JUCE does not cover (REQ-CONN-003, REQ-CONN-005, REQ-CONN-008, REQ-ARCH-022).
 - **Responsibilities:** `NetworkMidiSession` via `MIDINetworkSession`; `BluetoothPeripheral` (V1) via `CABTMIDILocalPeripheralViewController`; on Apple platforms the four routing ports straight over CoreMIDI, because JUCE 9 leaves every endpoint of a multi-group UMP device (the network session among them) out of its `MidiInput`/`MidiOutput` lists (device finding 2026-12-21).
 - **Must not:** use JUCE; contain logic beyond API translation.
-- **Types:** `AppleNetworkMidiSession`, `AppleHaptics`, `AppleBluetoothPeripheral`, `CoreMidiBackend`, `FileExchangeLock` (`flock` on a lock file in the exchange folder; `LOCK_NB` retried 100 × 10 ms, then an error; a `.mm` file on purpose: a `.cpp` makes the target multi-language and the Xcode generator then drops `-fobjc-arc`).
+- **Types:** `AppleNetworkMidiSession`, `AppleHaptics`, `AppleBluetoothPeripheral`, `CoreMidiBackend`, `resolveAppGroup` (`AppGroup.h`: the App Group id of the process: the compiled `MS_APP_GROUP_ID`, or the `<id>.<TEAM>` entry of the Info.plist array `ALTAppGroups` when AltStore re-signed the app), `FileExchangeLock` (`flock` on a lock file in the exchange folder; `LOCK_NB` retried 100 × 10 ms, then an error; a `.mm` file on purpose: a `.cpp` makes the target multi-language and the Xcode generator then drops `-fobjc-arc`).
 - **Depends on:** foundation, routing, application, storage; Apple system frameworks (CoreMIDI, CoreAudioKit, UIKit/AppKit) through Objective-C++ `.mm` files.
 - **Brief §12:** Platform Abstraction, Transport Adapters.
 - **Tests:** contract suites `contract.NetworkMidiSession`, `contract.BluetoothPeripheral` where automatable on macOS; device scenarios otherwise (REQ-QUAL-011).
@@ -1009,7 +1009,7 @@ cmake/                 helper functions (ModuleMatrix.cmake, MsModule.cmake, war
 modules/<name>/        pure C++20 modules: CMakeLists.txt, include/ms/<name>/, src/, tests/ (tests/doubles/)
 adapters/<name>/       midi_juce, midi_host, platform_apple, ui_juce (same inner layout)
 app/                   composition root (module `app`, library `ms_app`) and the GUI application target `MidiSurface`; `main` and the application class are in app/main/
-                       the AUv3 plug-in target `MidiSurfacePlugin` (`juce_add_plugin`, format AUv3, no Standalone) is embedded in the GUI app on iOS through `XCODE_EMBED_APP_EXTENSIONS`; its classes live in app/src/plugin/ (inside `ms_app`), app/plugin/ holds only `PluginMain.cpp`; both targets carry the App Group entitlement (`MS_APP_GROUP_ID`, `group.<MS_BUNDLE_ID>`)
+                       the AUv3 plug-in target `MidiSurfacePlugin` (`juce_add_plugin`, format AUv3, no Standalone) is embedded in the GUI app on iOS through `XCODE_EMBED_APP_EXTENSIONS`; its classes live in app/src/plugin/ (inside `ms_app`), app/plugin/ holds only `PluginMain.cpp`; both targets carry the App Group entitlement (`MS_APP_GROUP_ID`, `group.<MS_BUNDLE_ID>`; at run time `platform_apple::resolveAppGroup` takes the `ALTAppGroups` entry AltStore wrote, else this id)
 tests/                 cross-module suites: contract/, integration/, architecture/, golden/, smoke/
 tools/                 developer scripts (coverage report) and two tool targets:
   gate_bench/          device-side gate application `gate_bench` (gates G2, G3, G4, G5, G7)

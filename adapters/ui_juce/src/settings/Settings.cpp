@@ -13,7 +13,8 @@ namespace {
 
 // Bundled components and their notices (docs/LICENSING.md §3; Catch2 is test-only, not shipped;
 // the two OFL fonts are ADR-20; the JUCE-bundled libraries at the end are the ones found in the
-// iOS Release binary, texts copied from external/JUCE/modules).
+// iOS Release binary, texts copied from external/JUCE/modules; "(c)" for the copyright sign, libpng
+// v2 licence only).
 constexpr const char* kLicences =
     "MidiSurface\n"
     "Copyright the MidiSurface authors. Licensed under the Apache License, Version 2.0.\n"

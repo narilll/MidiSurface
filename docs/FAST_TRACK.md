@@ -484,6 +484,6 @@ P4 hosted UI
 
 ## AltStore release (fast3)
 
-- Public channel: AltStore Classic, IPA and `source.json` as GitHub Release assets (`tools/release_altstore.sh`, README "Releasing"); owner decision 2026-12-27. Public bundle ID `io.github.narilll.midisurface` (the owner's Xcode builds still override it with `MS_BUNDLE_ID`), version 0.1.0. AltStore renames the App Group; `platform_apple::resolveAppGroup` reads it from `ALTAppGroups` (checked on a device only: DT hand-off after the first AltStore install).
+- Public channel: AltStore Classic, IPA and `source.json` as GitHub Release assets (`tools/release_altstore.sh`, README "Releasing"); owner decision 2026-12-27. Public bundle ID `io.github.narilll.midisurface` (the owner's Xcode builds still override it with `MS_BUNDLE_ID`), version 0.1.0. AltStore renames the App Group; `platform_apple::resolveAppGroup` reads it from `ALTAppGroups` (checked on a device only: `docs/device-tests/2026-12-27-ipad-altstore.md`, after the first AltStore install).
 - Unverified: AltStore accepting the release-asset URL as a source (a redirect to `objects.githubusercontent.com`), and the appex's bundle ID `io.github.narilll.midisurface.midisurfaceAUv3` (JUCE derives it) after AltStore's re-sign.
 - Debt: `source.json` holds only the latest version; no CI release workflow.

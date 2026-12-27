@@ -73,17 +73,17 @@ The open questions are in [`docs/RISKS.md`](docs/RISKS.md); the licensing ones a
 
 Free, no developer account of yours needed beyond a normal Apple ID. Needs iOS/iPadOS 16 or later.
 
-1. Install [AltStore Classic](https://altstore.io) on the device: install AltServer on a Mac or Windows PC, plug in the device, and follow the AltStore instructions.
+1. Install AltStore Classic on the device: [official guide for macOS](https://faq.altstore.io/altstore-classic/how-to-install-altstore-macos) (AltServer on a Mac or Windows PC, plug in the device, Wi-Fi sync, trust the profile).
 2. On iOS/iPadOS 16 and later, turn on Developer Mode: Settings → Privacy & Security → Developer Mode (the device restarts).
 3. In AltStore open Sources → `+` and add `https://github.com/narilll/MidiSurface/releases/latest/download/source.json`. Install MidiSurface from there.
-4. Apps signed with a free Apple ID expire after 7 days. AltStore refreshes them in the background while AltServer runs on the same Wi-Fi; refresh by hand in AltStore if the app stops opening. A free account allows 3 active sideloaded apps (AltStore counts as one) and MidiSurface takes one of them.
+4. Apps signed with a free Apple ID expire after 7 days. AltStore refreshes them in the background while AltServer runs on the same Wi-Fi; refresh by hand in AltStore if the app stops opening. A free Apple ID allows 3 active sideloaded apps and 10 App IDs per 7 days; MidiSurface takes one active app and 2 App IDs (the app and its plug-in). AltStore itself also takes an active-app slot.
 5. The AUv3 MIDI plug-in comes with the app. If you installed MidiSurface with Xcode before, delete that copy first: two copies register the same plug-in twice.
 
 The binary includes JUCE, used under the JUCE 9 End User Licence Agreement. Apache-2.0 covers MidiSurface's own source only and grants no rights to JUCE. The notices are in Settings → Open-source licences.
 
 ## Releasing (owner)
 
-Run `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer tools/release_altstore.sh`. It builds the iOS Release app with signing off, ad-hoc signs the appex and the app with their entitlements, and writes `dist/MidiSurface-<version>.ipa`, `dist/source.json` and `dist/AppIcon.png` (`dist/` is git-ignored). It publishes nothing: it prints the `gh release create` command, which you run yourself. Before it, bump `MS_APP_VERSION` in `app/CMakeLists.txt` and fill the release record in `docs/LICENSING.md` §5. The bundle ID `io.github.narilll.midisurface` must never change after the first release.
+Run `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer tools/release_altstore.sh`. It builds the iOS Release app with signing off, ad-hoc signs the appex and the app with their entitlements, and writes `dist/MidiSurface-<version>.ipa`, `dist/source.json` and `dist/AppIcon.png` (`dist/` is git-ignored). It publishes nothing: it prints the `gh release create` command, which you run yourself. Merge to `main` first and run it from a clean tree: it refuses uncommitted changes and prints `gh release create v<version> --target <commit>`, so the tag points at the exact commit the binary was built from. Before it, bump `MS_APP_VERSION` in `app/CMakeLists.txt` and fill the release record in `docs/LICENSING.md` §5. The bundle ID `io.github.narilll.midisurface` must never change after the first release.
 
 ## DAW scripts
 

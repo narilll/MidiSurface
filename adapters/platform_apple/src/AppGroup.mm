@@ -7,7 +7,7 @@ namespace ms::platform_apple {
 std::string resolveAppGroup(const std::string& compiled,
                             const std::vector<std::string>& altAppGroups) {
     for (const auto& g : altAppGroups) {
-        if (g.rfind(compiled, 0) == 0) {
+        if (g == compiled || g.rfind(compiled + ".", 0) == 0) {
             return g;
         }
     }
