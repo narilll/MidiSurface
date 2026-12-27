@@ -32,6 +32,14 @@ Versions are the submodule tags of `external/README.md`; the licence is read fro
 | nlohmann/json | v3.12.0 | MIT | `external/nlohmann_json/LICENSE.MIT` | `ms_storage` only |
 | Barlow Semi Condensed (Medium, SemiBold; fonts) | google/fonts `ofl/barlowsemicondensed`, main | SIL Open Font License 1.1 | `app/resources/fonts/OFL-BarlowSemiCondensed.txt` | `app` (BinaryData `ms_fonts`, ADR-20); notice in Settings → Licences |
 | JetBrains Mono (Medium, Bold; fonts) | v2.304 | SIL Open Font License 1.1 | `app/resources/fonts/OFL-JetBrainsMono.txt` | `app` (BinaryData `ms_fonts`, ADR-20); notice in Settings → Licences |
+| libwebp (inside JUCE) | as bundled in JUCE 9.0.7 | BSD-3-Clause | `external/JUCE/modules/juce_graphics/image_formats/libwebp/COPYING` | binaries via `adapters/ui_juce` (JUCE); notice in Settings → Licences |
+| HarfBuzz (inside JUCE) | as bundled | Old MIT | `external/JUCE/modules/juce_graphics/fonts/harfbuzz/COPYING` | same |
+| SheenBidi (inside JUCE) | as bundled | Apache-2.0 | `external/JUCE/modules/juce_graphics/unicode/sheenbidi/LICENSE` | same |
+| LunaSVG, PlutoVG (inside JUCE) | as bundled | MIT | `external/JUCE/modules/juce_graphics/drawables/lunasvg/LICENSE`, `.../plutovg/LICENSE` | same |
+| IJG libjpeg (inside JUCE) | release 10 | IJG licence (needs the "based in part on the work of the Independent JPEG Group" statement) | `external/JUCE/modules/juce_graphics/image_formats/jpglib/README` | same |
+| libpng, zlib (inside JUCE) | 1.6.58, as bundled | PNG Reference Library License v2, Zlib | `.../pnglib/LICENSE`, `external/JUCE/modules/juce_core/zip/zlib/LICENSE` | same |
+
+The JUCE-bundled rows are the libraries found by `nm` on the iOS Release binaries of the AltStore build (2026-12-27); FLAC, Ogg, Vorbis, Opus, VST3, LV2 and AudioUnitSDK are absent. Re-run the check at each release (§5). The PATENTS file of libwebp is not reproduced.
 
 ### Third-party data
 
@@ -80,3 +88,9 @@ Apple Developer Program (`Documented`, `PLATFORM_SUPPORT.md` §7; `RISKS.md` RIS
 ## 5. Re-check before each release
 
 Before each release (REQ-DEV-010) re-read: the JUCE EULA and the JUCE tier against revenue and donations (`RISKS.md` RISK-04); the Apple Developer Program terms and their rules on copyleft; the licence file of every dependency in §3 at its pinned tag; whether the JUCE confirmation of §2 (or its replacement route) has been settled; and that the app carries the nlohmann/json MIT notice and keeps JUCE copyright notices (JUCE clause 2.9, `PLATFORM_SUPPORT.md` §8.2). Record the date and result in the release record (`TESTING.md` §15.1, T-160).
+
+Release record (binary releases through AltStore, `tools/release_altstore.sh`):
+
+| Version | Date | JUCE EULA re-read (clause 1.2.1 changed 2026-12-10), revenue inside the Starter cap | JUCE seat holder recorded (clause 1.8) | Notices in Settings → Licences complete |
+|---|---|---|---|---|
+| 0.1.0 | to be filled by owner at release | to be filled by owner at release | to be filled by owner at release | yes (JUCE-bundled libraries added 2026-12-27) |
