@@ -71,7 +71,7 @@ The open questions are in [`docs/RISKS.md`](docs/RISKS.md); the licensing ones a
 
 ## DAW scripts
 
-`integrations/ableton` holds an (unverified) Ableton Live MIDI Remote Script for the built-in Live Set template.
+Scripts for the built-in Live Set template: [`integrations/bitwig`](integrations/bitwig/README.md) (Bitwig Studio controller script) and `integrations/ableton` (Ableton Live MIDI Remote Script, unverified).
 
 ## Licence
 

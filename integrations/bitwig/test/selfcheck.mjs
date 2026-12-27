@@ -1,0 +1,52 @@
+// Run: node integrations/bitwig/test/selfcheck.mjs
+// Loads the script against a recording mock of Bitwig's `host` and checks inbound and feedback MIDI.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const calls = [], observers = {};
+let midiCb;
+const node = path => new Proxy(function () {}, {
+    get: (_, prop) => node(path + "." + String(prop)),
+    apply: (_, __, args) => {
+        const plain = args.filter(a => typeof a !== "function");
+        const fn = args.find(a => typeof a === "function");
+        if (path.endsWith(".addValueObserver")) observers[path.slice(0, -".addValueObserver".length)] = fn;
+        if (path.endsWith(".setMidiCallback")) midiCb = fn;
+        const call = `${path}(${plain.join(",")})`;
+        calls.push(call);
+        return node(call);
+    },
+});
+const ctx = vm.createContext({ host: node("host"), loadAPI() {} });
+vm.runInContext(fs.readFileSync(new URL("../MidiSurfaceLiveSet.control.js", import.meta.url), "utf8"), ctx);
+ctx.init();
+const has = s => assert(calls.includes(s), `missing call: ${s}`);
+const obs = re => { const k = Object.keys(observers).find(k => re.test(k)); assert(k, `no observer ${re}`); return observers[k]; };
+const B1 = 0xB1; // channel 2
+
+// inbound
+midiCb(B1, 42, 127);                       // track 1 volume
+has("host.createTrackBank(8,2,0).getItemAt(0).volume().value().set(1)");
+midiCb(B1, 86, 127);                       // track 1 mute
+has("host.createTrackBank(8,2,0).getItemAt(0).mute().set(true)");
+midiCb(B1, 23, 0);                         // macro 1
+has("host.createCursorTrack(0,0).createCursorDevice().createCursorRemoteControlsPage(8).getParameter(0).value().set(0)");
+midiCb(B1, 22, 127);                       // tempo +
+has("host.createTransport().increaseTempo(1,647)");
+midiCb(B1, 33, 127);                       // FX Reverb -> user control 0
+has("host.createUserControls(7).getControl(0).value().set(1)");
+midiCb(0xB0, 42, 0);                       // wrong channel ignored
+assert(!calls.includes("host.createTrackBank(8,2,0).getItemAt(0).volume().value().set(0)"));
+has("host.getMidiInPort(0).createNoteInput(MidiSurface Play,81????,91????,E1????,B101??)");
+midiCb(B1, 14, 127);
+has("host.createTransport().playAction().invoke()");
+
+// feedback
+obs(/getItemAt\(2\)\.volume\(\)\.value\(\)$/)(64);
+has("host.getMidiOutPort(0).sendMidi(177,44,64)");
+obs(/createTransport\(\)\.isPlaying\(\)$/)(true);
+has("host.getMidiOutPort(0).sendMidi(177,14,127)");
+obs(/getControl\(6\)\.value\(\)$/)(10);     // Cue
+has("host.getMidiOutPort(0).sendMidi(177,39,10)");
+console.log("selfcheck OK: inbound, feedback and note input as expected");
