@@ -219,6 +219,12 @@ public:
     [[nodiscard]] bool hapticsAvailable() const;  // the port can play (iPhone only)
     [[nodiscard]] bool hapticsEnabled() const;
     void setHapticsEnabled(bool on);
+    // Scenes of a sceneMorph control (Performance only; slot is 1-based, Scenes.h): a tap stores
+    // the current values in an empty slot, else assigns the slot to the crossfader side farther
+    // from the crossfader. Store (also Overwrite) and delete are one undo step each.
+    bool sceneTap(const model::ControlId& control, int slot);
+    bool sceneStore(int slot);
+    bool sceneDelete(int slot);
     // Beat-repeat tempo without a MIDI clock, BPM 20-300 (default 120); a setter clamps.
     static constexpr int kMinRepeatTempo = 20;
     static constexpr int kMaxRepeatTempo = 300;
@@ -237,6 +243,8 @@ public:
     foundation::Signal<> changed;  // mode, project, page, history or connections changed
 
 private:
+    void morph(const model::ControlId& control);  // recalls the mix of its two scenes
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

@@ -539,8 +539,12 @@ void AppFacade::frame() {
             d.engine.applyIncoming(control_engine::InboundEvent{event, port});
         }
     }));
-    if (!d.engine.pullFrame().changed.empty() && !d.valuesChangedSince) {
+    const auto frameChanges = d.engine.pullFrame();
+    if (!frameChanges.changed.empty() && !d.valuesChangedSince) {
         d.valuesChangedSince = d.deps.clock.now();
+    }
+    for (const auto& control : frameChanges.changed) {
+        morph(control);  // a moved crossfader mixes its scenes, once per frame
     }
     if (d.valuesChangedSince && d.deps.clock.now() - *d.valuesChangedSince >= kAutosaveDelay) {
         d.saveState();

@@ -163,8 +163,22 @@ struct PerformanceView::Impl {
                            : juce::Rectangle<int>{};
     }
 
+    // Long-press on a filled scene slot (UI_UX_SPEC §7.8b): Overwrite / Delete.
+    void showSceneMenu(const presentation::PerformanceSurfaceModel::SceneMenuRequest& request) {
+        juce::PopupMenu m;
+        m.addItem("Overwrite", [this, slot = request.slot] { deps.facade.sceneStore(slot); });
+        m.addItem("Delete", [this, slot = request.slot] { deps.facade.sceneDelete(slot); });
+        m.setLookAndFeel(&owner.getLookAndFeel());
+        const auto cell = toJuce(request.cell).translated(surface.getX(), surface.getY());
+        m.showMenuAsync(
+            juce::PopupMenu::Options{}.withTargetScreenArea(owner.localAreaToGlobal(cell)));
+    }
+
     void onVBlank() {
         const bool changed = model.onFrame();
+        if (const auto request = model.takeSceneMenuRequest()) {
+            showSceneMenu(*request);
+        }
         if (arpPanel && arpPanel->stale()) {
             closeArpPanel();  // the keyboard or the project is gone
         }

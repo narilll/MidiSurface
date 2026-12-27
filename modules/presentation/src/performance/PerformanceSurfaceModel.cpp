@@ -1,7 +1,9 @@
 #include "ms/presentation/performance/PerformanceSurfaceModel.h"
 
+#include "ms/application/Scenes.h"
 #include "ms/control_engine/InputEvents.h"
 #include "ms/controls/NoteGeometry.h"
+#include "ms/controls/SceneGeometry.h"
 #include "ms/layout/Layout.h"
 #include "ms/model/Operations.h"
 #include "ms/presentation/chrome/Chrome.h"
@@ -74,6 +76,14 @@ struct PerformanceSurfaceModel::Impl {
     SurfaceScene scene;
     std::map<control_engine::PointerId, Bound> pointers;
     std::optional<ArpPanelRequest> arpRequest;
+    struct SlotPress {  // a pointer down in a sceneMorph slot row
+        model::ControlId control;
+        int slot = 0;
+        foundation::Rect cell;
+        foundation::TimePoint since;
+    };
+    std::map<control_engine::PointerId, SlotPress> slotPresses;
+    std::optional<SceneMenuRequest> sceneMenu;
     std::optional<model::ControlId> arpOpen;
     std::optional<foundation::TimePoint> exitHeldSince;
     bool exitReleasedAfterHold = false;  // released at or after kExitHold, before onFrame saw it
@@ -155,6 +165,7 @@ bool PerformanceSurfaceModel::onFrame() {
         s.exitHeldSince.reset();
         s.exitReleasedAfterHold = false;
         s.pointers.clear();
+        s.slotPresses.clear();
         if (s.exitTarget == HoldTarget::projects) {
             // A failed save keeps the project open (the facade's notice tells the user).
             if (!s.deps.facade.closeProject().ok()) {
@@ -165,6 +176,19 @@ bool PerformanceSurfaceModel::onFrame() {
         }
         s.scene = {};
         return true;
+    }
+    const auto longPress =
+        milliseconds{static_cast<long long>(s.deps.theme.number("motion.duration.longPress"))};
+    for (auto it = s.slotPresses.begin(); it != s.slotPresses.end();) {
+        if (s.deps.clock.now() - it->second.since < longPress) {
+            ++it;
+            continue;
+        }
+        // The hold is over: no tap follows. An empty slot does nothing on a hold.
+        if (application::findScene(s.deps.facade.project(), it->second.slot) != nullptr) {
+            s.sceneMenu = SceneMenuRequest{it->second.slot, it->second.cell};
+        }
+        it = s.slotPresses.erase(it);
     }
     s.deps.facade.frame();
     auto next = s.build();
@@ -180,6 +204,11 @@ PerformanceSurfaceModel::takeArpPanelRequest() {
     return std::exchange(impl_->arpRequest, std::nullopt);
 }
 
+std::optional<PerformanceSurfaceModel::SceneMenuRequest>
+PerformanceSurfaceModel::takeSceneMenuRequest() {
+    return std::exchange(impl_->sceneMenu, std::nullopt);
+}
+
 void PerformanceSurfaceModel::setArpPanelOpen(std::optional<model::ControlId> keyboard) {
     impl_->arpOpen = std::move(keyboard);
 }
@@ -189,6 +218,16 @@ const SurfaceScene& PerformanceSurfaceModel::scene() const { return impl_->scene
 void PerformanceSurfaceModel::pointer(const PointerInput& input) {
     auto& s = *impl_;
     using control_engine::PointerPhase;
+    if (const auto press = s.slotPresses.find(input.id); press != s.slotPresses.end()) {
+        if (input.phase == PointerPhase::up || input.phase == PointerPhase::cancel) {
+            const auto p = press->second;
+            s.slotPresses.erase(press);
+            if (input.phase == PointerPhase::up && p.cell.contains(input.position)) {
+                s.deps.facade.sceneTap(p.control, p.slot);
+            }
+        }
+        return;
+    }
     auto it = s.pointers.find(input.id);
     if (input.phase == PointerPhase::down) {
         if (it != s.pointers.end()) {
@@ -204,10 +243,26 @@ void PerformanceSurfaceModel::pointer(const PointerInput& input) {
         if (frame == s.scene.layout.controls.end()) {
             return;
         }
-        it = s.pointers.emplace(input.id, Impl::Bound{*hit, frame->frame}).first;
-        s.touch(*hit, true);
         const auto path = model::findControl(s.deps.facade.project(), *hit);
         const auto* control = path ? model::controlAt(s.deps.facade.project(), *path) : nullptr;
+        if (control != nullptr && control->type == "sceneMorph") {
+            const auto* type = s.deps.types.find(control->type);
+            const foundation::Size size{frame->frame.width, frame->frame.height};
+            const foundation::Point local{input.position.x - frame->frame.x,
+                                          input.position.y - frame->frame.y};
+            const auto count =
+                static_cast<int>(registry::effectiveNumber(*type, control->props, "slots"));
+            if (const auto index = controls::sceneSlotAt(size, count, local)) {
+                auto cell = controls::sceneSlotRect(size, count, *index);
+                cell.x += frame->frame.x;
+                cell.y += frame->frame.y;
+                s.slotPresses.emplace(input.id,
+                                      Impl::SlotPress{*hit, *index + 1, cell, input.time});
+                return;
+            }
+        }
+        it = s.pointers.emplace(input.id, Impl::Bound{*hit, frame->frame}).first;
+        s.touch(*hit, true);
         if (control != nullptr && control->type == "keyboard") {
             const auto more =
                 controls::keyboardLayout({frame->frame.width, frame->frame.height}).more;
