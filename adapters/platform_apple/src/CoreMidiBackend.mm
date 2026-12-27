@@ -120,6 +120,10 @@ struct CoreMidiBackend::Impl {
     std::vector<std::unique_ptr<Input>> closed;
     std::map<std::uint32_t, Output> outputs;
     std::vector<MIDIEndpointRef> own;  // the app's virtual source and destination
+    // Bumped (release) once an Input is built, loaded (acquire) by its read block before it
+    // touches the Input: CoreMIDI hands the block to its thread over mach IPC, which gives no
+    // happens-before the C++ memory model (or TSan) can see. Exists before CoreMIDI's thread does.
+    std::atomic<std::uint32_t> published{0};
 
     bool isOwn(MIDIEndpointRef e) const {
         return std::find(own.begin(), own.end(), e) != own.end();
@@ -245,8 +249,11 @@ foundation::Result<routing::InputHandle> CoreMidiBackend::open(const routing::En
     }
     auto input = std::make_unique<Input>(handler);
     Input* raw = input.get();
+    auto* published = &impl_->published;
+    published->fetch_add(1, std::memory_order_release);
     if (MIDIInputPortCreateWithBlock(impl_->client, CFSTR("MidiSurface in"), &input->port,
                                      ^(const MIDIPacketList* list, void*) {
+                                       (void)published->load(std::memory_order_acquire);
                                        raw->receive(list);
                                      }) != noErr ||
         MIDIPortConnectSource(input->port, e, nullptr) != noErr) {
@@ -289,8 +296,11 @@ CoreMidiBackend::createDestination(std::string_view name, routing::RawMidiHandle
                                           encoding:NSUTF8StringEncoding];
     auto input = std::make_unique<Input>(handler);
     Input* raw = input.get();
+    auto* published = &impl_->published;
+    published->fetch_add(1, std::memory_order_release);
     if (MIDIDestinationCreateWithBlock(impl_->client, (__bridge CFStringRef)ns, &input->destination,
                                        ^(const MIDIPacketList* list, void*) {
+                                         (void)published->load(std::memory_order_acquire);
                                          raw->receive(list);
                                        }) != noErr) {
         return failure("midi.virtual.create_failed", "cannot create the virtual destination");
