@@ -3,6 +3,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <memory>
+#include <string>
 
 using namespace ms::model;
 
@@ -110,6 +112,43 @@ TEST_CASE("model: withoutControl removes children and placements", "[unit][model
     CHECK(validateProject(q).ok());
     CHECK(findControl(p, ControlId{"b"}));
     CHECK(withoutControl(p, ControlPath{0, {9}}) == p);
+}
+
+TEST_CASE("model: withoutControl drops the removed controls' preset entries", "[unit][model]") {
+    Project p = sample();
+    p.presets = {Preset{"s1",
+                        "One",
+                        {PresetEntry{ControlId{"a"}, {}}, PresetEntry{ControlId{"b"}, {}},
+                         PresetEntry{ControlId{"c"}, {{"value", 0.5}}}}}};
+    const Project q = withoutControl(p, *findControl(p, ControlId{"a"}));  // a and its child b
+    REQUIRE(q.presets.size() == 1);
+    CHECK(q.presets[0].values == std::vector<PresetEntry>{p.presets[0].values[2]});
+    const Project r = withoutControl(p, *findControl(p, ControlId{"b"}));  // a nested control
+    CHECK(findControl(r, ControlId{"a"}));
+    CHECK_FALSE(findControl(r, ControlId{"b"}));
+    CHECK(r.presets[0].values.size() == 2);
+}
+
+TEST_CASE("model: a page background compares its image by content", "[unit][model]") {
+    PageBackground a;
+    CHECK(a.empty());
+    a.image = std::make_shared<const std::string>("");
+    CHECK(a.empty());  // an empty image is none
+    PageBackground b;
+    b.image = std::make_shared<const std::string>("aGk=");
+    CHECK_FALSE(b.empty());
+    PageBackground c = b;
+    c.image = std::make_shared<const std::string>("aGk=");  // the same bytes, another pointer
+    CHECK(b == c);
+    c.image = std::make_shared<const std::string>("b3RoZXI=");
+    CHECK_FALSE(b == c);
+    CHECK_FALSE(b == PageBackground{});  // an image against none
+    c = b;
+    c.color = "#112233";
+    CHECK_FALSE(b == c);
+    PageBackground colourOnly;
+    colourOnly.color = "#112233";
+    CHECK_FALSE(colourOnly.empty());
 }
 
 TEST_CASE("model: validateProject accepts the sample", "[unit][model]") {
