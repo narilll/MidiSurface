@@ -1,5 +1,6 @@
 #include "FacadeRig.h"
 
+#include "ms/controls/BuiltinControls.h"
 #include "ms/editing/Commands.h"
 #include "ms/storage/ProjectCodec.h"
 
@@ -800,4 +801,21 @@ TEST_CASE("application: the built-in templates show volume faders, sends and pan
     CHECK(restsAt0(project, "Return A", 0));
     CHECK(restsAt0(project, "Master", 0));
     CHECK(scale(project, 0, "Crossfader").empty());
+}
+
+TEST_CASE("application: a stored preset survives encode and decode", "[unit][application]") {
+    registry::ControlTypeRegistry types;
+    control_engine::BehaviorRegistry behaviors;
+    controls::registerBuiltinControls(types, behaviors);
+    model::Project p = model::newProject("T");
+    const auto k = editing::newControl(*types.find("knob"), p);
+    p = editing::AddControlCommand(p.pages[0].id, k, model::LayoutVariantId{"default"},
+                                   {0, 0, 80, 80})
+            .apply(p)
+            .value();
+    p = editing::StorePresetCommand{"scene-1", "One", {{k.id, {{"value", 0.25}}}}}.apply(p).value();
+    const auto decoded =
+        storage::ProjectCodec::decode(storage::ProjectCodec::encode(p, types), types);
+    REQUIRE(decoded.ok());
+    CHECK(decoded.value().project.presets == p.presets);
 }

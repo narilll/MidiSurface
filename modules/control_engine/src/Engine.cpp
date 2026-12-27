@@ -1180,13 +1180,25 @@ void Engine::recall(std::span<const model::PresetEntry> values) {
     }
     const auto cause = impl_->clock.now();
     for (const auto& entry : values) {
+        const auto owner = impl_->find(entry.control);
         for (const auto& [name, position] : entry.values) {
+            // ponytail: O(entries x channels) per call (the morph calls it per frame); resolve the
+            // indices once per scene pair or index control -> channel at publish when it shows.
             const auto index = surface->channelOf(entry.control, name);
-            if (!index || impl_->values->touched(*index)) {
+            if (!index || owner == kNoControl || impl_->values->touched(*index)) {
                 continue;
             }
+            const auto kind = surface->channels[*index].kind;
+            double v = position;
+            if (kind == registry::ChannelKind::binary) {
+                v = v > 0 ? 1 : 0;  // as applyIncoming
+            } else if (kind != registry::ChannelKind::continuous) {
+                continue;  // gate and note channels hold no scene value
+            } else if (const auto* b = impl_->controls[owner].behavior; b != nullptr) {
+                v = b->quantize(impl_->context(owner, 0), v);
+            }
             const double previous = impl_->values->value(*index);
-            impl_->values->set(*index, position, ValueOrigin::preset());
+            impl_->values->set(*index, v, ValueOrigin::preset());
             impl_->runOutgoing(*index, previous, impl_->values->value(*index), cause);
         }
     }

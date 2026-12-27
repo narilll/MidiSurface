@@ -337,6 +337,10 @@ BehaviorOutput wheelStep(const WheelEvent& ev, const BehaviorContext& ctx, std::
 
 class KnobBehavior final : public ControlBehavior {
 public:
+    double quantize(const BehaviorContext& ctx, double position) const override {
+        const auto n = stepCount(ctx);
+        return n >= 2 ? snap(position, n) : position;
+    }
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
         return stepped(ctx, pointer(ev, ctx, st));
@@ -399,6 +403,10 @@ private:
 
 class FaderBehavior final : public ControlBehavior {
 public:
+    double quantize(const BehaviorContext& ctx, double position) const override {
+        const auto n = stepCount(ctx);
+        return n >= 2 ? snap(position, n) : position;
+    }
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
         return stepped(ctx, pointer(ev, ctx, st));

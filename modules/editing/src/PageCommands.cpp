@@ -159,7 +159,23 @@ foundation::Result<model::Project> StorePresetCommand::apply(const model::Projec
     if (!name.ok()) {
         return name.error();
     }
-    for (const auto& e : values_) {
+    const bool idOk = !id_.empty() && id_.size() <= 64 &&
+                      std::all_of(id_.begin(), id_.end(), [](unsigned char c) {
+                          return std::isalnum(c) != 0 || c == '_' || c == '-';
+                      });
+    if (!idOk) {
+        return fail("E_PATTERN", "preset id must match [A-Za-z0-9_-]{1,64}");
+    }
+    for (std::size_t i = 0; i < values_.size(); ++i) {
+        const auto& e = values_[i];
+        if (e.values.empty()) {
+            return fail("E_TYPE", "preset entry '" + e.control.value() + "' has no channel");
+        }
+        for (std::size_t j = 0; j < i; ++j) {
+            if (values_[j].control == e.control) {
+                return fail("E_DUPLICATE", "control '" + e.control.value() + "' appears twice");
+            }
+        }
         for (const auto& v : e.values) {
             if (!(v.second >= 0.0 && v.second <= 1.0)) {
                 return fail("E_RANGE", "preset values are 0 to 1");

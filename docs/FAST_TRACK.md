@@ -468,3 +468,9 @@ P4 hosted UI
 - A macOS build of the plug-in would still hit a debug-only "deleting a LookAndFeel still in use" assert on quit with a panel window open (the iOS target and the app are unaffected; `dismissAllActiveMenus` does not cover panel windows).
 - `PanelWindow` ignores `hosted` (the macOS own-window path); the Edit strip reserves one gap for the hidden capsule.
 - Unverified on a device: the look of popups and alerts inside the host, AUM's window sizes, the `flock` exclusion between app and appex (DT-26).
+
+## Scenes core (fast3)
+
+- Departure: preset values are the stored channel positions (before `invert`), as the `ValueStore` holds them, not the post-invert `v` of DATA_MODEL §8. Snapshot and recall agree; turning `invert` on later mirrors a recalled scene.
+- Debt: toggle-button `value` is a persistent channel (DATA_MODEL §8) but `Engine::snapshot` leaves it out (owner decision for now). Upgrade: snapshot `binary` channels too; recall already coerces them to 0 or 1.
+- Debt: `Engine::recall` resolves each channel with a linear scan, O(entries × channels) per call; the morph calls it per frame. Upgrade: resolve indices once per scene pair, or index at publish.

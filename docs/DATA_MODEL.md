@@ -795,8 +795,9 @@ Rules:
 - A preset may cover any subset of controls; recall sets exactly the covered channels and leaves the others unchanged. Whether and how recall sends MIDI is defined in MIDI_SPEC.md.
 - Only **persistent channels** may appear (`E_PRESET_SOURCE`): `value` of knob, encoder and fader; `x` and `y` of `xyPad`; `value` of a button whose `behavior` is `toggle`. Gate and note-event channels and display-only controls are excluded.
 - A `binary` channel's value is exactly 0 or 1 (`E_PRESET_VALUE`). Preset values are `double`; the app writes them with a fraction (`0.0`, `1.0`), and a file may write `0` or `1`.
-- Storing a preset writes the current values of all persistent channels of all controls; the editor may remove entries afterwards.
-- Deleting a control (or its page) removes its preset entries (`model::withoutControl`, `DeletePageCommand`). Presets are written by `StorePresetCommand` and `DeletePresetCommand` (`editing`); the engine reads them through `Engine::recall` and `Engine::snapshot`.
+- Storing a preset writes the current values of all continuous persistent channels of all controls (`Engine::snapshot`); toggle buttons are left out by owner decision for now (FAST_TRACK debts); the editor may remove entries afterwards.
+- Preset values are the stored channel positions, before `invert` (as the engine's value store holds them), not the post-invert `v`; turning `invert` on later mirrors a recalled scene.
+- Deleting a control (or its page) removes its preset entries (`model::withoutControl`, `DeletePageCommand`). Presets are written by `StorePresetCommand` and `DeletePresetCommand` (`editing`); `Engine::recall` applies a preset and `Engine::snapshot` captures the values to store. `StorePresetCommand` rejects an id outside `^[A-Za-z0-9_-]{1,64}$` (`E_PATTERN`), an entry without channels (`E_TYPE`) and a control listed twice (`E_DUPLICATE`).
 
 ```json
 "presets": [

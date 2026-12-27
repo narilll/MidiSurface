@@ -238,7 +238,7 @@ struct PresetEntry {
     friend bool operator==(const PresetEntry&, const PresetEntry&) = default;
 };
 
-struct Preset {  // kept on load and save, not offered (V1)
+struct Preset {  // a scene: written by editing's Store/DeletePresetCommand, recalled by the engine
     std::string id;
     std::string name;
     std::vector<PresetEntry> values;

@@ -92,6 +92,11 @@ public:
     [[nodiscard]] virtual int clampOctave(const BehaviorContext& /*context*/, int /*shift*/) const {
         return 0;
     }
+    // Scene recall: `position` as a gesture leaves it (a stepped knob or fader snaps to a step).
+    [[nodiscard]] virtual double quantize(const BehaviorContext& /*context*/,
+                                          double position) const {
+        return position;
+    }
     // Wheel or trackpad scroll (UX-CTL-07); no pointer state, no touched flag.
     [[nodiscard]] virtual BehaviorOutput onWheel(const WheelEvent& /*event*/,
                                                  const BehaviorContext& /*context*/) const {

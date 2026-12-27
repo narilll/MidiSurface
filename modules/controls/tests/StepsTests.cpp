@@ -98,3 +98,11 @@ TEST_CASE("steps: a double tap resets a stepped fader onto a step", "[unit][cont
     r.down("c", 50, 0);
     CHECK(r.value("c") == 2.0 / 3.0);
 }
+
+TEST_CASE("steps: recall snaps to a step like a gesture", "[unit][controls]") {
+    Rig r;
+    stepped(r, "fader");
+    r.engine.recall(std::vector<model::PresetEntry>{{model::ControlId{"c"}, {{"value", 0.4}}}});
+    CHECK(r.sink.take() == "B0 07 2A");  // 0.4 -> step 1, as a drag to step 1 sends
+    CHECK(r.value("c") == 1.0 / 3.0);
+}
