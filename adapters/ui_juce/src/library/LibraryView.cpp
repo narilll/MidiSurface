@@ -628,7 +628,10 @@ struct LibraryView::Impl {
     bool reloadWaiting = false;
 };
 
-LibraryView::LibraryView(UiDeps deps) : impl_(std::make_unique<Impl>(*this, deps)) {
+LibraryView::LibraryView(UiDeps deps) {
+    // Assigned in the body, not the init list: Impl's constructor calls resized(), which must
+    // find impl_ already constructed (null), not uninitialised.
+    impl_ = std::make_unique<Impl>(*this, deps);
     setOpaque(true);
     setWantsKeyboardFocus(true);
     setSize(800, 600);

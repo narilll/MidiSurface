@@ -1876,7 +1876,10 @@ struct EditorView::Impl final : juce::AsyncUpdater {
     foundation::Connection selConn, facadeConn;
 };
 
-EditorView::EditorView(UiDeps deps) : impl_(std::make_unique<Impl>(*this, deps)) {
+EditorView::EditorView(UiDeps deps) {
+    // Assigned in the body, not the init list: Impl's constructor calls resized(), which must
+    // find impl_ already constructed (null), not uninitialised.
+    impl_ = std::make_unique<Impl>(*this, deps);
     setWantsKeyboardFocus(true);
 }
 
