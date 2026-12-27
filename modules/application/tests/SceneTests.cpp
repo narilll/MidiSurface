@@ -19,17 +19,30 @@ const model::ControlId kFader{"fader-1"};   // CC 7
 const model::ControlId kFader2{"fader-2"};  // pitch bend
 
 struct SceneRig : Rig {
-    SceneRig() {
+    explicit SceneRig(bool inGroup = false) {
         auto project = createFixtureProject();
         const model::Control morph{
             kMorph,   "sceneMorph",
             "Scenes", {},
             {},       {fixture::binding("crossfader", model::Direction::inout, fixture::cc(20))},
             {}};
-        project = editing::AddControlCommand(project.pages.front().id, morph,
-                                             project.layoutVariants.front().id, {0, 640, 360, 120})
-                      .apply(project)
-                      .value();
+        if (inGroup) {
+            model::Control group{
+                model::ControlId{"group-1"}, "group", "Group", {}, {}, {}, {morph}};
+            const auto variant = project.layoutVariants.front().id;
+            project = editing::AddControlCommand(project.pages.front().id, group, variant,
+                                                 {0, 560, 400, 160})
+                          .apply(project)
+                          .value();
+            auto& layout = project.pages.front().layouts.front().second;
+            layout.placements.emplace_back(kMorph, model::Placement{0, 0, 360, 120});
+        } else {
+            project =
+                editing::AddControlCommand(project.pages.front().id, morph,
+                                           project.layoutVariants.front().id, {0, 640, 360, 120})
+                    .apply(project)
+                    .value();
+        }
         const auto opened = app->openProjectFromMemory(project, Mode::performance);
         INFO((opened.ok() ? std::string{} : opened.error().code + ": " + opened.error().message));
         REQUIRE(opened.ok());
@@ -246,4 +259,15 @@ TEST_CASE("scenes: tapping a slot already on its side adds no undo step", "[unit
     rig.app->undo();  // undoes the assignment of B made by twoScenes, not a repeat
     CHECK(prop(rig, "sceneB").empty());
     CHECK(prop(rig, "sceneA") == "preset-1");
+}
+
+TEST_CASE("scenes: a sceneMorph inside a group morphs on its first move after open",
+          "[unit][application]") {
+    SceneRig rig{true};
+    rig.twoScenes();
+    REQUIRE(rig.app->openProjectFromMemory(rig.app->project(), Mode::performance).ok());
+    rig.sender.sent.clear();
+    rig.crossfader(64);  // the very first move after open
+    CHECK(rig.position(kFader) == Approx(64.0 / 127.0).margin(0.01));
+    CHECK(rig.faderMessages() == 1);
 }

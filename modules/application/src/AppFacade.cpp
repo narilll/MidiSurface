@@ -197,12 +197,10 @@ void AppFacade::Impl::restoreState() {
         engine.setOctave(model::ControlId{control}, shift);  // runtime state, not the project
     }
     static_cast<void>(engine.pullFrame());  // restoring is not a value change
-    morphedAt.clear();  // every sceneMorph starts at its restored position, unmorphed
-    for (const auto& p : project.pages) {
-        for (const auto& c : p.controls) {
-            if (c.type == "sceneMorph") {
-                morphedAt[c.id] = engine.live(c.id).positions[0];
-            }
+    morphedAt.clear();  // every sceneMorph (also inside a group) starts at its restored position
+    for (const auto& channel : compiled->channels) {
+        if (channel.channel == "crossfader") {
+            morphedAt[channel.control] = engine.live(channel.control).positions[0];
         }
     }
     valuesChangedSince.reset();
