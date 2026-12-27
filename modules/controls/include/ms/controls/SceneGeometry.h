@@ -11,11 +11,13 @@ namespace ms::controls {
 // Thread: any.
 inline constexpr float kCrossfaderRowHeight = 44;  // component.sceneMorph.crossfaderRowHeight
 inline constexpr float kEndLabelWidth = 24;        // component.sceneMorph.endLabelWidth
+inline constexpr float kThumbWidth = 20;           // component.sceneMorph.thumbWidth
 
 struct SceneMorphLayout {
     foundation::Rect slots;       // the slot row
     foundation::Rect labelA;      // "A" at the left end of the crossfader row
-    foundation::Rect crossfader;  // the track: its ends are 0 and 1
+    foundation::Rect track;       // between the labels; where a drag may start
+    foundation::Rect crossfader;  // the travel of the thumb's centre: its ends are 0 and 1
     foundation::Rect labelB;
 };
 [[nodiscard]] SceneMorphLayout sceneMorphLayout(foundation::Size size);

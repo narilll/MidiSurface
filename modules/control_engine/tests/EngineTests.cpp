@@ -88,6 +88,11 @@ struct Fix {
         def("fader", {{"value", registry::ChannelKind::continuous}}, true);
         def("pad", {{"value", registry::ChannelKind::binary}}, true);
         def("gatepad", {{"value", registry::ChannelKind::gate}}, true);
+        def("tri",
+            {{"a", registry::ChannelKind::continuous},
+             {"b", registry::ChannelKind::continuous},
+             {"c", registry::ChannelKind::continuous, false}},
+            false);
         def("morph", {{"value", registry::ChannelKind::continuous, false}}, true);
         def("label", {}, false);
         def("ghost", {{"value", registry::ChannelKind::continuous}}, false);
@@ -595,6 +600,27 @@ TEST_CASE("Engine: snapshot leaves out a channel that is not part of a scene",
     REQUIRE(s.size() == 1);
     CHECK(s[0].control == model::ControlId{"a"});
     CHECK(f.value("m") == 0.5);
+}
+
+TEST_CASE("Engine: a third channel kept out of scenes is not snapshotted or recalled",
+          "[unit][control_engine]") {
+    Fix f;
+    f.add("t", "tri");
+    f.publish();
+    f.engine->setPosition(model::ControlId{"t"}, "c", 0.5);
+    const auto s = f.engine->snapshot();
+    REQUIRE(s.size() == 1);
+    CHECK(s[0].values.size() == 2);
+    f.engine->recall(std::vector<model::PresetEntry>{{model::ControlId{"t"}, {{"c", 1.0}}}});
+    CHECK(f.engine->live(model::ControlId{"t"}).positions[0] == 0);
+}
+
+TEST_CASE("Engine: recall skips a channel kept out of scenes", "[unit][control_engine]") {
+    Fix f;
+    f.add("m", "morph");
+    f.publish();
+    f.engine->recall(std::vector<model::PresetEntry>{{model::ControlId{"m"}, {{"value", 1.0}}}});
+    CHECK(f.value("m") == 0.0);
 }
 
 TEST_CASE("Engine: recall follows invert, coerces binary, skips gate channels",

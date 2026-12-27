@@ -9,9 +9,12 @@ SceneMorphLayout sceneMorphLayout(foundation::Size size) {
     const float row = std::min(kCrossfaderRowHeight, size.height / 2);
     const float label = std::min(kEndLabelWidth, size.width / 4);
     const float top = size.height - row;
+    const float between = std::max(0.F, size.width - (2 * label));
+    const float inset = std::min(kThumbWidth / 2, between / 2);  // the thumb stays off the labels
     return {{0, 0, size.width, top},
             {0, top, label, row},
-            {label, top, std::max(0.F, size.width - (2 * label)), row},
+            {label, top, between, row},
+            {label + inset, top, between - (2 * inset), row},
             {size.width - label, top, label, row}};
 }
 

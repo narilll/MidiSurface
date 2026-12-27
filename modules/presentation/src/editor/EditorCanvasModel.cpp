@@ -38,11 +38,11 @@ std::vector<PaletteItem> paletteItems(const registry::ControlTypeRegistry& types
         {"fader", "Fader ± H", "ctl.faderBipolarH",
          bipolar(horizontal).with("doubleTapReset", true), centre, cont},
         {"xyPad", "XY pad", "ctl.xyPad", {}, {}, cont},
+        {"sceneMorph", "Scene morph", "ctl.sceneMorph", {}, {}, cont},
         {"button", "Button", "ctl.button", {}, {}, trig},
         {"drumPad", "Drum pad", "ctl.drumPad", {}, {}, trig},
         {"padGrid", "Drum grid 4×4", "ctl.padGrid", {}, {}, trig},
         {"keyboard", "Keyboard", "ctl.keyboard", {}, {}, "NOTES"},
-        {"sceneMorph", "Scene morph", "ctl.sceneMorph", {}, {}, cont},
         {"label", "Label", "ctl.label", {}, {}, lay},
         {"group", "Group", "ctl.group", {}, {}, lay},
     };

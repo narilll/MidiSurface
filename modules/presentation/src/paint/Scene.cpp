@@ -6,9 +6,9 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <map>
 #include <string>
 #include <string_view>
@@ -278,7 +278,12 @@ SurfaceScene buildScene(const SceneRequest& request) {
             s.slots = static_cast<int>(number(*def, c, "slots", 8));
             const auto slotOf = [&](std::string_view key) {  // "preset-k" -> k, else 0
                 const auto id = text(*def, c, key);
-                return id.starts_with("preset-") ? std::atoi(id.c_str() + 7) : 0;
+                int k = 0;
+                const auto* end = id.data() + id.size();
+                const auto r = id.starts_with("preset-")
+                                   ? std::from_chars(id.data() + 7, end, k)
+                                   : std::from_chars_result{id.data(), std::errc::invalid_argument};
+                return r.ec == std::errc{} && r.ptr == end ? k : 0;
             };
             s.sceneA = slotOf("sceneA");
             s.sceneB = slotOf("sceneB");

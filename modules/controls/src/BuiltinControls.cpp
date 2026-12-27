@@ -8,6 +8,7 @@
 #include "ms/foundation/Numeric.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -189,6 +190,20 @@ registry::ControlTypeDefinition drumPadType() {
             true,
             false};
 }
+// sceneA and sceneB: empty or a preset id (the id pattern of the schema, at most 32 characters).
+void sceneMorphConstraints(const model::Control& control, const std::string& path,
+                           std::vector<foundation::ValidationIssue>& out) {
+    for (const char* key : {"sceneA", "sceneB"}) {
+        const auto* v = control.props.find(key);
+        const auto* s = v != nullptr ? std::get_if<std::string>(v) : nullptr;
+        if (s != nullptr && !std::all_of(s->begin(), s->end(), [](char c) {
+                return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-';
+            })) {
+            out.push_back({foundation::IssueSeverity::error, "E_PATTERN", path + "/props/" + key,
+                           "a preset id or empty"});
+        }
+    }
+}
 registry::ControlTypeDefinition sceneMorphType() {
     auto sceneA = text("sceneA", "Scene A", "", 32);
     auto sceneB = text("sceneB", "Scene B", "", 32);
@@ -201,7 +216,8 @@ registry::ControlTypeDefinition sceneMorphType() {
             {360, 120},
             {220, 100},
             true,
-            false};
+            false,
+            &sceneMorphConstraints};
 }
 registry::ControlTypeDefinition labelType() {
     return {"label",
@@ -330,9 +346,9 @@ BehaviorOutput springBack(const BehaviorContext& ctx, const PointerState& st,
 }
 
 // Wheel change of p (UX-CTL-07): `delta` in lines, or in points when precise.
-double wheelDelta(const WheelEvent& ev, const BehaviorContext& ctx, double delta) {
+double wheelDelta(const WheelEvent& ev, double sensitivity, double delta) {
     const double fine = ev.modifiers.shift ? kFineFactor : 1;
-    return delta * sens(ctx) * fine * (ev.precise ? 1 / kKnobDragDistance : kWheelStep);
+    return delta * sensitivity * fine * (ev.precise ? 1 / kKnobDragDistance : kWheelStep);
 }
 // Up and right increase.
 double wheelBoth(const WheelEvent& ev) {
@@ -364,7 +380,7 @@ public:
         if (const auto n = stepCount(ctx); n >= 2) {
             return wheelStep(ev, ctx, n);
         }
-        return one(ctx.positions[0] + wheelDelta(ev, ctx, wheelBoth(ev)));
+        return one(ctx.positions[0] + wheelDelta(ev, sens(ctx), wheelBoth(ev)));
     }
     BehaviorOutput onCancel(const BehaviorContext& ctx, PointerState& st) const override {
         return stepped(ctx, springBack(ctx, st, 1));
@@ -431,7 +447,7 @@ public:
         if (const auto n = stepCount(ctx); n >= 2) {
             return wheelStep(ev, ctx, n);
         }
-        return one(ctx.positions[0] + wheelDelta(ev, ctx, wheelBoth(ev)));
+        return one(ctx.positions[0] + wheelDelta(ev, sens(ctx), wheelBoth(ev)));
     }
     BehaviorOutput onCancel(const BehaviorContext& ctx, PointerState& st) const override {
         return stepped(ctx, springBack(ctx, st, 1));
@@ -471,8 +487,9 @@ class SceneMorphBehavior final : public ControlBehavior {
 public:
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
-        const auto track = sceneMorphLayout(ev.controlSize).crossfader;
-        if (ev.phase == PointerPhase::down && !track.contains(ev.position)) {
+        const auto layout = sceneMorphLayout(ev.controlSize);
+        const auto track = layout.crossfader;  // the travel of the thumb
+        if (ev.phase == PointerPhase::down && !layout.track.contains(ev.position)) {
             st.ignore = true;
         }
         if (st.ignore) {
@@ -486,6 +503,9 @@ public:
         const auto out = FaderBehavior::pointer(local, ctx, st, false, false, 1.0);
         st.last = {st.last.x + track.x, st.last.y + track.y};
         return out;
+    }
+    BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
+        return one(ctx.positions[0] + wheelDelta(ev, 1.0, wheelBoth(ev)));
     }
 };
 
@@ -522,10 +542,10 @@ public:
     // Horizontal drives X, vertical drives Y.
     BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
         BehaviorOutput out;
-        out.positions[0] = foundation::clamp01(ctx.positions[0] +
-                                               wheelDelta(ev, ctx, static_cast<double>(ev.deltaX)));
-        out.positions[1] = foundation::clamp01(ctx.positions[1] -
-                                               wheelDelta(ev, ctx, static_cast<double>(ev.deltaY)));
+        out.positions[0] = foundation::clamp01(
+            ctx.positions[0] + wheelDelta(ev, sens(ctx), static_cast<double>(ev.deltaX)));
+        out.positions[1] = foundation::clamp01(
+            ctx.positions[1] - wheelDelta(ev, sens(ctx), static_cast<double>(ev.deltaY)));
         return out;
     }
     BehaviorOutput onCancel(const BehaviorContext& ctx, PointerState& st) const override {

@@ -744,9 +744,9 @@ In the tables of §11, `mix(a, b, t)` is `a` at t = 0 and `b` at t = 1, that is 
 |---|---|
 | Parts | A row of `slots` cells on top; below it (44 pt) "A", the crossfader track, "B" |
 | Slot | Cell inset by `space.half`, `radius.md`. Holds a scene (preset `preset-k` exists): `palette.dim` body, `text.primary` number. Empty: `color.surface.raised`, `text.disabled` number. Set as scene A or B: `palette.base` body, `text.onColor` number, and a letter "A" or "B" top-left inset `component.sceneMorph.tagInset` (4 pt), `2xs` medium value face |
-| Crossfader | Track `color.control.track`, `radius.sm`, height `component.sceneMorph.trackHeight` (8 pt), centred in the row between 24 pt end labels "A" and "B" (value face, `text.primary`). Thumb `component.sceneMorph.thumbWidth` × `thumbHeight` (20 × 32 pt), `color.control.cap`, border `color.border.control` (`text.primary` while touched), centre at the position along the track |
+| Crossfader | Track `color.control.track`, `radius.sm`, height `component.sceneMorph.trackHeight` (8 pt), centred in the row between 24 pt end labels "A" and "B" (value face, `text.primary`). Thumb `component.sceneMorph.thumbWidth` × `thumbHeight` (20 × 32 pt), `color.control.cap`, border `component.fader.capBorderWidth` in `color.border.control` (`text.primary` while touched), centre at the position along the track inset by half the thumb width at both ends, so it never covers the labels |
 | Non-hue cue | The letters A and B |
-| Tokens | `palette.*`, `color.surface.raised`, `color.control.track`, `color.control.cap`, `color.text.*`, `radius.md`, `radius.sm`, `component.sceneMorph.*` |
+| Tokens | `palette.*`, `color.surface.raised`, `color.control.track`, `color.control.cap`, `color.text.*`, `radius.md`, `radius.sm`, `component.fader.capBorderWidth`, `component.sceneMorph.*` |
 
 ### 11.7b Haptic feel — fast track
 

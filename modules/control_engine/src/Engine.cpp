@@ -155,6 +155,13 @@ struct Engine::Impl {
         return kNoControl;
     }
 
+    // False for a channel its type keeps out of scenes (the sceneMorph crossfader).
+    [[nodiscard]] bool inScene(std::size_t channel) const {
+        const auto e = find(compiled()->channels[channel].control);
+        return e == kNoControl ||
+               controls[e].type->channels.at(channel - controls[e].first).inScene;
+    }
+
     [[nodiscard]] BehaviorContext context(std::size_t index, std::size_t otherPointers) const {
         const auto& e = controls[index];
         BehaviorContext ctx{*e.type, *e.control, {}, otherPointers};
@@ -1185,7 +1192,8 @@ void Engine::recall(std::span<const model::PresetEntry> values) {
             // ponytail: O(entries x channels) per call (the morph calls it per frame); resolve the
             // indices once per scene pair or index control -> channel at publish when it shows.
             const auto index = surface->channelOf(entry.control, name);
-            if (!index || owner == kNoControl || impl_->values->touched(*index)) {
+            if (!index || owner == kNoControl || impl_->values->touched(*index) ||
+                !impl_->inScene(*index)) {
                 continue;
             }
             const auto kind = surface->channels[*index].kind;
@@ -1215,9 +1223,7 @@ std::vector<model::PresetEntry> Engine::snapshot() const {
         if (info.kind != registry::ChannelKind::continuous) {
             continue;
         }
-        const auto o = impl_->owner[i];
-        if (o != kNoControl &&
-            !impl_->controls[o].type->channels.at(i - impl_->controls[o].first).inScene) {
+        if (!impl_->inScene(i)) {
             continue;
         }
         if (out.empty() || out.back().control != info.control) {

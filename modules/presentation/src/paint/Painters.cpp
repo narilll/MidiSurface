@@ -623,7 +623,7 @@ void sceneMorphStatic(const StaticPaintInput& s, DrawList& out) {
     }
     const auto layout = controls::sceneMorphLayout(s.size);
     const float h = num(s, "component.sceneMorph.trackHeight");
-    const Rect track = layout.crossfader;
+    const Rect track = layout.track;
     out.commands.emplace_back(
         draw::RoundedRectangle{{track.x, track.y + ((track.height - h) / 2), track.width, h},
                                num(s, "radius.sm"),
@@ -634,7 +634,7 @@ void sceneMorphStatic(const StaticPaintInput& s, DrawList& out) {
 
 void sceneMorphDynamic(const DynamicPaintInput& d, DrawList& out) {
     const auto& s = *d.control;
-    const Rect track = controls::sceneMorphLayout(s.size).crossfader;
+    const Rect track = controls::sceneMorphLayout(s.size).crossfader;  // the thumb's travel
     const float w = num(s, "component.sceneMorph.thumbWidth");
     const float h = num(s, "component.sceneMorph.thumbHeight");
     const float at = track.x + (std::clamp(d.position[0], 0.F, 1.F) * track.width);

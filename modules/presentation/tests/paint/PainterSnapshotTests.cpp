@@ -474,8 +474,8 @@ text 336 76 24 44 "B" 15 semibold #ECE8DC center
         return paintDynamic(painter("sceneMorph"),
                             dynamicInput(s, at, ControlVisualState::idle, ""));
     };
-    CHECK(thumb(0.F) == R"(rrect 14 82 20 32 r2 fill #2E2D29
-rrect 14.5 82.5 19 31 r2 stroke #6E6A61 1
+    CHECK(thumb(0.F) == R"(rrect 24 82 20 32 r2 fill #2E2D29
+rrect 24.5 82.5 19 31 r2 stroke #6E6A61 1
 )");
-    CHECK(thumb(1.F).starts_with("rrect 326 82 20 32 r2"));
+    CHECK(thumb(1.F).starts_with("rrect 316 82 20 32 r2"));
 }

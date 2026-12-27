@@ -232,7 +232,7 @@ Toolbar buttons show a tooltip after 500 ms of pointer hover: action name plus s
 
 | Rule | Statement |
 |---|---|
-| UX-PAL-01 | Owner: `EditorCanvasModel`. Tiles come from `ControlTypeRegistry::all()` filtered by the build's release (a tile whose type is not registered is skipped), in four sections (`PaletteItem::section`): **CONTINUOUS** — Knob, Knob ±, Fader, Fader ± (bipolar), Fader H, Fader ± H, XY pad; **TRIGGERS** — Button, Drum pad, Drum grid 4×4; **NOTES** — Keyboard; **CONTINUOUS** also holds Scene morph; **LAYOUT** — Label, Group. V1 adds Encoder (continuous), Switch (triggers), Value display, LED, Meter, Divider, Page selector (layout). |
+| UX-PAL-01 | Owner: `EditorCanvasModel`. Tiles come from `ControlTypeRegistry::all()` filtered by the build's release (a tile whose type is not registered is skipped), in four sections (`PaletteItem::section`): **CONTINUOUS** — Knob, Knob ±, Fader, Fader ± (bipolar), Fader H, Fader ± H, XY pad, Scene morph; **TRIGGERS** — Button, Drum pad, Drum grid 4×4; **NOTES** — Keyboard; **LAYOUT** — Label, Group. V1 adds Encoder (continuous), Switch (triggers), Value display, LED, Meter, Divider, Page selector (layout). |
 | UX-PAL-02 | Tiles that are presets of one type set props and style on insertion: Knob ± sets `style.fillOrigin: "center"` with the same defaults as Fader ± (the arc grows both ways from 12 o'clock); Fader H sets `orientation: "horizontal"`; Fader ± sets `style.fillOrigin: "center"`, `defaultValue: 64/127`, `displayMin: -64`, `displayMax: 63`, `doubleTapReset: true` (the centre reads 0 and sends CC 64; reset lands on it); Fader ± H both; Switch (V1) is `button` with `behavior: "toggle"` and `style.variant: "switch"`. Icons are the `ctl.*` icons of DESIGN_SYSTEM.md §10.2. |
 | UX-PAL-03 | A new control gets: the type's default size (fader per orientation), all props and style absent (descriptor defaults apply), no bindings, name "<tile caption> n" with the smallest n ≥ 1 unused by controls of the project with that caption, and an id per the id generation rule of DATA_MODEL.md. |
 | UX-PAL-04 | A palette tile is never selected or focused by canvas shortcuts; Return on a keyboard-focused tile (Tab into the palette) inserts as UX-EDIT-02. |
@@ -626,6 +626,7 @@ Pointer: mouse-down and mouse-up as touch. No drag behaviour, no wheel, no reset
 | Input | Behaviour |
 |---|---|
 | Drag on the track | The crossfader moves like an absolute horizontal fader (Shift: relative and fine; ⌥-click resets to the default 0). The thumb follows the finger along the track between the "A" and "B" labels. |
+| Wheel or scroll | Moves the crossfader like a fader's (sensitivity 1). |
 | Touch in the slot row or on a label | Does not move the crossfader; a drag that began there stays ignored when it enters the track. Slot taps are routed by the UI to the facade (`controls::sceneSlotAt`). |
 
 Geometry: `controls::sceneMorphLayout`, `sceneSlotRect`, `sceneSlotAt` (`SceneGeometry.h`). Look: DESIGN_SYSTEM.md §11.7c.

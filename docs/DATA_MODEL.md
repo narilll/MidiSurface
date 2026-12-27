@@ -522,10 +522,10 @@ A row of scene slots with a crossfader below. A scene is a preset of `Project::p
 | Key | JSON type | Default | Constraints | Rel. | Brief |
 |---|---|---|---|---|---|
 | `slots` | integer | `8` | 2–16 | fast track | — |
-| `sceneA` | string | `""` | preset id or empty, max 32 characters; set by the app, not in the inspector | fast track | — |
+| `sceneA` | string | `""` | empty or a preset id (`^[A-Za-z0-9_-]{0,32}$`, `E_PATTERN`); a well-formed id with no preset behind it counts as empty; set by the app, not in the inspector | fast track | — |
 | `sceneB` | string | `""` | as `sceneA` | fast track | — |
 
-Style: `color`, `font`. Default size 360 × 120, minimum 220 × 100 (slots at least 44 pt tall). No `schemaVersion` change: optional additions, as for `keyboard` and `padGrid`.
+Style: `color`, `font`. Default size 360 × 120, minimum 220 × 100 (slots at least 44 pt tall). Slot width (placement width ÷ `slots`) below 44 pt is `W_PLACEMENT_BELOW_MINIMUM`, as for narrow keyboard keys (not built yet, FAST_TRACK debt). The crossfader also answers the scroll wheel like a fader (sensitivity 1). The thumb travels between the labels, inset by half its width at both ends. `Engine::recall` skips a `crossfader` entry of a preset. No `schemaVersion` change: optional additions, as for `keyboard` and `padGrid`.
 
 ### 4.9 `valueDisplay` — V1 (REQ-CTRL-010)
 
