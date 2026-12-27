@@ -298,7 +298,8 @@ TEST_CASE("Engine notes: octave shifts the keys, clamps and stops the held ones"
     (void)f.sink.take();
     f.engine->setOctave(model::ControlId{"kb"}, 9);  // clamped to 2
     CHECK(f.live().octave == 2);
-    f.engine->setOctave(model::ControlId{"kb"}, 9);  // unchanged: nothing
+    // an unchanged octave and an unknown control send nothing; the sink checked below is empty
+    f.engine->setOctave(model::ControlId{"kb"}, 9);
     f.engine->setOctave(model::ControlId{"nope"}, 1);
     f.press(110, 3);  // 110 + 24 is above 127: silent
     CHECK(f.sink.take().empty());
@@ -382,7 +383,9 @@ TEST_CASE("Engine notes: the wheel is applied and a missing control ignored",
     f.script.next.toggleHold = true;
     f.engine->wheel(model::ControlId{"kb"}, {});
     CHECK(f.live().hold);
-    f.engine->wheel(model::ControlId{"nope"}, {});
+    (void)f.sink.take();
+    f.engine->wheel(model::ControlId{"nope"}, {});  // no such control: nothing happens
+    CHECK(f.sink.take().empty());
 }
 
 TEST_CASE("Engine notes: inbound notes light the keys, the channel position sends nothing",
@@ -547,15 +550,6 @@ TEST_CASE("Engine arp: MIDI clock drives the steps, Start restarts the bar",
     CHECK(ons(f.clocks(5)).empty());
 }
 
-TEST_CASE("Engine arp: a position that went back realigns the grid", "[unit][control_engine]") {
-    NoteFix f{{{"kb", arpProps("up", 1, 100)}}};
-    f.chord({60, 64});
-    (void)f.clocks(12);
-    f.realtime(0xFA);
-    CHECK(f.sink.take().empty());    // Start itself is silent
-    CHECK(ons(f.f8()).size() == 1);  // tick 0 is a step
-}
-
 TEST_CASE("Engine arp: two arps share one grid, the second does not realign it",
           "[unit][control_engine]") {
     NoteFix f{{{"kb", {}}, {"kb2", {}}}};
@@ -564,8 +558,9 @@ TEST_CASE("Engine arp: two arps share one grid, the second does not realign it",
     f.press(62, 7, "kb2");
     (void)f.sink.take();
     f.toggleArp("kb2");
-    CHECK(ons(f.sink.take()) == V{62});  // plays at once, on the running grid
-    (void)f.frame(kStep);
+    CHECK(ons(f.sink.take()) == V{62});  // plays at once
+    // not realigned to 40 ms: both arps step together on the first arp's grid (125 ms)
+    CHECK(ons(f.frame(85ms)) == V{60, 62});
 }
 
 TEST_CASE("Engine arp: a key held on a repeating pad also keeps the arp from realigning",
@@ -573,9 +568,12 @@ TEST_CASE("Engine arp: a key held on a repeating pad also keeps the arp from rea
     NoteFix f{{{"kb", {}}, {"pad", {}}}};
     f.cell([](BehaviorOutput& o) { o.toggleRepeat = true; }, "pad");
     f.press(36, 1, "pad");
+    f.clock.advance(40ms);
     f.press(60, 2, "kb");
     f.toggleArp();
-    CHECK(f.live().arp);
+    (void)f.sink.take();
+    // the arp joined the running grid: its step and the pad's hit fall on the 125 ms tick
+    CHECK(ons(f.frame(85ms)) == V{60, 36});
 }
 
 // ---- beat repeat
@@ -714,7 +712,16 @@ TEST_CASE("Engine repeat: tempo changes the step length", "[unit][control_engine
     (void)f.sink.take();
     (void)f.frame(63ms);
     CHECK(ons(f.frame(63ms)) == V{36});
-    f.engine->setTempo(1);  // clamped to 20 bpm
+}
+
+TEST_CASE("Engine repeat: a tempo below 20 bpm is clamped to 20", "[unit][control_engine]") {
+    NoteFix f{{{"pad", {}}}};
+    f.engine->setTempo(1);  // 20 bpm: a 1/16 step is 750 ms
+    f.cell([](BehaviorOutput& o) { o.toggleRepeat = true; }, "pad");
+    f.press(36, 1, "pad");
+    (void)f.sink.take();
+    CHECK(f.frame(700ms).empty());
+    CHECK(ons(f.frame(50ms)) == V{36});
 }
 
 TEST_CASE("Engine repeat: the held pointer survives a republish and keeps repeating",
@@ -727,6 +734,7 @@ TEST_CASE("Engine repeat: the held pointer survives a republish and keeps repeat
     (void)f.frame(kStep);
     CHECK(ons(f.frame(kStep)) == V{36});
     f.lift(1, "pad");
+    CHECK(f.sink.take() == "80 24 40");
 }
 
 TEST_CASE("Engine repeat: a pointer cancelled by the behaviour stops its note",
