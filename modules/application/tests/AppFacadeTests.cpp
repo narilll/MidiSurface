@@ -11,6 +11,7 @@
 #include <chrono>
 #include <map>
 #include <set>
+#include <stdexcept>
 
 using namespace ms;
 using namespace ms::application;
@@ -391,8 +392,8 @@ const model::Control& find(const model::Project& p, const std::string& id) {
             return c;
         }
     }
-    FAIL("no control " << id);
-    std::abort();
+    // ponytail: throw, not FAIL + abort: MSVC /WX flags code after FAIL as unreachable (C4702)
+    throw std::logic_error("no control " + id);
 }
 
 int number(const model::Project& p, const std::string& id) {
