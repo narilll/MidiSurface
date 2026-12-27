@@ -517,15 +517,16 @@ Style: `color`. Default size 272 × 272, minimum 232 × 224 (the 32 pt bank row 
 
 ### 4.8b `sceneMorph` — fast track (owner's scenes)
 
-A row of scene slots with a crossfader below. A scene is a preset of `Project::presets` (§8); slot k is the preset id `preset-k`. Channel: `crossfader` (`continuous`, default 0, bindable like a fader; MIDI learn works the same), which `Engine::snapshot` leaves out (`ValueChannelDecl::inScene` is false), so a scene never contains its own crossfader. The slot row on top and the crossfader row below (44 pt, "A" and "B" at its ends); a drag that starts on the track moves the crossfader like an absolute horizontal fader, a pointer that starts in the slot row does not (the UI routes slot taps to the facade).
+A row of scene slots with a crossfader below. A scene is a preset of `Project::presets` (§8); slot k is the preset id `preset-k`. Channel: `crossfader` (`continuous`, default 0, bindable like a fader; MIDI learn works the same), which `Engine::snapshot` leaves out (`ValueChannelDecl::inScene` is false), so a scene never contains its own crossfader. The slot row on top and the crossfader row below (44 pt, a 44 pt scene picker at each end); a drag that starts on the track moves the crossfader like an absolute horizontal fader, a pointer that starts in the slot row does not (the UI routes slot and end taps to the facade).
 
 | Key | JSON type | Default | Constraints | Rel. | Brief |
 |---|---|---|---|---|---|
 | `slots` | integer | `8` | 2–16 | fast track | — |
-| `sceneA` | string | `""` | empty or a preset id (`^[A-Za-z0-9_-]{0,32}$`, `E_PATTERN`); a well-formed id with no preset behind it counts as empty; set by the app, not in the inspector | fast track | — |
-| `sceneB` | string | `""` | as `sceneA` | fast track | — |
+| `sceneA` | string | `"preset-1"` | empty or a preset id (`^[A-Za-z0-9_-]{0,32}$`, `E_PATTERN`); a well-formed id with no preset behind it counts as empty; the scene at the left end of the crossfader; set by the app, not in the inspector | fast track | — |
+| `sceneB` | string | `"preset-2"` | as `sceneA`, the right end | fast track | — |
+| `selected` | string | `""` | as `sceneA`; the one scene being edited (auto-saved), empty: none; at most one per control; hidden | fast track | — |
 
-Style: `color`, `font`. Default size 360 × 120, minimum 220 × 100 (slots at least 44 pt tall). Slot width (placement width ÷ `slots`) below 44 pt is `W_PLACEMENT_BELOW_MINIMUM`, as for narrow keyboard keys (not built yet, FAST_TRACK debt). The crossfader also answers the scroll wheel like a fader (sensitivity 1). The thumb travels between the labels, inset by half its width at both ends. `Engine::recall` skips a `crossfader` entry of a preset. No `schemaVersion` change: optional additions, as for `keyboard` and `padGrid`.
+Style: `color`, `font`. Default size 360 × 120, minimum 220 × 100 (slots at least 44 pt tall). Slot width (placement width ÷ `slots`) below 44 pt is `W_PLACEMENT_BELOW_MINIMUM`, as for narrow keyboard keys (not built yet, FAST_TRACK debt). The crossfader also answers the scroll wheel like a fader (sensitivity 1). The thumb travels between the end pickers, inset by half its width at both ends. `Engine::recall` skips a `crossfader` entry of a preset. No `schemaVersion` change: optional additions, as for `keyboard` and `padGrid`.
 
 ### 4.9 `valueDisplay` — V1 (REQ-CTRL-010)
 
@@ -807,7 +808,7 @@ Rules:
 - A preset may cover any subset of controls; recall sets exactly the covered channels and leaves the others unchanged. Whether and how recall sends MIDI is defined in MIDI_SPEC.md.
 - Only **persistent channels** may appear (`E_PRESET_SOURCE`): `value` of knob, encoder and fader; `x` and `y` of `xyPad`; `value` of a button whose `behavior` is `toggle`. Gate and note-event channels and display-only controls are excluded.
 - A `binary` channel's value is exactly 0 or 1 (`E_PRESET_VALUE`). Preset values are `double`; the app writes them with a fraction (`0.0`, `1.0`), and a file may write `0` or `1`.
-- Scenes are presets: the slots of a `sceneMorph` control (§4.8b) store and read the ids `preset-1` to `preset-16`, named "Scene k"; other ids stay as the editor or a file wrote them.
+- Scenes are presets: the slots of a `sceneMorph` control (§4.8b) store and read the ids `preset-1` to `preset-16`, named "Scene A" to "Scene P" (the slot letter); other ids stay as the editor or a file wrote them.
 - Storing a preset writes the current values of all continuous persistent channels of all controls (`Engine::snapshot`); toggle buttons are left out by owner decision for now (FAST_TRACK debts); the editor may remove entries afterwards.
 - Preset values are the stored channel positions, before `invert` (as the engine's value store holds them), not the post-invert `v`; turning `invert` on later mirrors a recalled scene.
 - Deleting a control (or its page) removes its preset entries (`model::withoutControl`, `DeletePageCommand`). Presets are written by `StorePresetCommand` and `DeletePresetCommand` (`editing`); `Engine::recall` applies a preset and `Engine::snapshot` captures the values to store. `StorePresetCommand` rejects an id outside `^[A-Za-z0-9_-]{1,64}$` (`E_PATTERN`), an entry without channels (`E_TYPE`) and a control listed twice (`E_DUPLICATE_ID`).

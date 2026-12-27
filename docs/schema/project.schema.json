@@ -2378,16 +2378,24 @@
             "sceneA": {
               "type": "string",
               "maxLength": 32,
-              "default": "",
-              "description": "Preset id at the A end of the crossfader, or empty; a well-formed id with no preset behind it counts as empty.",
+              "default": "preset-1",
+              "description": "Preset id at the left end of the crossfader, or empty; a well-formed id with no preset behind it counts as empty.",
               "pattern": "^[A-Za-z0-9_-]{0,32}$"
             },
             "sceneB": {
               "type": "string",
               "maxLength": 32,
-              "default": "",
-              "description": "Preset id at the B end of the crossfader, or empty; a well-formed id with no preset behind it counts as empty.",
+              "default": "preset-2",
+              "description": "Preset id at the right end of the crossfader, or empty; a well-formed id with no preset behind it counts as empty.",
               "pattern": "^[A-Za-z0-9_-]{0,32}$"
+            },
+            "selected": {
+              "type": "string",
+              "maxLength": 32,
+              "default": "",
+              "description": "Preset id of the scene being edited (auto-saved), or empty for none.",
+              "pattern": "^[A-Za-z0-9_-]{0,32}$"
+            }$"
             }
           }
         },

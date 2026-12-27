@@ -625,17 +625,20 @@ Pointer: mouse-down and mouse-up as touch. No drag behaviour, no wheel, no reset
 
 | Input | Behaviour |
 |---|---|
-| Drag on the track | The crossfader moves like an absolute horizontal fader (Shift: relative and fine; ⌥-click resets to the default 0). The thumb follows the finger along the track between the "A" and "B" labels. |
+| Drag on the track | The crossfader moves like an absolute horizontal fader (Shift: relative and fine; ⌥-click resets to the default 0). The thumb follows the finger along the track between the two scene pickers. |
 | Wheel or scroll | Moves the crossfader like a fader's (sensitivity 1). |
-| Touch on a label | Does not move the crossfader; a drag that began there stays ignored when it enters the track. |
-| Tap an empty slot (Play mode) | Stores the current values of the whole project as scene k (`preset-k`, named "Scene k"); one undo step; a haptic tick where haptics are on. |
-| Tap a filled slot | Assigns it to the crossfader side farther from the thumb: thumb at 0.5 or more sets A, below sets B. Nothing is sent until the crossfader moves. |
-| Long-press a filled slot (`motion.duration.longPress`) | Popup menu "Overwrite" (stores the current values into the slot) or "Delete" (removes the scene; an A or B pointing at it counts as empty). A long-press on an empty slot does nothing. |
+| Touch on an end | Does not move the crossfader; a drag that began there stays ignored when it enters the track. A tap lifts a popup, see "Tap an end". |
+| Slot letters | Slot k shows the letter `A` + k - 1 (A to P) and is the scene `preset-k`. Stored slots have a dim body, empty ones are plain; the **selected** slot (prop `selected`, none or one) carries a ring; the slots at the left and right end of the crossfader are tagged "L" and "R". |
+| Tap an unselected slot (Play mode) | Selects it. A stored scene is recalled (values jump, MIDI is sent like a gesture, held controls are skipped); an empty slot stores the current values of the whole project as scene k (named "Scene A"...) and sends nothing. |
+| Tap the selected slot | Deselects (none selected; nothing is sent). |
+| Auto-save | While a scene is selected, each on-screen gesture that ends (touch lift, one wheel step) writes that control's values into it. Values changed by the morph, a recall, inbound MIDI or a restore are not saved; buttons, notes and the crossfader are not part of a scene. A run of saves into one scene is one undo step. With none selected nothing is written. |
+| Tap an end | Popup listing the stored scenes by letter; the pick becomes `sceneA` (left end) or `sceneB` (right end). The end shows that letter, "–" if the scene is missing. Picking sends nothing; the next crossfader move mixes. Defaults: `sceneA` = `preset-1`, `sceneB` = `preset-2`. |
+| Long-press a stored slot (`motion.duration.longPress`) | Popup menu "Clear" (removes the scene; deselects it when it was selected; an end pointing at it counts as empty). A long-press on an empty slot does nothing. |
 | Crossfader moved (touch, wheel or learned MIDI) | When A and B both hold scenes, every channel present in both is set to the mix `A + (B - A) t`, once per display frame and only when the crossfader moved. Channels in one scene only and held controls are left alone. |
-| Touch in the slot row | Never reaches the engine: the control is not touched, the crossfader does not move, and a drag that began there stays in the slot row. The view hit-tests with `controls::sceneSlotAt` and calls `AppFacade::sceneTap` / `sceneStore` / `sceneDelete`. |
+| Touch in the slot row or on an end | Never reaches the engine: the control is not touched, the crossfader does not move, and a drag that began there stays in the slot row. The same holds for the end pickers. The view hit-tests with `controls::sceneSlotAt` / `sceneEndAt` and calls `AppFacade::sceneTap` / `sceneAssign` / `sceneDelete`. |
 | Edit Mode | The slots are not interactive; the control is selected and moved like any other. |
 
-Geometry: `controls::sceneMorphLayout`, `sceneSlotRect`, `sceneSlotAt` (`SceneGeometry.h`). Look: DESIGN_SYSTEM.md §11.7c.
+Geometry: `controls::sceneMorphLayout`, `sceneSlotRect`, `sceneSlotAt`, `sceneEndAt` (`SceneGeometry.h`). Look: DESIGN_SYSTEM.md §11.7c.
 
 ### 7.9 Display and organisation types
 
