@@ -23,10 +23,16 @@ MUTE, SOLO, ARM = 86, 94, 102                    # + track 0..7, toggles: 127 = 
 # Not claimed: CC 40 and the Play page.
 
 
+class _DeviceComponent(DeviceComponent):
+    def _update_device_bank_nav_buttons(self):
+        pass  # Page < / > are momentary: no light (MIDI_SPEC 9.1)
+
+
 class MidiSurfaceLiveSet(ControlSurface):
     def __init__(self, c_instance):
         super().__init__(c_instance)
         self._cache = {}
+        self._down = {}         # cc -> held; a press acts only on the 0 -> >0 edge
         with self.component_guard():
             slider = lambda cc: SliderElement(MIDI_CC_TYPE, CH, cc)
             button = lambda cc, momentary=True: ButtonElement(momentary, MIDI_CC_TYPE, CH, cc)
@@ -43,7 +49,7 @@ class MidiSurfaceLiveSet(ControlSurface):
             for i in range(8):
                 actions[SCENE + i] = lambda i=i: i < len(s.scenes) and s.scenes[i].fire()
             for cc, act in actions.items():
-                button(cc).add_value_listener(lambda v, f=act: v > 0 and f())
+                button(cc).add_value_listener(lambda v, f=act, cc=cc: self._press(cc, v, f))
 
             mixer = MixerComponent(8, 2)
             for i in range(8):
@@ -57,7 +63,7 @@ class MidiSurfaceLiveSet(ControlSurface):
             sel.set_pan_control(slider(SEL_PAN))
             sel.set_send_controls((slider(SEL_SEND_A), slider(SEL_SEND_B)))
 
-            device = DeviceComponent(device_selection_follows_track_selection=True)
+            device = _DeviceComponent(device_selection_follows_track_selection=True)
             device.set_parameter_controls(tuple(slider(cc) for cc in MACROS))
             device.set_bank_nav_buttons(button(PAGE_PREV), button(PAGE_NEXT))  # Page < / >
             self.set_device_component(device)
@@ -84,8 +90,15 @@ class MidiSurfaceLiveSet(ControlSurface):
         return lambda: setattr(self.song(), "tempo",
                                min(999.0, max(20.0, self.song().tempo + delta)))
 
+    def _press(self, cc, v, f):
+        # edge only: a fader-like sweep from an older project's page (CC 1..127) fires once
+        if v > 0 and not self._down.get(cc):
+            f()
+        self._down[cc] = v > 0
+
     def _step_track(self, d):
-        view, tracks = self.song().view, list(self.song().visible_tracks)
+        s = self.song()  # like the framework: visible tracks, returns, master
+        view, tracks = s.view, list(s.visible_tracks) + list(s.return_tracks) + [s.master_track]
         if view.selected_track in tracks:
             i = tracks.index(view.selected_track) + d
             if 0 <= i < len(tracks):

@@ -43,10 +43,13 @@ for (const [cc, call] of [[31, C + ".selectPrevious()"], [32, C + ".selectNext()
     [33, D + ".selectPrevious()"], [34, D + ".selectNext()"],
     [35, P + ".selectPreviousPage(false)"], [36, P + ".selectNextPage(false)"],
     [37, "host.createApplication().undo()"], [38, "host.createApplication().redo()"],
-    [39, T + ".sceneBank().stop()"]].concat([...Array(8).keys()].map(i => [110 + i, T + `.sceneBank().launchScene(${i})`]))) {
+    [39, "host.getProject().getRootTrackGroup().stop()"]].concat([...Array(8).keys()].map(i => [110 + i, T + `.sceneBank().launchScene(${i})`]))) {
     const n = calls.length; midiCb(B1, cc, 0); assert(calls.length === n, `CC ${cc} acts on release`);
     midiCb(B1, cc, 127); has(call);
 }
+{ midiCb(B1, 37, 0); const n = calls.filter(c => c === "host.createApplication().undo()").length;
+  for (let v = 1; v < 128; v++) midiCb(B1, 37, v);   // a fader-like sweep fires once
+  assert.equal(calls.filter(c => c === "host.createApplication().undo()").length, n + 1); midiCb(B1, 37, 0); }
 midiCb(B1, 58, 108);                       // selected track volume, same curve as the strips
 assert(calls.some(c => { const m = /createCursorTrack\(2,0\)\.volume\(\)\.value\(\)\.set\(([\d.]+)\)$/.exec(c); return m && Math.abs(m[1] - 0.7937) < 1e-3; }));
 midiCb(B1, 59, 64); has(C + ".pan().value().set(0.5)");

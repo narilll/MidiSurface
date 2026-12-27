@@ -7,6 +7,8 @@
 2. Bitwig → Settings → Controllers → Add → vendor **MidiSurface**, **MidiSurface Live Set**. If it is not auto-detected, pick the MidiSurface virtual port (named `MidiSurface`) as input and output.
 3. Open the Live Set template in MidiSurface (its MIDI output goes to the same virtual port).
 
+After updating the script, use the restored Live Set (MidiSurface library menu "…" → Restore built-in projects) and delete the old copy: its FX, Filter XY, Returns and Cue controls send CCs that now mean navigation, Undo/Redo and Stop clips. Momentary buttons act on the 0 → >0 edge only.
+
 ## Mapping
 | Template | Bitwig |
 |---|---|
@@ -18,7 +20,7 @@
 | Device ‹ / › (33, 34) | select previous / next device of the cursor track |
 | Page ‹ / › (35, 36) | previous / next remote-controls page (no wrap) |
 | Undo, Redo (37, 38) | application undo, redo |
-| Stop clips (39) | `sceneBank().stop()`: stop clip launcher playback (not verified in Bitwig) |
+| Stop clips (39) | `stop()` on the project's root track group (as Bitwig's Maschine JAM script does); not verified in Bitwig |
 | Scene 1-8 (110-117) | launch scenes 1-8 of the main track bank |
 | Selected track Volume, Pan, Send A, Send B (58-61) | cursor track volume (Live dB curve), pan (CC 64 = centre), send 1, send 2, with feedback |
 | Crossfader (41) | transport crossfade |

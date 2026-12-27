@@ -31,7 +31,7 @@ for mod, attrs in {"ControlSurface": {"ControlSurface": ControlSurface},
                    "SliderElement": {"SliderElement": element},
                    "InputControlElement": {"MIDI_CC_TYPE": "cc"},
                    "MixerComponent": {"MixerComponent": lambda *a, **k: MagicMock()},
-                   "DeviceComponent": {"DeviceComponent": lambda *a, **k: MagicMock()}}.items():
+                   "DeviceComponent": {"DeviceComponent": type("DeviceComponent", (MagicMock,), {"_update_device_bank_nav_buttons": lambda self: self.lit()})}}.items():
     m = types.ModuleType("_Framework." + mod); m.__dict__.update(attrs)
     sys.modules["_Framework." + mod] = m
 sys.modules["_Framework"] = types.ModuleType("_Framework")
@@ -53,15 +53,23 @@ s.visible_tracks = [MagicMock(), tr, MagicMock()]
 def press(cc, v=127):
     for a in listeners:
         if a[0] == cc: a[1](v)
-press(32); assert s.view.selected_track is s.visible_tracks[2]; press(32); assert s.view.selected_track is s.visible_tracks[2]
-press(31); assert s.view.selected_track is s.visible_tracks[1]
+m = s.master_track = MagicMock(); s.return_tracks = [r := MagicMock()]
+for want_next in (s.visible_tracks[2], r, m, m):   # steps on through returns to master, then stops
+    press(32); press(32, 0); assert s.view.selected_track is want_next
+for _ in range(3): press(31); press(31, 0)
+assert s.view.selected_track is s.visible_tracks[1]
 d = [MagicMock(), MagicMock()]; tr.devices = d; tr.view.selected_device = d[0]
 press(34); s.view.select_device.assert_called_with(d[1])
-press(37); s.undo.assert_called_once(); press(37, 0); s.undo.assert_called_once()
+for v in range(1, 128): press(37, v)   # a fader-like sweep fires once
+press(37, 0); s.undo.assert_called_once()
+press(37); press(37, 0); assert s.undo.call_count == 2
+
 s.can_redo = False; press(38); s.redo.assert_not_called()
 press(39); s.stop_all_clips.assert_called_once()
 s.scenes = [MagicMock() for _ in range(3)]
 press(111); s.scenes[1].fire.assert_called_once(); press(117)   # scene 8 does not exist: ignored
+# Page < / > never get a light: the device component's bank-button update is a no-op
+dc = sys.modules["MidiSurfaceLiveSet.MidiSurfaceLiveSet"]._DeviceComponent(); dc._update_device_bank_nav_buttons(); dc.lit.assert_not_called()
 # state echo: mute 1 on -> CC 86 = 127 sent on 0xB1
 t = MagicMock(); t.mute = True; inst._song.visible_tracks = [t]
 inst.update_display()

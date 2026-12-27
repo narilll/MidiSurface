@@ -45,10 +45,11 @@ function bindBool(cc, value, exists) {
     value.addValueObserver(on => send(cc, here && on ? 127 : 0));
     if (exists) exists.addValueObserver(on => { here = on; send(cc, on && value.get() ? 127 : 0); });
 }
-// A momentary button: acts on press only.
+// A momentary button: acts on the 0 -> >0 edge only (a fader-like sweep of an older project fires once).
 // ponytail: no light on momentary buttons (feedback is dropped while touched and would swallow the next press, MIDI_SPEC 9.1).
 function bindPress(cc, action) {
-    handlers[cc] = v => { if (v > 0) action(); };
+    let down = false;
+    handlers[cc] = v => { if (v > 0 && !down) action(); down = v > 0; };
 }
 
 // Ableton Live's Volume fader: the dB a 7-bit CC value 0..127 shows, with CC = v * 127 and v the
@@ -145,6 +146,7 @@ function init() {
     // Tracks page: the first 8 tracks (no bank scrolling); 8 scenes for the Launch buttons.
     const tracks = host.createMainTrackBank(8, 2, 8);
     const scenes = tracks.sceneBank();
+    const root = host.getProject().getRootTrackGroup();   // stop() on it stops every track
     bindPress(CC.trackPrev, () => cursor.selectPrevious());
     bindPress(CC.trackNext, () => cursor.selectNext());
     bindPress(CC.devicePrev, () => device.selectPrevious());
@@ -153,8 +155,8 @@ function init() {
     bindPress(CC.pageNext, () => page.selectNextPage(false));
     bindPress(CC.undo, () => app.undo());
     bindPress(CC.redo, () => app.redo());
-    // ponytail: SceneBank.stop() is documented as "stops clip launcher playback" (all tracks of the bank); unverified in Bitwig.
-    bindPress(CC.stopClips, () => scenes.stop());
+    // ponytail: root track group stop() = stop all clips (as Bitwig's own Maschine JAM script); owner check in Bitwig.
+    bindPress(CC.stopClips, () => root.stop());
     for (let i = 0; i < 8; i++) bindPress(CC.scene + i, () => scenes.launchScene(i));
     bindVolume(CC.selVolume, cursor.volume());
     bindRanged(CC.selPan, cursor.pan(), true);

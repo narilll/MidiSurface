@@ -131,7 +131,7 @@ struct Builder {
 };
 
 // Function colours (Night Desk U1): level and neutral transport white, play green, record and
-// arm red, macros amber, effects teal, mute yellow, solo blue, sends violet, notes orange.
+// arm red, macros amber, mute yellow, solo blue, sends violet, notes orange.
 void perform(Builder& b) {
     b.legend("Transport", {24, 12, 976, 24});
     constexpr const char* kTransport[]{"Play",      "Stop", "Rec",     "Overdub", "Loop",
@@ -156,16 +156,16 @@ void perform(Builder& b) {
     b.knob("Sel Pan", "Pan", 59, {148, 436, 112, 116}, "palette.white", true, "pan");
     b.knob("Sel Send A", "Send A", 60, {272, 436, 112, 116}, "palette.violet", false, "liveSend");
     b.knob("Sel Send B", "Send B", 61, {396, 436, 112, 116}, "palette.violet", false, "liveSend");
-    // Launch: scenes 1-4 / 5-8 in two rows and a tall Stop clips cell (5 columns, 88 pt + 6 gap).
+    // Launch and Navigate share one grid: 4 columns of 110 pt, 8 pt gaps, rows of 44 pt.
     b.legend("Launch", {536, 128, 464, 24});
     for (int i = 0; i < 8; ++i) {
         const auto n = std::to_string(i + 1);
-        b.button("Scene " + n, n, 110 + i, {536 + ((i % 4) * 94), 156 + ((i / 4) * 60), 88, 52},
+        b.button("Scene " + n, n, 110 + i, {536 + ((i % 4) * 118), 156 + ((i / 4) * 52), 110, 44},
                  "palette.green");
     }
-    b.button("Stop clips", "Stop clips", 39, {912, 156, 88, 112}, "palette.white");
+    b.button("Stop clips", "Stop clips", 39, {536, 260, 464, 44}, "palette.white");
     // Navigate: bundled Barlow has no triangles, so single angle quotes.
-    b.legend("Navigate", {536, 280, 464, 24});
+    b.legend("Navigate", {536, 312, 464, 24});
     constexpr const char* kNav[]{"\xE2\x80\xB9 Track",
                                  "Track \xE2\x80\xBA",
                                  "\xE2\x80\xB9 Device",
@@ -182,7 +182,7 @@ void perform(Builder& b) {
                                        "palette.white", "palette.white"};
     for (int i = 0; i < 8; ++i) {
         b.button(kNavName[i], kNav[i], kNavCc[i],
-                 {536 + ((i % 4) * 118), 308 + ((i / 4) * 64), 110, 56}, kNavColour[i]);
+                 {536 + ((i % 4) * 118), 340 + ((i / 4) * 52), 110, 44}, kNavColour[i]);
     }
     b.legend("Scenes", {536, 444, 464, 24});
     // 8 slots over the crossfader row; 92 pt = 48 pt slot cells + the 44 pt crossfader row. The
