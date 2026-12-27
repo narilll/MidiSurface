@@ -93,4 +93,4 @@ Release record (binary releases through AltStore, `tools/release_altstore.sh`):
 
 | Version | Date | JUCE EULA re-read (clause 1.2.1 changed 2026-12-10), revenue inside the Starter cap | JUCE seat holder recorded (clause 1.8) | Notices in Settings → Open-source licences complete |
 |---|---|---|---|---|
-| 0.1.0 | to be filled by owner at release | to be filled by owner at release | to be filled by owner at release | yes (JUCE-bundled libraries added 2026-12-27) |
+| 0.1.0 | 2026-12-27 | yes, confirmed by the owner 2026-12-27 | Tomas Prokop | yes (JUCE-bundled libraries added 2026-12-27) |
