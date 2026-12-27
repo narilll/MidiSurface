@@ -46,7 +46,7 @@ function bindBool(cc, value, exists) {
         if (here) { lastSent[cc] = v; value.set(v > 0); } else { lastSent[cc] = undefined; send(cc, 0); }
     };
     value.addValueObserver(on => send(cc, here && on ? 127 : 0));
-    if (exists) exists.addValueObserver(on => { here = on; if (!on) send(cc, 0); });
+    if (exists) exists.addValueObserver(on => { here = on; send(cc, on && value.get() ? 127 : 0); });
 }
 // A momentary button: acts on press only.
 // ponytail: no light on momentary buttons (feedback is dropped while touched and would swallow the next press, MIDI_SPEC 9.1).

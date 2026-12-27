@@ -55,4 +55,5 @@ obs(/getItemAt\(4\)\.exists\(\)$/)(false);
 has("host.getMidiOutPort(0).sendMidi(177,106,0)");  // strip 5 has no track: arm stays 0 (the mock keeps the last observer per path)
 obs(/getControl\(6\)\.value\(\)$/)(10);     // Cue
 has("host.getMidiOutPort(0).sendMidi(177,39,10)");
+for (let cc = 0; cc < 128; cc++) for (const v of [127, 64, 0]) midiCb(B1, cc, v); // nothing may create objects after init()
 console.log("selfcheck OK: inbound, feedback, volume curve and note input as expected");
