@@ -69,6 +69,22 @@ Projects are single JSON files. The schema is [`docs/schema/project.schema.json`
 
 The open questions are in [`docs/RISKS.md`](docs/RISKS.md); the licensing ones are questions 2 to 4: written confirmation of the JUCE terms for a public repository (not obtained), the JUCE tier, and outside contributions ([`docs/LICENSING.md`](docs/LICENSING.md)).
 
+## Install on iPhone/iPad (AltStore)
+
+Free, no developer account of yours needed beyond a normal Apple ID. Needs iOS/iPadOS 16 or later.
+
+1. Install [AltStore Classic](https://altstore.io) on the device: install AltServer on a Mac or Windows PC, plug in the device, and follow the AltStore instructions.
+2. On iOS/iPadOS 16 and later, turn on Developer Mode: Settings → Privacy & Security → Developer Mode (the device restarts).
+3. In AltStore open Sources → `+` and add `https://github.com/narilll/MidiSurface/releases/latest/download/source.json`. Install MidiSurface from there.
+4. Apps signed with a free Apple ID expire after 7 days. AltStore refreshes them in the background while AltServer runs on the same Wi-Fi; refresh by hand in AltStore if the app stops opening. A free account allows 3 active sideloaded apps (AltStore counts as one) and MidiSurface takes one of them.
+5. The AUv3 MIDI plug-in comes with the app. If you installed MidiSurface with Xcode before, delete that copy first: two copies register the same plug-in twice.
+
+The binary includes JUCE, used under the JUCE 9 End User Licence Agreement. Apache-2.0 covers MidiSurface's own source only and grants no rights to JUCE. The notices are in Settings → Open-source licences.
+
+## Releasing (owner)
+
+Run `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer tools/release_altstore.sh`. It builds the iOS Release app with signing off, ad-hoc signs the appex and the app with their entitlements, and writes `dist/MidiSurface-<version>.ipa`, `dist/source.json` and `dist/AppIcon.png` (`dist/` is git-ignored). It publishes nothing: it prints the `gh release create` command, which you run yourself. Before it, bump `MS_APP_VERSION` in `app/CMakeLists.txt` and fill the release record in `docs/LICENSING.md` §5. The bundle ID `io.github.narilll.midisurface` must never change after the first release.
+
 ## DAW scripts
 
 Scripts for the built-in Live Set template: [`integrations/bitwig`](integrations/bitwig/README.md) (Bitwig Studio controller script) and `integrations/ableton` (Ableton Live MIDI Remote Script, unverified).

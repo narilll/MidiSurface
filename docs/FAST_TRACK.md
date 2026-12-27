@@ -481,3 +481,9 @@ P4 hosted UI
 - Debt: auto-save only from on-screen gestures: a hardware-mapped control changed by inbound MIDI is not saved into the selected scene. Upgrade: save on inbound value changes of the selected scene's controls, with a settle delay.
 - Debt: auto-save writes into the first sceneMorph that has a `selected`; a second sceneMorph with its own selection is ignored (one control per project today). Upgrade: key the selection by control. Wheel auto-save runs a full `execute` per step (about 1.6 ms on the Live Set in Debug); save once per frame or on wheel idle if needed.
 - Debt: no rename of scenes (always "Scene <letter>"); no timed transition (the crossfader is the only morph); toggle buttons are not part of scenes; at most 16 slots (the slot ids `preset-1` to `preset-16`); the morph looks channels up per moved frame (`ponytail:` in `morphEntries` and `Engine::recall`).
+
+## AltStore release (fast3)
+
+- Public channel: AltStore Classic, IPA and `source.json` as GitHub Release assets (`tools/release_altstore.sh`, README "Releasing"); owner decision 2026-12-27. Public bundle ID `io.github.narilll.midisurface` (the owner's Xcode builds still override it with `MS_BUNDLE_ID`), version 0.1.0. AltStore renames the App Group; `platform_apple::resolveAppGroup` reads it from `ALTAppGroups` (checked on a device only: DT hand-off after the first AltStore install).
+- Unverified: AltStore accepting the release-asset URL as a source (a redirect to `objects.githubusercontent.com`), and the appex's bundle ID `io.github.narilll.midisurface.midisurfaceAUv3` (JUCE derives it) after AltStore's re-sign.
+- Debt: `source.json` holds only the latest version; no CI release workflow.
