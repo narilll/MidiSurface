@@ -154,7 +154,7 @@ void perform(Builder& b) {
     }
     b.legend("Filter XY", {536, 128, 224, 24});
     {
-        auto& xy = b.add("xyPad", "Filter pad", {536, 156, 224, 396});
+        auto& xy = b.add("xyPad", "Filter pad", {536, 156, 224, 276});
         xy.style.color = "palette.teal";
         Builder::bind(xy, "x", Builder::cc(31));
         Builder::bind(xy, "y", Builder::cc(32));
@@ -163,9 +163,13 @@ void perform(Builder& b) {
     constexpr const char* kReturns[]{"Return A", "Return B", "Cue", "Master"};
     constexpr const char* kShown[]{"Ret A", "Ret B", "Cue", "Master"};  // the strip is narrow
     for (int i = 0; i < 4; ++i) {
-        b.fader(kReturns[i], kShown[i], Builder::cc(37 + i), {784 + (i * 55), 156, 50, 396}, false,
+        b.fader(kReturns[i], kShown[i], Builder::cc(37 + i), {784 + (i * 55), 156, 50, 276}, false,
                 false, "liveVolume");
     }
+    b.legend("Scenes", {536, 444, 464, 24});
+    // 8 slots over the crossfader row; 92 pt = 48 pt slot cells + the 44 pt crossfader row. The
+    // morph crossfader carries no MIDI binding: scenes are a snapshot of the whole project.
+    b.add("sceneMorph", "Scenes", {536, 472, 464, 92}).style.color = "palette.amber";
     b.legend("Crossfader", {24, 572, 976, 24});
     // End legends A and B printed outside the travel.
     b.label("A", {24, 618, 32, 94}, "md");

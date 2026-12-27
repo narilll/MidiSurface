@@ -487,9 +487,14 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
                              project.pages[page].controls.end(),
                              [&](const model::Control& c) { return c.type == type; });
     };
-    // 6 section legends (groups) and the crossfader's end legends A and B (labels)
-    CHECK(project.pages[0].controls.size() == 9 + 8 + 4 + 1 + 4 + 1 + 6 + 2);
-    CHECK(count(0, "group") == 6);
+    // 7 section legends (groups), the crossfader's end legends A and B (labels), the Scenes control
+    CHECK(project.pages[0].controls.size() == 9 + 8 + 4 + 1 + 4 + 1 + 7 + 2 + 1);
+    CHECK(count(0, "group") == 7);
+    CHECK(count(0, "sceneMorph") == 1);
+    CHECK(count(1, "sceneMorph") + count(2, "sceneMorph") == 0);
+    for (const auto& c : project.pages[0].controls) {
+        CHECK((c.type != "sceneMorph" || c.bindings.empty()));
+    }
     CHECK(count(0, "button") == 13);
     CHECK(count(0, "knob") == 8);
     CHECK(count(0, "fader") == 5);

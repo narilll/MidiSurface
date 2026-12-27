@@ -379,6 +379,7 @@ Night Desk part 2 (fast3, branch `fast/nightdesk2`)
 
 - `springReturn` ("Return on release") on knob, fader, xyPad; padGrid bank − / + row (16 notes a step, shift in runtime-state `octaves`, `ControlBehavior::shiftStep`); Live Set: Mute/Solo/Arm/Loop/Metronome/Overdub toggle, Pitch springs; Library PLAY icon drawn (`ms.playIcon`, token `component.chrome.playIconRadius`). Existing installs keep their seeded Live Set.
 
+- Live Set Perform page carries a `sceneMorph` "Scenes" ({536,472,464,92}, amber, 8 slots, no binding) under a shortened Filter pad and Returns/Master (end at y 432). Existing installs keep their seeded Live Set; "Restore built-in projects" saves a *new copy* (new ids, same name; the old project is not overwritten) with the current template, so the owner gets the scenes there.
 - Library "…" menu: "Restore built-in projects" (`AppFacade::restoreBuiltinProjects`) saves fresh copies of the built-ins with new ids; `seededProjects` untouched.
 
 ## Page background package (fast3)
