@@ -69,6 +69,10 @@ Projects are single JSON files. The schema is [`docs/schema/project.schema.json`
 
 The open questions are in [`docs/RISKS.md`](docs/RISKS.md); the licensing ones are questions 2 to 4: written confirmation of the JUCE terms for a public repository (not obtained), the JUCE tier, and outside contributions ([`docs/LICENSING.md`](docs/LICENSING.md)).
 
+## DAW scripts
+
+`integrations/ableton` holds an (unverified) Ableton Live MIDI Remote Script for the built-in Live Set template.
+
 ## Licence
 
 The project's own code is licensed under Apache-2.0; see [`LICENSE`](LICENSE) and [`docs/LICENSING.md`](docs/LICENSING.md), which also lists the dependency licences. Building the app needs your own JUCE licence; this is not legal advice.
