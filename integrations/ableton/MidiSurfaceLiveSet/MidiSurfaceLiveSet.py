@@ -13,11 +13,14 @@ STATUS_CC = 0xB0 | CH
 # --- the CC map, one place to edit (LiveSetTemplate.cpp lines in brackets) ---------------------
 PLAY, STOP, REC, OVERDUB, LOOP, METRONOME, TAP, TEMPO_DN, TEMPO_UP = range(14, 23)  # [perform]
 MACROS = range(23, 31)      # Macro 1-8
-RETURN_A, RETURN_B, CUE, MASTER = 37, 38, 39, 40
+TRACK_PREV, TRACK_NEXT, DEVICE_PREV, DEVICE_NEXT, PAGE_PREV, PAGE_NEXT = range(31, 37)
+UNDO, REDO, STOP_CLIPS = 37, 38, 39
 CROSSFADER = 41
+SEL_VOLUME, SEL_PAN, SEL_SEND_A, SEL_SEND_B = 58, 59, 60, 61   # the selected track
+SCENE = 62                                       # 62..69 = scenes 1..8
 VOLUME, PAN, SEND_A, SEND_B = 42, 50, 70, 78    # + track 0..7   [tracks]
 MUTE, SOLO, ARM = 86, 94, 102                    # + track 0..7, toggles: 127 = on, 0 = off
-# Not claimed (map by hand with Live's MIDI Map mode): FX 33-36, Filter XY 31/32, Play page.
+# Not claimed: CC 40 and the Play page.
 
 
 class MidiSurfaceLiveSet(ControlSurface):
@@ -32,7 +35,13 @@ class MidiSurfaceLiveSet(ControlSurface):
             # duplicate filter swallow the next press (MIDI_SPEC 9.1). Value listeners only.
             s = self.song()
             actions = {PLAY: s.start_playing, STOP: s.stop_playing, TAP: s.tap_tempo,
-                       TEMPO_DN: self._tempo(-1.0), TEMPO_UP: self._tempo(1.0)}
+                       TEMPO_DN: self._tempo(-1.0), TEMPO_UP: self._tempo(1.0),
+                       TRACK_PREV: lambda: self._step_track(-1), TRACK_NEXT: lambda: self._step_track(1),
+                       DEVICE_PREV: lambda: self._step_device(-1), DEVICE_NEXT: lambda: self._step_device(1),
+                       UNDO: lambda: s.can_undo and s.undo(), REDO: lambda: s.can_redo and s.redo(),
+                       STOP_CLIPS: s.stop_all_clips}
+            for i in range(8):
+                actions[SCENE + i] = lambda i=i: i < len(s.scenes) and s.scenes[i].fire()
             for cc, act in actions.items():
                 button(cc).add_value_listener(lambda v, f=act: v > 0 and f())
 
@@ -42,14 +51,15 @@ class MidiSurfaceLiveSet(ControlSurface):
                 strip.set_volume_control(slider(VOLUME + i))
                 strip.set_pan_control(slider(PAN + i))
                 strip.set_send_controls((slider(SEND_A + i), slider(SEND_B + i)))
-            mixer.return_strip(0).set_volume_control(slider(RETURN_A))
-            mixer.return_strip(1).set_volume_control(slider(RETURN_B))
-            mixer.master_strip().set_volume_control(slider(MASTER))
-            mixer.set_prehear_volume_control(slider(CUE))      # Cue -> master cue volume
             mixer.set_crossfader_control(slider(CROSSFADER))
+            sel = mixer.selected_strip()                       # follows the selected track
+            sel.set_volume_control(slider(SEL_VOLUME))
+            sel.set_pan_control(slider(SEL_PAN))
+            sel.set_send_controls((slider(SEL_SEND_A), slider(SEL_SEND_B)))
 
             device = DeviceComponent(device_selection_follows_track_selection=True)
             device.set_parameter_controls(tuple(slider(cc) for cc in MACROS))
+            device.set_bank_nav_buttons(button(PAGE_PREV), button(PAGE_NEXT))  # Page < / >
             self.set_device_component(device)
 
             # The template's toggles send 127 / 0 as *state*, so the framework's press-toggles
@@ -73,6 +83,21 @@ class MidiSurfaceLiveSet(ControlSurface):
     def _tempo(self, delta):
         return lambda: setattr(self.song(), "tempo",
                                min(999.0, max(20.0, self.song().tempo + delta)))
+
+    def _step_track(self, d):
+        view, tracks = self.song().view, list(self.song().visible_tracks)
+        if view.selected_track in tracks:
+            i = tracks.index(view.selected_track) + d
+            if 0 <= i < len(tracks):
+                view.selected_track = tracks[i]
+
+    def _step_device(self, d):
+        track = self.song().view.selected_track
+        devices = list(track.devices)
+        cur = track.view.selected_device
+        i = (devices.index(cur) + d) if cur in devices else (0 if d > 0 else len(devices) - 1)
+        if 0 <= i < len(devices):
+            self.song().view.select_device(devices[i])
 
     def _track_get(self, i, attr):
         def get():

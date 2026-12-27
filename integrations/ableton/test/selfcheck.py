@@ -21,7 +21,11 @@ class ControlSurface:
     def _send_midi(self, m): self.sent.append(m)
 
 made = []
-def element(*a): made.append(a); return MagicMock()
+listeners = []
+def element(*a):
+    made.append(a); m = MagicMock()
+    m.add_value_listener.side_effect = lambda f, cc=a[-1]: listeners.append((cc, f))
+    return m
 for mod, attrs in {"ControlSurface": {"ControlSurface": ControlSurface},
                    "ButtonElement": {"ButtonElement": element},
                    "SliderElement": {"SliderElement": element},
@@ -35,13 +39,29 @@ sys.path.insert(0, os.path.join(here, ".."))
 import MidiSurfaceLiveSet as pkg
 
 inst = pkg.create_instance(object())
-# Literal list derived from LiveSetTemplate.cpp: transport 14+i (l.~140), macros 23+i, returns/
-# master 37+i, crossfader 41, tracks 42/50/70/78/86/94/102 + i. FX 33-36 and XY 31/32 unclaimed.
-want = set(range(14, 31)) | set(range(37, 42)) | {b + i for b in (42, 50, 70, 78, 86, 94, 102) for i in range(8)}
+# Literal list derived from LiveSetTemplate.cpp: transport 14+i, macros 23+i, navigate/undo/redo/
+# stop clips 31-39, crossfader 41, selected track 58-61, scenes 62-69, tracks 42/50/70/78/86/94/102 + i.
+want = set(range(14, 42)) - {40} | set(range(58, 70)) | {b + i for b in (42, 50, 70, 78, 86, 94, 102) for i in range(8)}
 got = {a[-1] for a in made}
 assert all(a[-2] == 1 for a in made), "channel must be 0-based 1 (wire 0xB1)"
 assert got == want, (sorted(got ^ want))
-assert not got & {31, 32, 33, 34, 35, 36, 1}
+assert not got & {40, 1}
+# actions: each new button acts on press only
+s = inst._song
+s.view.selected_track = tr = [MagicMock() for _ in range(3)][1]
+s.visible_tracks = [MagicMock(), tr, MagicMock()]
+def press(cc, v=127):
+    for a in listeners:
+        if a[0] == cc: a[1](v)
+press(32); assert s.view.selected_track is s.visible_tracks[2]; press(32); assert s.view.selected_track is s.visible_tracks[2]
+press(31); assert s.view.selected_track is s.visible_tracks[1]
+d = [MagicMock(), MagicMock()]; tr.devices = d; tr.view.selected_device = d[0]
+press(34); s.view.select_device.assert_called_with(d[1])
+press(37); s.undo.assert_called_once(); press(37, 0); s.undo.assert_called_once()
+s.can_redo = False; press(38); s.redo.assert_not_called()
+press(39); s.stop_all_clips.assert_called_once()
+s.scenes = [MagicMock() for _ in range(3)]
+press(63); s.scenes[1].fire.assert_called_once(); press(69)   # scene 8 does not exist: ignored
 # state echo: mute 1 on -> CC 86 = 127 sent on 0xB1
 t = MagicMock(); t.mute = True; inst._song.visible_tracks = [t]
 inst.update_display()

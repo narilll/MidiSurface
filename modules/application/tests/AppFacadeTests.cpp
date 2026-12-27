@@ -488,16 +488,17 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
                              [&](const model::Control& c) { return c.type == type; });
     };
     // 7 section legends (groups), the crossfader's end legends A and B (labels), the Scenes control
-    CHECK(project.pages[0].controls.size() == 9 + 8 + 4 + 1 + 4 + 1 + 7 + 2 + 1);
+    CHECK(project.pages[0].controls.size() == 26 + 12 + 1 + 7 + 2 + 1);
     CHECK(count(0, "group") == 7);
     CHECK(count(0, "sceneMorph") == 1);
     CHECK(count(1, "sceneMorph") + count(2, "sceneMorph") == 0);
     for (const auto& c : project.pages[0].controls) {
         CHECK((c.type != "sceneMorph" || c.bindings.empty()));
     }
-    CHECK(count(0, "button") == 13);
-    CHECK(count(0, "knob") == 8);
-    CHECK(count(0, "fader") == 5);
+    CHECK(count(0, "button") == 26);  // 9 transport, 8 scenes, Stop clips, 8 navigate/undo/redo
+    CHECK(count(0, "knob") == 12);    // 8 macros + the selected track's 4
+    CHECK(count(0, "fader") == 1);    // Crossfader
+    CHECK(count(0, "xyPad") == 0);
     // U6: 8 strips of 7 controls, a strip number and its printed underline (a ruled group)
     // each, 8 row legends in the gutter
     CHECK(project.pages[1].controls.size() == (8 * 7) + 8 + 8 + 8);
@@ -505,7 +506,7 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     CHECK(count(1, "group") == 8);
     CHECK(project.pages[2].controls.size() == 6);  // keys, drums, 2 faders, 2 legends
 
-    // Every binding is on channel 2; each CC is used once, outside 0-13, 64-69 and 120-127,
+    // Every binding is on channel 2; each CC is used once, outside 0-13 and 120-127,
     // except CC 1 on "Mod".
     std::map<int, std::string> ccs;
     std::map<std::string, int> byName;
@@ -520,7 +521,7 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
                     if (c.name == "Mod") {
                         CHECK(n == 1);
                     } else {
-                        CHECK(((n >= 14 && n <= 63) || (n >= 70 && n <= 119)));
+                        CHECK((n >= 14 && n <= 119));
                     }
                     CHECK(ccs.emplace(n, c.name + "/" + b.source).second);
                     byName[c.name + "/" + b.source] = n;
@@ -537,10 +538,23 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     CHECK(byName["Play/value"] == 14);
     CHECK(byName["Tempo +/value"] == 22);
     CHECK(byName["Macro 8/value"] == 30);
-    CHECK(byName["Filter pad/x"] == 31);
-    CHECK(byName["Filter pad/y"] == 32);
-    CHECK(byName["Filter/value"] == 36);
-    CHECK(byName["Master/value"] == 40);
+    CHECK(byName["Track prev/value"] == 31);
+    CHECK(byName["Track next/value"] == 32);
+    CHECK(byName["Device prev/value"] == 33);
+    CHECK(byName["Device next/value"] == 34);
+    CHECK(byName["Page prev/value"] == 35);
+    CHECK(byName["Page next/value"] == 36);
+    CHECK(byName["Undo/value"] == 37);
+    CHECK(byName["Redo/value"] == 38);
+    CHECK(byName["Stop clips/value"] == 39);
+    CHECK_FALSE(byName.contains("Master/value"));
+    CHECK_FALSE(byName.contains("Filter pad/x"));
+    CHECK(byName["Sel Volume/value"] == 58);
+    CHECK(byName["Sel Pan/value"] == 59);
+    CHECK(byName["Sel Send A/value"] == 60);
+    CHECK(byName["Sel Send B/value"] == 61);
+    CHECK(byName["Scene 1/value"] == 62);
+    CHECK(byName["Scene 8/value"] == 69);
     CHECK(byName["Crossfader/value"] == 41);
     for (const auto& page : project.pages) {
         for (const auto& c : page.controls) {
@@ -592,9 +606,10 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     CHECK(colour("Stop") == "palette.white");
     CHECK(colour("Rec") == "palette.red");
     CHECK(colour("Macro 1") == "palette.amber");
-    CHECK(colour("Delay") == "palette.teal");
-    CHECK(colour("Filter pad") == "palette.teal");
-    CHECK(colour("Master") == "palette.white");
+    CHECK(colour("Scene 1") == "palette.green");
+    CHECK(colour("Device next") == "palette.amber");
+    CHECK(colour("Undo") == "palette.white");
+    CHECK(colour("Sel Send B") == "palette.violet");
     CHECK(colour("Send A 3") == "palette.violet");
     CHECK(colour("Mute 4") == "palette.yellow");
     CHECK(colour("Solo 5") == "palette.blue");
@@ -802,9 +817,10 @@ TEST_CASE("application: the built-in templates show volume faders, sends and pan
         CHECK(scale(project, 1, "Send B " + n) == "liveSend");
         CHECK(scale(project, 1, "Pan " + n) == "pan");
     }
-    CHECK(scale(project, 0, "Master") == "liveVolume");
-    CHECK(restsAt0(project, "Return A", 0));
-    CHECK(restsAt0(project, "Master", 0));
+    CHECK(scale(project, 0, "Sel Volume") == "liveVolume");
+    CHECK(restsAt0(project, "Sel Volume", 0));
+    CHECK(scale(project, 0, "Sel Pan") == "pan");
+    CHECK(scale(project, 0, "Sel Send B") == "liveSend");
     CHECK(scale(project, 0, "Crossfader").empty());
 }
 

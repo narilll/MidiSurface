@@ -14,15 +14,12 @@ const CHANNEL = 2;
 const CC = {
     play: 14, stop: 15, rec: 16, overdub: 17, loop: 18, metronome: 19, tap: 20, tempoDown: 21, tempoUp: 22,
     macro: 23,                                  // 23..30, remote controls 1..8 of the selected device
-    filterX: 31, filterY: 32,                   // user controls
-    fx: 33,                                     // 33..36 (Reverb, Delay, Repeat, Filter), user controls
-    returnA: 37, returnB: 38, cue: 39, master: 40, // cue is a user control
+    trackPrev: 31, trackNext: 32, devicePrev: 33, deviceNext: 34, pagePrev: 35, pageNext: 36,
+    undo: 37, redo: 38, stopClips: 39,
     crossfader: 41,
+    selVolume: 58, selPan: 59, selSendA: 60, selSendB: 61, scene: 62, // scene 62..69 = scenes 1..8
     volume: 42, pan: 50, sendA: 70, sendB: 78, mute: 86, solo: 94, arm: 102, // 8 tracks each
 };
-// User controls, in this order: Bitwig shows them under these labels (learn: see README).
-const USER = [["FX Reverb", CC.fx], ["FX Delay", CC.fx + 1], ["FX Repeat", CC.fx + 2], ["FX Filter", CC.fx + 3],
-    ["Filter X", CC.filterX], ["Filter Y", CC.filterY], ["Cue", CC.cue]];
 // ---------------------------------------------------------------------------------------------
 
 const STATUS = 0xB0 | (CHANNEL - 1);
@@ -111,7 +108,7 @@ function volumeToCc(v) {
     for (let i = 1; i < 128; i++) if (Math.abs(LIVE_VOLUME_DB[i] - db) < Math.abs(LIVE_VOLUME_DB[best] - db)) best = i;
     return best;
 }
-// Volume faders (tracks, returns, master) follow Live's dB curve instead of a linear map.
+// Volume faders and knobs follow Live's dB curve instead of a linear map.
 function bindVolume(cc, param) {
     handlers[cc] = v => { lastSent[cc] = v; param.value().set(ccToVolume(v)); };
     param.value().addValueObserver(16384, n => send(cc, volumeToCc(n / 16383)));
@@ -133,15 +130,36 @@ function init() {
     bindRanged(CC.crossfader, transport.crossfade());
 
     // Macros 1-8: remote controls (page of 8) of the selected device.
-    const page = host.createCursorTrack(0, 0).createCursorDevice().createCursorRemoteControlsPage(8);
+    const cursor = host.createCursorTrack(2, 0);
+    const device = cursor.createCursorDevice();
+    const page = device.createCursorRemoteControlsPage(8);
     for (let i = 0; i < 8; i++) {
         const p = page.getParameter(i);
         p.setIndication(true);
         bindRanged(CC.macro + i, p);
     }
 
-    // Tracks page: the first 8 tracks (no bank scrolling).
-    const tracks = host.createMainTrackBank(8, 2, 0);
+    // Perform page: navigation, undo/redo, scenes, stop clips, the selected (cursor) track.
+    // ponytail: no light on any of these momentary buttons (MIDI_SPEC 9.1).
+    const app = host.createApplication();
+    // Tracks page: the first 8 tracks (no bank scrolling); 8 scenes for the Launch buttons.
+    const tracks = host.createMainTrackBank(8, 2, 8);
+    const scenes = tracks.sceneBank();
+    bindPress(CC.trackPrev, () => cursor.selectPrevious());
+    bindPress(CC.trackNext, () => cursor.selectNext());
+    bindPress(CC.devicePrev, () => device.selectPrevious());
+    bindPress(CC.deviceNext, () => device.selectNext());
+    bindPress(CC.pagePrev, () => page.selectPreviousPage(false));
+    bindPress(CC.pageNext, () => page.selectNextPage(false));
+    bindPress(CC.undo, () => app.undo());
+    bindPress(CC.redo, () => app.redo());
+    // ponytail: SceneBank.stop() is documented as "stops clip launcher playback" (all tracks of the bank); unverified in Bitwig.
+    bindPress(CC.stopClips, () => scenes.stop());
+    for (let i = 0; i < 8; i++) bindPress(CC.scene + i, () => scenes.launchScene(i));
+    bindVolume(CC.selVolume, cursor.volume());
+    bindRanged(CC.selPan, cursor.pan(), true);
+    bindRanged(CC.selSendA, cursor.sendBank().getItemAt(0));
+    bindRanged(CC.selSendB, cursor.sendBank().getItemAt(1));
     for (let i = 0; i < 8; i++) {
         const t = tracks.getItemAt(i);
         bindVolume(CC.volume + i, t.volume());
@@ -152,18 +170,6 @@ function init() {
         bindBool(CC.solo + i, t.solo(), t.exists());
         bindBool(CC.arm + i, t.arm(), t.exists());
     }
-    const fxTracks = host.createEffectTrackBank(2, 0, 0);
-    bindVolume(CC.returnA, fxTracks.getItemAt(0).volume());
-    bindVolume(CC.returnB, fxTracks.getItemAt(1).volume());
-    bindVolume(CC.master, host.createMasterTrack(0).volume());
-
-    // FX buttons, Filter XY, Cue: user controls, mapped by the owner in Bitwig.
-    const user = host.createUserControls(USER.length);
-    USER.forEach(([name, cc], i) => {
-        const c = user.getControl(i);
-        c.setLabel(name);
-        bindRanged(cc, c);
-    });
 
     // Play page: notes, pitch bend, mod wheel of the template's channel only (CC 1; the script's CCs stay out).
     const ch = (CHANNEL - 1).toString(16);

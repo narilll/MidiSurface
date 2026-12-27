@@ -69,6 +69,9 @@ struct Builder {
         auto props = model::PropertyBag{};
         if (scale != nullptr) {
             props = props.with("scale", std::string{scale});
+            if (std::string_view{scale} == "liveVolume") {
+                props = props.with("defaultValue", kZeroDb);
+            }
         }
         if (!shown.empty()) {
             props = props.with("label", shown);
@@ -145,26 +148,41 @@ void perform(Builder& b) {
     for (int i = 0; i < 8; ++i) {
         const auto n = std::to_string(i + 1);
         b.knob("Macro " + n, "Macro " + n, 23 + i,
-               {24 + ((i % 4) * 124), 156 + ((i / 4) * 140), 112, 136}, "palette.amber");
+               {24 + ((i % 4) * 124), 156 + ((i / 4) * 124), 112, 118}, "palette.amber");
     }
-    b.legend("FX", {24, 444, 488, 24});
-    constexpr const char* kFx[]{"Reverb", "Delay", "Repeat", "Filter"};
-    for (int i = 0; i < 4; ++i) {
-        b.button(kFx[i], kFx[i], 33 + i, {24 + (i * 124), 472, 112, 80}, "palette.teal");
+    // The selected track (cursor track in Bitwig, selected track in Live); CC 58-61.
+    b.legend("Selected track", {24, 408, 488, 24});
+    b.knob("Sel Volume", "Volume", 58, {24, 436, 112, 116}, "palette.white", false, "liveVolume");
+    b.knob("Sel Pan", "Pan", 59, {148, 436, 112, 116}, "palette.white", true, "pan");
+    b.knob("Sel Send A", "Send A", 60, {272, 436, 112, 116}, "palette.violet", false, "liveSend");
+    b.knob("Sel Send B", "Send B", 61, {396, 436, 112, 116}, "palette.violet", false, "liveSend");
+    // Launch: scenes 1-4 / 5-8 in two rows and a tall Stop clips cell (5 columns, 88 pt + 6 gap).
+    b.legend("Launch", {536, 128, 464, 24});
+    for (int i = 0; i < 8; ++i) {
+        const auto n = std::to_string(i + 1);
+        b.button("Scene " + n, n, 62 + i, {536 + ((i % 4) * 94), 156 + ((i / 4) * 60), 88, 52},
+                 "palette.green");
     }
-    b.legend("Filter XY", {536, 128, 224, 24});
-    {
-        auto& xy = b.add("xyPad", "Filter pad", {536, 156, 224, 276});
-        xy.style.color = "palette.teal";
-        Builder::bind(xy, "x", Builder::cc(31));
-        Builder::bind(xy, "y", Builder::cc(32));
-    }
-    b.legend("Returns / Master", {784, 128, 216, 24});
-    constexpr const char* kReturns[]{"Return A", "Return B", "Cue", "Master"};
-    constexpr const char* kShown[]{"Ret A", "Ret B", "Cue", "Master"};  // the strip is narrow
-    for (int i = 0; i < 4; ++i) {
-        b.fader(kReturns[i], kShown[i], Builder::cc(37 + i), {784 + (i * 55), 156, 50, 276}, false,
-                false, "liveVolume");
+    b.button("Stop clips", "Stop clips", 39, {912, 156, 88, 112}, "palette.white");
+    // Navigate: bundled Barlow has no triangles, so single angle quotes.
+    b.legend("Navigate", {536, 280, 464, 24});
+    constexpr const char* kNav[]{"\xE2\x80\xB9 Track",
+                                 "Track \xE2\x80\xBA",
+                                 "\xE2\x80\xB9 Device",
+                                 "Device \xE2\x80\xBA",
+                                 "\xE2\x80\xB9 Page",
+                                 "Page \xE2\x80\xBA",
+                                 "Undo",
+                                 "Redo"};
+    constexpr const char* kNavName[]{"Track prev", "Track next", "Device prev", "Device next",
+                                     "Page prev",  "Page next",  "Undo",        "Redo"};
+    constexpr int kNavCc[]{31, 32, 33, 34, 35, 36, 37, 38};
+    constexpr const char* kNavColour[]{"palette.white", "palette.white", "palette.amber",
+                                       "palette.amber", "palette.amber", "palette.amber",
+                                       "palette.white", "palette.white"};
+    for (int i = 0; i < 8; ++i) {
+        b.button(kNavName[i], kNav[i], kNavCc[i],
+                 {536 + ((i % 4) * 118), 308 + ((i / 4) * 64), 110, 56}, kNavColour[i]);
     }
     b.legend("Scenes", {536, 444, 464, 24});
     // 8 slots over the crossfader row; 92 pt = 48 pt slot cells + the 44 pt crossfader row. The
