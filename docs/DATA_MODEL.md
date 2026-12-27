@@ -796,7 +796,7 @@ Rules:
 - Only **persistent channels** may appear (`E_PRESET_SOURCE`): `value` of knob, encoder and fader; `x` and `y` of `xyPad`; `value` of a button whose `behavior` is `toggle`. Gate and note-event channels and display-only controls are excluded.
 - A `binary` channel's value is exactly 0 or 1 (`E_PRESET_VALUE`). Preset values are `double`; the app writes them with a fraction (`0.0`, `1.0`), and a file may write `0` or `1`.
 - Storing a preset writes the current values of all persistent channels of all controls; the editor may remove entries afterwards.
-- Deleting a control removes its preset entries.
+- Deleting a control (or its page) removes its preset entries (`model::withoutControl`, `DeletePageCommand`). Presets are written by `StorePresetCommand` and `DeletePresetCommand` (`editing`); the engine reads them through `Engine::recall` and `Engine::snapshot`.
 
 ```json
 "presets": [

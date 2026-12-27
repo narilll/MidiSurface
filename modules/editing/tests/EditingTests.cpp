@@ -287,3 +287,47 @@ TEST_CASE("editing: keeps at least 100 steps", "[unit][editing]") {
     }
     CHECK(steps >= 100);
 }
+
+TEST_CASE("editing: StorePreset adds, replaces in place, validates", "[unit][editing]") {
+    Project p = base();
+    const PresetEntry e{kKnob, {{"value", 0.5}}};
+    p = StorePresetCommand{"a", " A ", {e}}.apply(p).value();
+    p = StorePresetCommand{"b", "B", {e}}.apply(p).value();
+    p = StorePresetCommand{"a", "A2", {}}.apply(p).value();
+    REQUIRE(p.presets.size() == 2);
+    CHECK(p.presets[0].id == "a");
+    CHECK(p.presets[0].name == "A2");
+    CHECK(p.presets[0].values.empty());
+    CHECK(StorePresetCommand{"c", "", {e}}.apply(p).error().code == "E_LENGTH");
+    CHECK(StorePresetCommand{"c", "C", {{kKnob, {{"value", 1.5}}}}}.apply(p).error().code ==
+          "E_RANGE");
+    p.presets.resize(256);
+    CHECK(StorePresetCommand{"new", "N", {e}}.apply(p).error().code == "E_LIMIT");
+}
+
+TEST_CASE("editing: DeletePreset removes, unknown id fails", "[unit][editing]") {
+    Project p = base();
+    p = StorePresetCommand{"a", "A", {}}.apply(p).value();
+    CHECK_FALSE(DeletePresetCommand{"zz"}.apply(p).ok());
+    CHECK(DeletePresetCommand{"a"}.apply(p).value().presets.empty());
+}
+
+TEST_CASE("editing: deleting a control or page prunes its preset entries", "[unit][editing]") {
+    Project p = base();
+    const Control k2 = newControl(*types().find("knob"), p);
+    p = AddControlCommand(p.pages[0].id, k2, kVariant, {0, 0, 50, 50}).apply(p).value();
+    const PresetEntry e1{kKnob, {{"value", 0.5}}};
+    const PresetEntry e2{k2.id, {{"value", 0.2}}};
+    p = StorePresetCommand{"a", "A", {e1, e2}}.apply(p).value();
+
+    const auto r = DeleteControlsCommand{{kKnob}}.apply(p);
+    REQUIRE(r.ok());
+    CHECK(r.value().presets[0].values == std::vector<PresetEntry>{e2});
+
+    Page page2;
+    page2.id = PageId{"page-2"};
+    p.pages.push_back(page2);
+    const auto d = DeletePageCommand{p.pages[0].id}.apply(p);
+    REQUIRE(d.ok());
+    CHECK(d.value().presets[0].values.empty());
+}

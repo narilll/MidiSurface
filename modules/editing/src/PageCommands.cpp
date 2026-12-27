@@ -1,4 +1,5 @@
 #include "ms/editing/Commands.h"
+#include "ms/model/Operations.h"
 
 #include <algorithm>
 #include <cctype>
@@ -142,7 +143,50 @@ foundation::Result<model::Project> DeletePageCommand::apply(const model::Project
     if (out.pages.size() == 1) {
         return fail("E_LAST_PAGE", "the last page cannot be deleted");
     }
+    std::vector<model::ControlId> gone;
+    for (const auto* c : model::controlsInDrawOrder(*it)) {
+        gone.push_back(c->id);
+    }
     out.pages.erase(it);
+    return model::withoutPresetEntries(std::move(out), gone);
+}
+
+StorePresetCommand::StorePresetCommand(std::string id, std::string name,
+                                       std::vector<model::PresetEntry> values)
+    : id_(std::move(id)), name_(std::move(name)), values_(std::move(values)) {}
+foundation::Result<model::Project> StorePresetCommand::apply(const model::Project& p) const {
+    auto name = checkedName(name_, 100);
+    if (!name.ok()) {
+        return name.error();
+    }
+    for (const auto& e : values_) {
+        for (const auto& v : e.values) {
+            if (!(v.second >= 0.0 && v.second <= 1.0)) {
+                return fail("E_RANGE", "preset values are 0 to 1");
+            }
+        }
+    }
+    model::Project out = p;
+    model::Preset preset{id_, std::move(name).value(), values_};
+    const auto it = std::find_if(out.presets.begin(), out.presets.end(),
+                                 [&](const auto& x) { return x.id == id_; });
+    if (it != out.presets.end()) {
+        *it = std::move(preset);
+    } else if (out.presets.size() >= 256) {
+        return fail("E_LIMIT", "at most 256 presets");
+    } else {
+        out.presets.push_back(std::move(preset));
+    }
+    return out;
+}
+
+DeletePresetCommand::DeletePresetCommand(std::string id) : id_(std::move(id)) {}
+foundation::Result<model::Project> DeletePresetCommand::apply(const model::Project& p) const {
+    model::Project out = p;
+    const auto n = std::erase_if(out.presets, [&](const auto& x) { return x.id == id_; });
+    if (n == 0) {
+        return fail("edit.unknown_preset", "no preset '" + id_ + "'");
+    }
     return out;
 }
 

@@ -333,6 +333,19 @@ Project withoutControl(Project project, const ControlPath& path) {
         std::erase_if(layout.second.placements,
                       [&](const auto& e) { return removed.contains(e.first.value()); });
     }
+    std::vector<ControlId> ids;
+    for (const auto& id : removed) {
+        ids.emplace_back(id);
+    }
+    return withoutPresetEntries(std::move(project), ids);
+}
+
+Project withoutPresetEntries(Project project, const std::vector<ControlId>& controls) {
+    for (auto& preset : project.presets) {
+        std::erase_if(preset.values, [&](const PresetEntry& e) {
+            return std::find(controls.begin(), controls.end(), e.control) != controls.end();
+        });
+    }
     return project;
 }
 

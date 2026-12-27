@@ -45,6 +45,9 @@ struct ControlPath {
 // Removes the control, its children and their placements.
 [[nodiscard]] Project withoutControl(Project project, const ControlPath& path);
 
+// Removes the controls' entries from every preset (DATA_MODEL §8).
+[[nodiscard]] Project withoutPresetEntries(Project project, const std::vector<ControlId>& controls);
+
 // `base` plus "-<n>", the lowest n >= 1 for which `taken` is false, e.g. "knob-3".
 [[nodiscard]] std::string newId(std::string_view base,
                                 const std::function<bool(std::string_view)>& taken);

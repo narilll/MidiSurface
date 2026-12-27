@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -85,6 +86,12 @@ public:
     [[nodiscard]] ControlLive live(const model::ControlId& control) const;
     // Origin preset; sends nothing. An unknown control or channel is ignored.
     void setPosition(const model::ControlId& control, std::string_view channel, double position);
+    // Scene recall (MIDI_SPEC FB-12): origin preset, sent through the out bindings like a gesture
+    // (dedup by lastRaw). A touched channel is neither written nor sent; unknown ids are ignored.
+    void recall(std::span<const model::PresetEntry> values);
+    // Current values of every continuous channel, in the shape of Preset::values.
+    // ponytail: continuous only; persistent toggle buttons (DATA_MODEL §8) are left out.
+    [[nodiscard]] std::vector<model::PresetEntry> snapshot() const;
     // Wheel or trackpad scroll (UX-CTL-07, R2-02); `event` is control-local. Sets no touched flag;
     // sends like a gesture. An unknown control is ignored.
     void wheel(const model::ControlId& control, const WheelEvent& event);

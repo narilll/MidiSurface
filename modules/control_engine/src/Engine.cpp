@@ -1173,6 +1173,44 @@ void Engine::setPosition(const model::ControlId& control, std::string_view chann
     }
 }
 
+void Engine::recall(std::span<const model::PresetEntry> values) {
+    const auto* surface = impl_->compiled();
+    if (surface == nullptr) {
+        return;
+    }
+    const auto cause = impl_->clock.now();
+    for (const auto& entry : values) {
+        for (const auto& [name, position] : entry.values) {
+            const auto index = surface->channelOf(entry.control, name);
+            if (!index || impl_->values->touched(*index)) {
+                continue;
+            }
+            const double previous = impl_->values->value(*index);
+            impl_->values->set(*index, position, ValueOrigin::preset());
+            impl_->runOutgoing(*index, previous, impl_->values->value(*index), cause);
+        }
+    }
+}
+
+std::vector<model::PresetEntry> Engine::snapshot() const {
+    std::vector<model::PresetEntry> out;
+    const auto* surface = impl_->compiled();
+    if (surface == nullptr) {
+        return out;
+    }
+    for (std::size_t i = 0; i < surface->channels.size(); ++i) {
+        const auto& info = surface->channels[i];
+        if (info.kind != registry::ChannelKind::continuous) {
+            continue;
+        }
+        if (out.empty() || out.back().control != info.control) {
+            out.push_back({info.control, {}});
+        }
+        out.back().values.emplace_back(info.channel, impl_->values->value(i));
+    }
+    return out;
+}
+
 void Engine::wheel(const model::ControlId& control, const WheelEvent& event) {
     impl_->wheel(control, event);
 }

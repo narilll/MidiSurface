@@ -197,6 +197,33 @@ private:
     model::PageId page_;
 };
 
+// Adds the preset (a scene) or replaces the one with that id, keeping its position. Name 1-100
+// characters (E_LENGTH), values 0-1 (E_RANGE), at most 256 presets (E_LIMIT).
+class StorePresetCommand final : public EditCommand {
+public:
+    StorePresetCommand(std::string id, std::string name, std::vector<model::PresetEntry> values);
+    [[nodiscard]] foundation::Result<model::Project>
+    apply(const model::Project& project) const override;
+    [[nodiscard]] std::string_view name() const noexcept override { return "edit.storePreset"; }
+
+private:
+    std::string id_;
+    std::string name_;
+    std::vector<model::PresetEntry> values_;
+};
+
+// Removes the preset; an unknown id is edit.unknown_preset.
+class DeletePresetCommand final : public EditCommand {
+public:
+    explicit DeletePresetCommand(std::string id);
+    [[nodiscard]] foundation::Result<model::Project>
+    apply(const model::Project& project) const override;
+    [[nodiscard]] std::string_view name() const noexcept override { return "edit.deletePreset"; }
+
+private:
+    std::string id_;
+};
+
 // Sets the variant's grid (size and snap).
 class SetGridCommand final : public EditCommand {
 public:

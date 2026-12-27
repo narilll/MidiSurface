@@ -547,3 +547,37 @@ TEST_CASE("Engine: a note held by an inbound value is ended the same way",
     f.publish();
     CHECK(f.sink.take() == "80 3C 40");
 }
+
+TEST_CASE("Engine: recall sends untouched channels with dedup, skips touched ones (FB-12)",
+          "[unit][control_engine]") {
+    Fix f;
+    f.add("a", "fader");
+    f.add("b", "fader");
+    f.bind("a", false, true, TargetKind::cc, 1, 7);
+    f.bind("b", false, true, TargetKind::cc, 1, 8);
+    f.publish();
+    const std::vector<model::PresetEntry> scene{{model::ControlId{"a"}, {{"value", 1.0}}},
+                                                {model::ControlId{"b"}, {{"value", 1.0}}},
+                                                {model::ControlId{"nope"}, {{"value", 1.0}}},
+                                                {model::ControlId{"a"}, {{"nope", 1.0}}}};
+    f.ptr("b", PointerPhase::down);  // touched: neither applied nor sent
+    f.engine->recall(scene);
+    CHECK(f.sink.take() == "B0 07 7F");
+    CHECK(f.value("a") == 1.0);
+    CHECK(f.value("b") == 0.0);
+    f.engine->recall(scene);  // same value again: dedup
+    CHECK(f.sink.take().empty());
+}
+
+TEST_CASE("Engine: snapshot holds continuous channels only", "[unit][control_engine]") {
+    Fix f;
+    f.add("a", "fader");
+    f.add("p", "pad");
+    f.add("l", "label");
+    f.publish();
+    f.engine->setPosition(model::ControlId{"a"}, "value", 0.25);
+    const auto s = f.engine->snapshot();
+    REQUIRE(s.size() == 1);
+    CHECK(s[0].control == model::ControlId{"a"});
+    CHECK(s[0].values == std::vector<std::pair<std::string, double>>{{"value", 0.25}});
+}
