@@ -281,8 +281,7 @@ struct Engine::Impl {
         }
         const auto len = pattern.size();
         const auto mode = registry::effectiveString(*e.type, e.control->props, "arpMode");
-        const auto i = mode == "random" ? static_cast<std::size_t>(arpRng() % len)
-                                        : static_cast<std::size_t>(e.arpStep % len);
+        const std::size_t i = mode == "random" ? arpRng() % len : e.arpStep % len;
         ++e.arpStep;
         e.arpNote = pattern.at(i);
         emitNote(e, static_cast<std::uint8_t>(e.arpNote), true, now);

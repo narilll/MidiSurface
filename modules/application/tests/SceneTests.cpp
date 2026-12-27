@@ -60,7 +60,9 @@ struct SceneRig : Rig {
     [[nodiscard]] std::size_t faderMessages() const {
         std::size_t n = 0;
         for (const auto& m : sender.sent) {
-            n += m.bytes.size() == 3 && m.bytes[0] == 0xB0 && m.bytes[1] == 7 ? 1 : 0;
+            if (m.bytes.size() == 3 && m.bytes[0] == 0xB0 && m.bytes[1] == 7) {
+                ++n;
+            }
         }
         return n;
     }

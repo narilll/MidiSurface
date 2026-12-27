@@ -12,7 +12,11 @@ namespace ms::storage {
 // projects already; a test of seeding resets `seededProjects`.
 class InMemorySettingsStore final : public SettingsStore {
 public:
-    DeviceSettings stored{.seededProjects = std::vector<std::string>{"midi-mixer", "live-set"}};
+    DeviceSettings stored = [] {
+        DeviceSettings s;
+        s.seededProjects = std::vector<std::string>{"midi-mixer", "live-set"};
+        return s;
+    }();
     bool resetOnLoad = false;
     bool failSave = false;
     int saves = 0;

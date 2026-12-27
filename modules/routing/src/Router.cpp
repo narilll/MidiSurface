@@ -310,7 +310,9 @@ std::size_t Router::drainInbound(const std::function<void(const midi::MidiEvent&
             }
             visit(*e);
             ++count;
-            realtime += e->kind == midi::MessageKind::realtime ? 1 : 0;
+            if (e->kind == midi::MessageKind::realtime) {
+                ++realtime;
+            }
         }
     };
     take(i.inputPipeline.get());

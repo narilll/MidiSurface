@@ -7,7 +7,6 @@
 #include "ms/storage/ProjectCodec.h"
 
 #include <catch2/catch_test_macros.hpp>
-#include <sys/stat.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -490,7 +489,7 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
         INFO("seed " << seed);
         Rig r;
         std::mt19937 rng(seed);
-        const auto pick = [&](std::size_t n) { return static_cast<std::size_t>(rng() % n); };
+        const auto pick = [&](std::size_t n) -> std::size_t { return rng() % n; };
         Writer w[2] = {{GuardedProjectRepository(r.e, r.types, r.lock), {}, {}, {}, {}},
                        {GuardedProjectRepository(r.e, r.types, r.lock), {}, {}, {}, {}}};
         std::set<std::string> live;  // tokens saved and not obsoleted
@@ -650,11 +649,22 @@ TEST_CASE("exchange: no-loss property over random edits, deletes, saves and pass
 
 namespace {
 
-// A file nobody can read (the tests do not run as root).
+// A file nobody can read. Where permissions cannot make it so (Windows, where std::filesystem
+// only sets the read-only attribute, or a run as root) the test is skipped.
 struct Unreadable {
     fs::path path;
-    explicit Unreadable(fs::path p) : path(std::move(p)) { ::chmod(path.c_str(), 0); }
-    ~Unreadable() { ::chmod(path.c_str(), 0644); }
+    explicit Unreadable(fs::path p) : path(std::move(p)) {
+        fs::permissions(path, fs::perms::none);
+        if (std::ifstream(path).is_open()) {
+            restore();
+            SKIP("this platform cannot make a file unreadable");
+        }
+    }
+    ~Unreadable() { restore(); }
+    void restore() const {
+        fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write |
+                                  fs::perms::group_read | fs::perms::others_read);
+    }
     Unreadable(const Unreadable&) = delete;
     Unreadable& operator=(const Unreadable&) = delete;
 };
