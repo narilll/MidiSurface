@@ -18,9 +18,6 @@ CROSSFADER = 41
 VOLUME, PAN, SEND_A, SEND_B = 42, 50, 70, 78    # + track 0..7   [tracks]
 MUTE, SOLO, ARM = 86, 94, 102                    # + track 0..7, toggles: 127 = on, 0 = off
 # Not claimed (map by hand with Live's MIDI Map mode): FX 33-36, Filter XY 31/32, Play page.
-CLAIMED_CCS = sorted(
-    set(range(14, 31)) | {37, 38, 39, 40, 41}
-    | {b + i for b in (VOLUME, PAN, SEND_A, SEND_B, MUTE, SOLO, ARM) for i in range(8)})
 
 
 class MidiSurfaceLiveSet(ControlSurface):
@@ -65,7 +62,13 @@ class MidiSurfaceLiveSet(ControlSurface):
                 for base, attr in ((MUTE, "mute"), (SOLO, "solo"), (ARM, "arm")):
                     self._states[base + i] = (self._track_get(i, attr), self._track_set(i, attr))
             for cc, (_, setter) in self._states.items():
-                button(cc, False).add_value_listener(lambda v, f=setter, cc=cc: (f(v > 0), self._cache.pop(cc, None)))
+                button(cc, False).add_value_listener(lambda v, f=setter, cc=cc: self._set(f, v, cc))
+
+    def _set(self, setter, value, cc):
+        setter(value > 0)
+        self._cache.pop(cc, None)
+        # again ~300 ms later: a poll during the press is dropped by MidiSurface's echo filter
+        self.schedule_message(3, lambda: self._cache.pop(cc, None))
 
     def _tempo(self, delta):
         return lambda: setattr(self.song(), "tempo",

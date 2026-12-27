@@ -17,6 +17,7 @@ class ControlSurface:
     def song(self): return self._song
     def set_device_component(self, d): pass
     def update_display(self): pass
+    def schedule_message(self, n, f): f()
     def _send_midi(self, m): self.sent.append(m)
 
 made = []
