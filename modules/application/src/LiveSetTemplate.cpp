@@ -160,7 +160,7 @@ void perform(Builder& b) {
     b.legend("Launch", {536, 128, 464, 24});
     for (int i = 0; i < 8; ++i) {
         const auto n = std::to_string(i + 1);
-        b.button("Scene " + n, n, 62 + i, {536 + ((i % 4) * 94), 156 + ((i / 4) * 60), 88, 52},
+        b.button("Scene " + n, n, 110 + i, {536 + ((i % 4) * 94), 156 + ((i / 4) * 60), 88, 52},
                  "palette.green");
     }
     b.button("Stop clips", "Stop clips", 39, {912, 156, 88, 112}, "palette.white");

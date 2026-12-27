@@ -40,8 +40,8 @@ import MidiSurfaceLiveSet as pkg
 
 inst = pkg.create_instance(object())
 # Literal list derived from LiveSetTemplate.cpp: transport 14+i, macros 23+i, navigate/undo/redo/
-# stop clips 31-39, crossfader 41, selected track 58-61, scenes 62-69, tracks 42/50/70/78/86/94/102 + i.
-want = set(range(14, 42)) - {40} | set(range(58, 70)) | {b + i for b in (42, 50, 70, 78, 86, 94, 102) for i in range(8)}
+# stop clips 31-39, crossfader 41, selected track 58-61, scenes 110-117, tracks 42/50/70/78/86/94/102 + i.
+want = set(range(14, 42)) - {40} | set(range(58, 62)) | set(range(110, 118)) | {b + i for b in (42, 50, 70, 78, 86, 94, 102) for i in range(8)}
 got = {a[-1] for a in made}
 assert all(a[-2] == 1 for a in made), "channel must be 0-based 1 (wire 0xB1)"
 assert got == want, (sorted(got ^ want))
@@ -61,7 +61,7 @@ press(37); s.undo.assert_called_once(); press(37, 0); s.undo.assert_called_once(
 s.can_redo = False; press(38); s.redo.assert_not_called()
 press(39); s.stop_all_clips.assert_called_once()
 s.scenes = [MagicMock() for _ in range(3)]
-press(63); s.scenes[1].fire.assert_called_once(); press(69)   # scene 8 does not exist: ignored
+press(111); s.scenes[1].fire.assert_called_once(); press(117)   # scene 8 does not exist: ignored
 # state echo: mute 1 on -> CC 86 = 127 sent on 0xB1
 t = MagicMock(); t.mute = True; inst._song.visible_tracks = [t]
 inst.update_display()

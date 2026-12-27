@@ -43,7 +43,7 @@ for (const [cc, call] of [[31, C + ".selectPrevious()"], [32, C + ".selectNext()
     [33, D + ".selectPrevious()"], [34, D + ".selectNext()"],
     [35, P + ".selectPreviousPage(false)"], [36, P + ".selectNextPage(false)"],
     [37, "host.createApplication().undo()"], [38, "host.createApplication().redo()"],
-    [39, T + ".sceneBank().stop()"]].concat([...Array(8).keys()].map(i => [62 + i, T + `.sceneBank().launchScene(${i})`]))) {
+    [39, T + ".sceneBank().stop()"]].concat([...Array(8).keys()].map(i => [110 + i, T + `.sceneBank().launchScene(${i})`]))) {
     const n = calls.length; midiCb(B1, cc, 0); assert(calls.length === n, `CC ${cc} acts on release`);
     midiCb(B1, cc, 127); has(call);
 }

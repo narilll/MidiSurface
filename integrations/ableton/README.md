@@ -24,7 +24,7 @@ The template uses MIDI channel 2 (`kChannel = 2`, 1-based; MIDI_SPEC: wire nibbl
 | Undo, Redo | 37, 38 | `song.undo()` / `song.redo()` when possible |
 | Stop clips | 39 | `song.stop_all_clips()` |
 | Selected track Volume / Pan / Send A / Send B | 58 / 59 / 60 / 61 | `MixerComponent.selected_strip()` (follows the selected track) |
-| Scene 1–8 | 62–69 | `song.scenes[i].fire()` |
+| Scene 1–8 | 110–117 | `song.scenes[i].fire()` |
 | Crossfader | 41 | master crossfader |
 | Volume / Pan / Send A / Send B 1–8 | 42–49 / 50–57 / 70–77 / 78–85 | tracks 1–8 (visible tracks, no scrolling) |
 | Mute / Solo / Arm 1–8 (toggles) | 86–93 / 94–101 / 102–109 | track state, echoed back (arm only where armable) |

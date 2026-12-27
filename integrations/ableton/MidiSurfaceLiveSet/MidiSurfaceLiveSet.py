@@ -17,7 +17,7 @@ TRACK_PREV, TRACK_NEXT, DEVICE_PREV, DEVICE_NEXT, PAGE_PREV, PAGE_NEXT = range(3
 UNDO, REDO, STOP_CLIPS = 37, 38, 39
 CROSSFADER = 41
 SEL_VOLUME, SEL_PAN, SEL_SEND_A, SEL_SEND_B = 58, 59, 60, 61   # the selected track
-SCENE = 62                                       # 62..69 = scenes 1..8
+SCENE = 110                                      # 110..117 = scenes 1..8
 VOLUME, PAN, SEND_A, SEND_B = 42, 50, 70, 78    # + track 0..7   [tracks]
 MUTE, SOLO, ARM = 86, 94, 102                    # + track 0..7, toggles: 127 = on, 0 = off
 # Not claimed: CC 40 and the Play page.

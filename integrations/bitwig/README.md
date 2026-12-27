@@ -19,7 +19,7 @@
 | Page ‹ / › (35, 36) | previous / next remote-controls page (no wrap) |
 | Undo, Redo (37, 38) | application undo, redo |
 | Stop clips (39) | `sceneBank().stop()`: stop clip launcher playback (not verified in Bitwig) |
-| Scene 1-8 (62-69) | launch scenes 1-8 of the main track bank |
+| Scene 1-8 (110-117) | launch scenes 1-8 of the main track bank |
 | Selected track Volume, Pan, Send A, Send B (58-61) | cursor track volume (Live dB curve), pan (CC 64 = centre), send 1, send 2, with feedback |
 | Crossfader (41) | transport crossfade |
 | Tracks page: Volume 42-49, Pan 50-57, Send A 70-77, Send B 78-85, Mute 86-93, Solo 94-101, Arm 102-109 | tracks 1-8: volume, pan, send 1, send 2, mute, solo, record-arm |

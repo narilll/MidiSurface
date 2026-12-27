@@ -506,7 +506,7 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     CHECK(count(1, "group") == 8);
     CHECK(project.pages[2].controls.size() == 6);  // keys, drums, 2 faders, 2 legends
 
-    // Every binding is on channel 2; each CC is used once, outside 0-13 and 120-127,
+    // Every binding is on channel 2; each CC is used once, outside 0-13, 64-69 and 120-127,
     // except CC 1 on "Mod".
     std::map<int, std::string> ccs;
     std::map<std::string, int> byName;
@@ -521,7 +521,7 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
                     if (c.name == "Mod") {
                         CHECK(n == 1);
                     } else {
-                        CHECK((n >= 14 && n <= 119));
+                        CHECK(((n >= 14 && n <= 63) || (n >= 70 && n <= 119)));
                     }
                     CHECK(ccs.emplace(n, c.name + "/" + b.source).second);
                     byName[c.name + "/" + b.source] = n;
@@ -553,8 +553,8 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     CHECK(byName["Sel Pan/value"] == 59);
     CHECK(byName["Sel Send A/value"] == 60);
     CHECK(byName["Sel Send B/value"] == 61);
-    CHECK(byName["Scene 1/value"] == 62);
-    CHECK(byName["Scene 8/value"] == 69);
+    CHECK(byName["Scene 1/value"] == 110);
+    CHECK(byName["Scene 8/value"] == 117);
     CHECK(byName["Crossfader/value"] == 41);
     for (const auto& page : project.pages) {
         for (const auto& c : page.controls) {

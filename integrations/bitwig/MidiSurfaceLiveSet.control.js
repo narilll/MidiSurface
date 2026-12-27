@@ -17,7 +17,7 @@ const CC = {
     trackPrev: 31, trackNext: 32, devicePrev: 33, deviceNext: 34, pagePrev: 35, pageNext: 36,
     undo: 37, redo: 38, stopClips: 39,
     crossfader: 41,
-    selVolume: 58, selPan: 59, selSendA: 60, selSendB: 61, scene: 62, // scene 62..69 = scenes 1..8
+    selVolume: 58, selPan: 59, selSendA: 60, selSendB: 61, scene: 110, // scene 110..117 = scenes 1..8
     volume: 42, pan: 50, sendA: 70, sendB: 78, mute: 86, solo: 94, arm: 102, // 8 tracks each
 };
 // ---------------------------------------------------------------------------------------------
