@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -77,6 +78,9 @@ struct AppFacade::Impl {
     storage::DeviceSettings settings;  // loaded once at construction, written through
     std::uint32_t epoch = 0;           // the Router's connectionEpoch last seen
     bool selecting = false;            // the facade itself is changing the Router's selection
+    // Crossfader position each sceneMorph last morphed at (or was first seen at): a frame in
+    // which the control merely changed (publish, touch flag) must not recall the mix.
+    std::map<model::ControlId, double> morphedAt;
     std::optional<foundation::TimePoint> valuesChangedSince;  // first value change not in the state
     std::set<std::string> devices;  // names of the foreign endpoints last listed (UX-NOTE-03)
     std::optional<DeviceEvent> lastDevice;

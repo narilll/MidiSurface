@@ -193,3 +193,57 @@ TEST_CASE("scenes: only Performance stores or taps", "[unit][application]") {
     CHECK_FALSE(rig.app->sceneTap(kMorph, 1));
     CHECK_FALSE(rig.app->sceneStore(1));
 }
+
+TEST_CASE("scenes: an edit, store, assign or undo with the crossfader at rest sends nothing",
+          "[unit][application]") {
+    SceneRig rig;
+    rig.twoScenes();
+    rig.crossfader(64);
+    rig.fader(10);  // hand-set after the morph
+    rig.sender.sent.clear();
+    const auto set = rig.position(kFader);
+    REQUIRE(rig.app->sceneTap(kMorph, 5));  // store: publish marks everything changed
+    rig.app->frame();
+    REQUIRE(rig.app->sceneTap(kMorph, 1));  // assign A
+    rig.app->frame();
+    rig.app->undo();
+    rig.app->frame();
+    rig.app->redo();
+    rig.app->frame();
+    CHECK(rig.position(kFader) == set);
+    CHECK(rig.sender.sent.empty());
+    rig.app->enterEdit();
+    REQUIRE(rig.app->execute(editing::SetPropertyCommand{kMorph, "slots", std::int64_t{6}}).ok());
+    rig.app->frame();
+    CHECK(rig.position(kFader) == set);
+    CHECK(rig.sender.sent.empty());
+}
+
+TEST_CASE("scenes: lifting the crossfader finger without moving it sends nothing",
+          "[unit][application]") {
+    SceneRig rig;
+    rig.twoScenes();
+    using control_engine::PointerPhase;
+    auto at = [&](PointerPhase phase) {
+        auto e = rig.event(phase, 180, 100);
+        e.controlSize = {360, 120};
+        rig.app->pointer(kMorph, e);
+        rig.app->frame();
+    };
+    at(PointerPhase::down);  // moves to 0.5: one morph
+    CHECK(rig.faderMessages() == 1);
+    rig.fader(10);
+    rig.sender.sent.clear();
+    at(PointerPhase::up);
+    CHECK(rig.sender.sent.empty());
+    CHECK(rig.position(kFader) == Approx(10.0 / 127.0));
+}
+
+TEST_CASE("scenes: tapping a slot already on its side adds no undo step", "[unit][application]") {
+    SceneRig rig;
+    rig.twoScenes();  // A = 1, B = 2; crossfader at 0, so slot 2 is on its side
+    REQUIRE(rig.app->sceneTap(kMorph, 2));
+    rig.app->undo();  // undoes the assignment of B made by twoScenes, not a repeat
+    CHECK(prop(rig, "sceneB").empty());
+    CHECK(prop(rig, "sceneA") == "preset-1");
+}

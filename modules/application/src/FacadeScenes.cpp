@@ -74,6 +74,14 @@ bool AppFacade::sceneTap(const model::ControlId& control, int slot) {
         return sceneStore(slot);
     }
     const auto position = impl_->engine.live(control).positions[0];
+    const auto prop = farSceneProp(position);
+    const auto path = model::findControl(project(), control);
+    const auto* c = path ? model::controlAt(project(), *path) : nullptr;
+    const auto* current = c != nullptr ? c->props.find(prop) : nullptr;
+    if (const auto* id = current != nullptr ? std::get_if<std::string>(current) : nullptr;
+        id != nullptr && *id == sceneId(slot)) {
+        return true;  // already there: no no-op undo step
+    }
     return execute(editing::SetPropertyCommand{control, farSceneProp(position), sceneId(slot)})
         .ok();
 }
@@ -85,6 +93,16 @@ void AppFacade::morph(const model::ControlId& control) {
     if (type == nullptr || c->type != "sceneMorph") {
         return;
     }
+    const auto t = impl_->engine.live(control).positions[0];
+    const auto seen = impl_->morphedAt.find(control);
+    if (seen == impl_->morphedAt.end()) {
+        impl_->morphedAt.emplace(control, t);  // first sight (open, new control): no morph
+        return;
+    }
+    if (seen->second == t) {
+        return;
+    }
+    seen->second = t;
     const auto side = [&](const char* key) -> const model::Preset* {
         const auto id = registry::effectiveString(*type, c->props, key);
         const auto it = std::find_if(project().presets.begin(), project().presets.end(),
@@ -95,7 +113,7 @@ void AppFacade::morph(const model::ControlId& control) {
     if (a == nullptr || b == nullptr || a == b) {
         return;
     }
-    const auto entries = morphEntries(*a, *b, impl_->engine.live(control).positions[0]);
+    const auto entries = morphEntries(*a, *b, t);
     impl_->engine.recall(entries);
 }
 
