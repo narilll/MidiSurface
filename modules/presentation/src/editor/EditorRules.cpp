@@ -292,6 +292,9 @@ std::vector<Field> inspectorFields(const model::Project& project, const model::C
         return out;
     }
     for (const auto& d : type->properties) {
+        if (d.hidden) {
+            continue;
+        }
         const bool choice = d.type == registry::PropertyType::enumeration;
         out.push_back({d.key, d.label, kindOf(d.type),
                        toText(registry::effectiveProperty(*type, at.control->props, d.key)),

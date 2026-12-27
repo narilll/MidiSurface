@@ -1215,6 +1215,11 @@ std::vector<model::PresetEntry> Engine::snapshot() const {
         if (info.kind != registry::ChannelKind::continuous) {
             continue;
         }
+        const auto o = impl_->owner[i];
+        if (o != kNoControl &&
+            !impl_->controls[o].type->channels.at(i - impl_->controls[o].first).inScene) {
+            continue;
+        }
         if (out.empty() || out.back().control != info.control) {
             out.push_back({info.control, {}});
         }

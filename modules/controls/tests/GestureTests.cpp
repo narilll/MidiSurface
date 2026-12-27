@@ -9,7 +9,7 @@ using namespace ms;
 using namespace ms::controls::test;
 using Catch::Approx;
 
-TEST_CASE("builtin: nine types in registration order with their channels, sizes and capabilities",
+TEST_CASE("builtin: ten types in registration order with their channels, sizes and capabilities",
           "[unit][controls]") {
     registry::ControlTypeRegistry types;
     control_engine::BehaviorRegistry behaviors;
@@ -19,7 +19,7 @@ TEST_CASE("builtin: nine types in registration order with their channels, sizes 
         ids.push_back(t.id);
     }
     CHECK(ids == std::vector<std::string>{"knob", "fader", "button", "xyPad", "drumPad", "label",
-                                          "group", "keyboard", "padGrid"});
+                                          "group", "keyboard", "padGrid", "sceneMorph"});
 
     const auto& knob = *types.find("knob");
     CHECK(knob.channels.size() == 1);

@@ -97,6 +97,12 @@ inline void drawPaletteIcon(juce::Graphics& g, std::string_view id, juce::Rectan
                 fill(box(x - 1.5F, y - 1.5F, 3.5F, 3.5F), 1);
             }
         }
+    } else if (id == "ctl.sceneMorph") {
+        for (const float x : {3.F, 8.5F, 14.F, 19.5F}) {
+            fill(box(x - 1.5F, 4, 3.5F, 7), 1);
+        }
+        stroked(3, 17, 21, 17);
+        fill(box(10, 14, 4, 6), 1);
     } else if (id == "ctl.label") {
         stroked(4, 8, 20, 8);
         stroked(4, 13, 16, 13);

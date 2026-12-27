@@ -174,6 +174,12 @@ std::vector<LibraryModel::Mark> thumbnailOf(const model::Project& p, float& aspe
             out.push_back({r, Mark::Shape::bar, slot + ".base"});
         } else if (c.type == "keyboard") {
             out.push_back({r, Mark::Shape::block, "color.control.keyWhite"});
+        } else if (c.type == "sceneMorph") {
+            out.push_back(
+                {{r.x, r.y, r.width, r.height * 0.6F}, Mark::Shape::block, slot + ".dim"});
+            out.push_back({{r.x, r.y + (r.height * 0.75F), r.width, r.height * 0.1F},
+                           Mark::Shape::bar,
+                           slot + ".base"});
         } else if (c.type == "padGrid") {
             for (int i = 0; i < 16; ++i) {
                 const float cw = r.width / 4;

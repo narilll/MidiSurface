@@ -3,6 +3,7 @@
 #include "NoteControls.h"
 
 #include "ms/control_engine/ControlBehavior.h"
+#include "ms/controls/SceneGeometry.h"
 #include "ms/controls/StepLabels.h"
 #include "ms/foundation/Numeric.h"
 
@@ -185,6 +186,20 @@ registry::ControlTypeDefinition drumPadType() {
             {"color", "showValue", "font"},
             {96, 96},
             {56, 56},
+            true,
+            false};
+}
+registry::ControlTypeDefinition sceneMorphType() {
+    auto sceneA = text("sceneA", "Scene A", "", 32);
+    auto sceneB = text("sceneB", "Scene B", "", 32);
+    sceneA.hidden = sceneB.hidden = true;  // set by the slot taps, not in the inspector
+    return {"sceneMorph",
+            "Scene morph",
+            {{"crossfader", ChannelKind::continuous, false}},
+            {integer("slots", "Slots", 8, 2, 16), std::move(sceneA), std::move(sceneB)},
+            {"color", "font"},
+            {360, 120},
+            {220, 100},
             true,
             false};
 }
@@ -409,7 +424,8 @@ public:
     }
     BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
                              PointerState& st) const override {
-        return stepped(ctx, pointer(ev, ctx, st));
+        return stepped(ctx, pointer(ev, ctx, st, prop(ctx, "orientation") != "horizontal",
+                                    prop(ctx, "touchMode") == "relative", sens(ctx)));
     }
     BehaviorOutput onWheel(const WheelEvent& ev, const BehaviorContext& ctx) const override {
         if (const auto n = stepCount(ctx); n >= 2) {
@@ -421,9 +437,10 @@ public:
         return stepped(ctx, springBack(ctx, st, 1));
     }
 
-private:
+    // The drag of a fader; SceneMorphBehavior reuses it for its crossfader.
     static BehaviorOutput pointer(const PointerEvent& ev, const BehaviorContext& ctx,
-                                  PointerState& st) {
+                                  PointerState& st, bool vertical, bool relative,
+                                  double sensitivity) {
         if (auto r = reset(ev, ctx, st, 1)) {
             return *r;
         }
@@ -435,16 +452,40 @@ private:
         }
         const auto g = geometry(ev, st);
         const double fine = fineFactor(ev, st);
-        const bool vertical = prop(ctx, "orientation") != "horizontal";
         const double length = vertical ? g.height : g.width;  // track = frame length
-        if (ev.modifiers.shift || prop(ctx, "touchMode") == "relative") {
+        if (ev.modifiers.shift || relative) {
             if (ev.phase == PointerPhase::down) {
                 return {};
             }
             const double along = vertical ? -g.dy : g.dx;
-            return relativeTo(ctx, st, relativeBase(ctx, st) + (along * sens(ctx) * fine / length));
+            return relativeTo(ctx, st,
+                              relativeBase(ctx, st) + (along * sensitivity * fine / length));
         }
         return one(vertical ? 1.0 - (g.y / length) : g.x / length);
+    }
+};
+
+// The crossfader: the track of the bottom row is an absolute horizontal fader; a gesture that
+// starts anywhere else (the slot row) does nothing here, the UI routes slot taps to the facade.
+class SceneMorphBehavior final : public ControlBehavior {
+public:
+    BehaviorOutput onPointer(const PointerEvent& ev, const BehaviorContext& ctx,
+                             PointerState& st) const override {
+        const auto track = sceneMorphLayout(ev.controlSize).crossfader;
+        if (ev.phase == PointerPhase::down && !track.contains(ev.position)) {
+            st.ignore = true;
+        }
+        if (st.ignore) {
+            return {};
+        }
+        // The fader works in its own frame: the track. st.last is in control coordinates.
+        PointerEvent local = ev;
+        local.position = {ev.position.x - track.x, ev.position.y - track.y};
+        local.controlSize = {track.width, track.height};
+        st.last = {st.last.x - track.x, st.last.y - track.y};
+        const auto out = FaderBehavior::pointer(local, ctx, st, false, false, 1.0);
+        st.last = {st.last.x + track.x, st.last.y + track.y};
+        return out;
     }
 };
 
@@ -568,6 +609,7 @@ void registerBuiltinControls(registry::ControlTypeRegistry& types,
     (void)types.add(labelType());
     (void)types.add(groupType());
     registerNoteControls(types, behaviors);
+    add<SceneMorphBehavior>(types, behaviors, sceneMorphType());
 }
 
 }  // namespace ms::controls

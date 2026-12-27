@@ -88,6 +88,7 @@ struct Fix {
         def("fader", {{"value", registry::ChannelKind::continuous}}, true);
         def("pad", {{"value", registry::ChannelKind::binary}}, true);
         def("gatepad", {{"value", registry::ChannelKind::gate}}, true);
+        def("morph", {{"value", registry::ChannelKind::continuous, false}}, true);
         def("label", {}, false);
         def("ghost", {{"value", registry::ChannelKind::continuous}}, false);
         behaviors.add("fader", std::make_unique<ScriptedBehavior>(script));
@@ -581,6 +582,19 @@ TEST_CASE("Engine: snapshot holds continuous channels only", "[unit][control_eng
     REQUIRE(s.size() == 1);
     CHECK(s[0].control == model::ControlId{"a"});
     CHECK(s[0].values == std::vector<std::pair<std::string, double>>{{"value", 0.25}});
+}
+
+TEST_CASE("Engine: snapshot leaves out a channel that is not part of a scene",
+          "[unit][control_engine]") {
+    Fix f;
+    f.add("a", "fader");
+    f.add("m", "morph");
+    f.publish();
+    f.engine->setPosition(model::ControlId{"m"}, "value", 0.5);
+    const auto s = f.engine->snapshot();
+    REQUIRE(s.size() == 1);
+    CHECK(s[0].control == model::ControlId{"a"});
+    CHECK(f.value("m") == 0.5);
 }
 
 TEST_CASE("Engine: recall follows invert, coerces binary, skips gate channels",

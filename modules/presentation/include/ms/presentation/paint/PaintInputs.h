@@ -34,8 +34,14 @@ struct StaticPaintInput {
     // xyPad axis legends printed under the field, "X · CC31" / "Y · CC32"; "" = none.
     std::string axisX;
     std::string axisY;
-    int lowNote = 0;    // keyboard: lowNote; padGrid: baseNote (unshifted)
-    int highNote = 0;   // keyboard: highNote; padGrid: baseNote + 15
+    int lowNote = 0;   // keyboard: lowNote; padGrid: baseNote (unshifted)
+    int highNote = 0;  // keyboard: highNote; padGrid: baseNote + 15
+    // sceneMorph: slot count, the slots that hold a scene (bit k - 1 = preset `preset-k`), and the
+    // slots set as scene A and B (1-based, 0 = none).
+    int slots = 0;
+    std::uint32_t filledSlots = 0;
+    int sceneA = 0;
+    int sceneB = 0;
     int stepTicks = 0;  // fader with scale steps: one tick per step (N >= 2); else the token count
     friend bool operator==(const StaticPaintInput&, const StaticPaintInput&) = default;
 };

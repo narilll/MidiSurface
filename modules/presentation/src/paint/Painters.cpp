@@ -2,6 +2,7 @@
 
 #include "ms/control_engine/Repeat.h"
 #include "ms/controls/NoteGeometry.h"
+#include "ms/controls/SceneGeometry.h"
 
 #include <algorithm>
 #include <array>
@@ -596,6 +597,57 @@ void padGridDynamic(const DynamicPaintInput& d, DrawList& out) {
     }
 }
 
+// ------------------------------------------------------- sceneMorph (§11.7b)
+
+// The slot row: a filled slot holds a scene (dim body), an empty one is plain; the scenes set as A
+// and B are lit and tagged. Below: "A", the crossfader track, "B".
+void sceneMorphStatic(const StaticPaintInput& s, DrawList& out) {
+    const float inset = num(s, "component.sceneMorph.tagInset");
+    for (int k = 1; k <= s.slots; ++k) {
+        const bool filled = (s.filledSlots & (1U << (k - 1))) != 0;
+        const bool lit = k == s.sceneA || k == s.sceneB;
+        const Rect cell =
+            controls::sceneSlotRect(s.size, s.slots, k - 1).inset(num(s, "space.half"));
+        out.commands.emplace_back(draw::RoundedRectangle{
+            cell, num(s, "radius.md"),
+            Fill{lit ? s.slot.base : (filled ? s.slot.dim : col(s, "color.surface.raised"))}});
+        const Rgba ink = col(s, lit ? "color.text.onColor"
+                                    : (filled ? "color.text.primary" : "color.text.disabled"));
+        textRun(out, cell, std::to_string(k), s.valueFont, ink, TextAlign::center);
+        if (lit) {  // the non-hue cue: a letter in the corner
+            textRun(out,
+                    {cell.x + inset, cell.y + inset, std::max(0.F, cell.width - (2 * inset)),
+                     s.valueFont.size * 1.5F},
+                    k == s.sceneA ? "A" : "B", noteFont(s), ink, TextAlign::left);
+        }
+    }
+    const auto layout = controls::sceneMorphLayout(s.size);
+    const float h = num(s, "component.sceneMorph.trackHeight");
+    const Rect track = layout.crossfader;
+    out.commands.emplace_back(
+        draw::RoundedRectangle{{track.x, track.y + ((track.height - h) / 2), track.width, h},
+                               num(s, "radius.sm"),
+                               Fill{col(s, "color.control.track")}});
+    textRun(out, layout.labelA, "A", s.valueFont, col(s, "color.text.primary"), TextAlign::center);
+    textRun(out, layout.labelB, "B", s.valueFont, col(s, "color.text.primary"), TextAlign::center);
+}
+
+void sceneMorphDynamic(const DynamicPaintInput& d, DrawList& out) {
+    const auto& s = *d.control;
+    const Rect track = controls::sceneMorphLayout(s.size).crossfader;
+    const float w = num(s, "component.sceneMorph.thumbWidth");
+    const float h = num(s, "component.sceneMorph.thumbHeight");
+    const float at = track.x + (std::clamp(d.position[0], 0.F, 1.F) * track.width);
+    const Rect thumb{at - (w / 2), track.y + ((track.height - h) / 2), w, h};
+    const float bw = num(s, "component.fader.capBorderWidth");
+    const bool touched = d.state == ControlVisualState::touched;
+    out.commands.emplace_back(
+        draw::RoundedRectangle{thumb, num(s, "radius.sm"), Fill{col(s, "color.control.cap")}});
+    out.commands.emplace_back(draw::RoundedRectangle{
+        thumb.inset(bw / 2), num(s, "radius.sm"),
+        Stroke{col(s, touched ? "color.text.primary" : "color.border.control"), bw}});
+}
+
 // ------------------------------------------------------------ label, group
 
 void labelStatic(const StaticPaintInput& s, DrawList& out) {
@@ -648,6 +700,7 @@ void registerBuiltinPainters(PainterRegistry& registry) {
     registry.add("drumPad", {&padStatic, &padDynamic, ""});
     registry.add("label", {&labelStatic, nullptr, ""});
     registry.add("group", {&groupStatic, nullptr, ""});
+    registry.add("sceneMorph", {&sceneMorphStatic, &sceneMorphDynamic, ""});
     registry.add("keyboard", {&keyboardStatic, &keyboardDynamic, ""});
     registry.add("padGrid", {&padGridStatic, &padGridDynamic, ""});
 }

@@ -25,6 +25,7 @@ enum class ChannelKind : std::uint8_t { continuous, binary, gate, noteEvents };
 struct ValueChannelDecl {
     std::string name;  // "value", "x", "y"
     ChannelKind kind = ChannelKind::continuous;
+    bool inScene = true;  // false: Engine::snapshot leaves the channel out (sceneMorph crossfader)
     friend bool operator==(const ValueChannelDecl&, const ValueChannelDecl&) = default;
 };
 
@@ -41,6 +42,7 @@ struct PropertyDescriptor {
     std::vector<std::string> allowedValues;  // enumeration only
     // enumeration only; parallel to allowedValues, or empty: the ids are shown
     std::vector<std::string> allowedLabels{};
+    bool hidden = false;  // not offered by the inspector (set by the app itself)
     friend bool operator==(const PropertyDescriptor&, const PropertyDescriptor&) = default;
 };
 

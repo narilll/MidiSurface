@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <string>
 #include <string_view>
@@ -272,6 +273,22 @@ SurfaceScene buildScene(const SceneRequest& request) {
         if (c.type == "fader" && text(*def, c, "scale") == "steps") {
             const auto n = controls::parseStepLabels(text(*def, c, "stepLabels")).size();
             s.stepTicks = n >= 2 ? static_cast<int>(n) : 0;
+        }
+        if (c.type == "sceneMorph") {
+            s.slots = static_cast<int>(number(*def, c, "slots", 8));
+            const auto slotOf = [&](std::string_view key) {  // "preset-k" -> k, else 0
+                const auto id = text(*def, c, key);
+                return id.starts_with("preset-") ? std::atoi(id.c_str() + 7) : 0;
+            };
+            s.sceneA = slotOf("sceneA");
+            s.sceneB = slotOf("sceneB");
+            for (int k = 1; k <= s.slots; ++k) {
+                const auto id = "preset-" + std::to_string(k);
+                if (std::any_of(project.presets.begin(), project.presets.end(),
+                                [&](const auto& p) { return p.id == id; })) {
+                    s.filledSlots |= 1U << (k - 1);
+                }
+            }
         }
         s.hasInboundBinding =
             std::any_of(c.bindings.begin(), c.bindings.end(), [](const model::Binding& b) {

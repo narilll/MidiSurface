@@ -42,6 +42,7 @@ std::vector<PaletteItem> paletteItems(const registry::ControlTypeRegistry& types
         {"drumPad", "Drum pad", "ctl.drumPad", {}, {}, trig},
         {"padGrid", "Drum grid 4×4", "ctl.padGrid", {}, {}, trig},
         {"keyboard", "Keyboard", "ctl.keyboard", {}, {}, "NOTES"},
+        {"sceneMorph", "Scene morph", "ctl.sceneMorph", {}, {}, cont},
         {"label", "Label", "ctl.label", {}, {}, lay},
         {"group", "Group", "ctl.group", {}, {}, lay},
     };
