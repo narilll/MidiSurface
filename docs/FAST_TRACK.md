@@ -299,6 +299,11 @@ Closed by the cleanup of 2026-12-21 (fast3)
   and `docs/device-tests/2026-12-21-ipad.md`.
 
 Still open after the cleanup
+- Coverage gate fails again (2026-12-27, fast3/cigreen-report.md): `control_engine` 59.9 % lines,
+  55.3 % branches, about 340 lines short of 90 %. The arpeggiator, repeat and scene-morph code of
+  `Engine.cpp` (+800 lines since 2026-12-21) is tested through `ms_controls_tests` (`Rig.h`), and the
+  gate counts only the module's own executable. Needs tests in `modules/control_engine/tests` or an
+  owner decision.
 - GCC and MSVC portability: fixes made in C-01 (merge d90f33a: `PointerState` members initialised,
   float literals in the built-in theme) but neither compiler is available locally; the CI jobs
   Linux GCC and Windows MSVC must confirm them. Not struck until they do.
