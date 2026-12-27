@@ -39,7 +39,7 @@ Made for Bitwig Studio and Ableton Live; install the matching script first ([sec
 |---|---|
 | Transport | Play, Stop, Rec, Overdub, Loop, Metronome, Tap, Tempo −, Tempo + (Rec, Overdub, Loop, Metronome are toggles) |
 | Macros | Macro 1–8 knobs: the first eight parameters of the selected device |
-| Launch | Scene 1–8 buttons and **Stop clips** |
+| Launch | Scene 1–8 buttons (two rows of four) and a full-width **Stop clips** row below them |
 | Navigate | ‹ Track / Track ›, ‹ Device / Device ›, ‹ Page / Page › (parameter page or device bank), Undo, Redo |
 | Selected track | Volume, Pan, Send A, Send B of the track selected in the DAW |
 | Scenes | Scene morph: eight lettered slots and a crossfader, see [section 6](#6-scenes-scene-morph) |
