@@ -5,7 +5,7 @@
 | Device model, OS version | |
 | Peer devices (model, OS) | |
 | USB MIDI device (model) | |
-| Commit, preset, configuration | ``8ece546`` on `fast/scenesplay`, `ios-device`, Debug (build: `MS_DEVELOPMENT_TEAM=<team id> MS_BUNDLE_ID=<unique id> DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cmake --preset ios-device`, then Run from `build/ios-device/MidiSurface.xcodeproj`) |
+| Commit, preset, configuration | `eb93dbe` on `fast/scenesplay` (the commit after it only edits this field; record the hash installed), `ios-device`, Debug (build: `MS_DEVELOPMENT_TEAM=<team id> MS_BUNDLE_ID=<unique id> DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cmake --preset ios-device`, then Run from `build/ios-device/MidiSurface.xcodeproj`) |
 | Profile expiry | |
 | Tested by | |
 
