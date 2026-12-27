@@ -5,6 +5,7 @@
 #include "ms/model/Operations.h"
 
 #include <algorithm>
+#include <functional>
 #include <string>
 #include <utility>
 
@@ -12,14 +13,14 @@ namespace ms::application {
 
 std::string sceneId(int slot) { return "preset-" + std::to_string(slot); }
 
+char sceneLetter(int slot) { return static_cast<char>('A' + slot - 1); }
+
 const model::Preset* findScene(const model::Project& project, int slot) {
     const auto id = sceneId(slot);
     const auto it = std::find_if(project.presets.begin(), project.presets.end(),
                                  [&](const model::Preset& p) { return p.id == id; });
     return it == project.presets.end() ? nullptr : &*it;
 }
-
-const char* farSceneProp(double crossfader) { return crossfader >= 0.5 ? "sceneA" : "sceneB"; }
 
 std::vector<model::PresetEntry> morphEntries(const model::Preset& a, const model::Preset& b,
                                              double t) {
@@ -46,44 +47,110 @@ std::vector<model::PresetEntry> morphEntries(const model::Preset& a, const model
     return out;
 }
 
-bool AppFacade::sceneStore(int slot) {
+namespace {
+
+std::string stringProp(const model::Control* c, const char* key) {
+    const auto* v = c != nullptr ? c->props.find(key) : nullptr;
+    const auto* s = v != nullptr ? std::get_if<std::string>(v) : nullptr;
+    return s != nullptr ? *s : std::string{};
+}
+
+// The selected scene of the first sceneMorph that has one ("" = none); recursive over groups.
+std::string selectedScene(const std::vector<model::Control>& controls) {
+    for (const auto& c : controls) {
+        auto id = c.type == "sceneMorph" ? stringProp(&c, "selected") : std::string{};
+        if (id.empty()) {
+            id = selectedScene(c.children);
+        }
+        if (!id.empty()) {
+            return id;
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
+bool AppFacade::sceneSet(const model::ControlId& control, const char* key, const std::string& id) {
+    const auto path = model::findControl(project(), control);
+    if (stringProp(path ? model::controlAt(project(), *path) : nullptr, key) == id) {
+        return true;  // already there: no no-op undo step
+    }
+    return execute(editing::SetPropertyCommand{control, key, id}).ok();
+}
+
+bool AppFacade::sceneTap(const model::ControlId& control, int slot) {
     if (mode() != Mode::performance || slot < 1) {
         return false;
     }
     const auto id = sceneId(slot);
-    const auto* existing = findScene(project(), slot);
-    auto name = existing != nullptr ? existing->name : "Scene " + std::to_string(slot);
-    const auto ok =
-        execute(editing::StorePresetCommand{id, std::move(name), impl_->engine.snapshot()}).ok();
-    if (ok && hapticsEnabled()) {
-        impl_->deps.haptics.play(control_engine::Feel::toggle);
+    const auto path = model::findControl(project(), control);
+    if (stringProp(path ? model::controlAt(project(), *path) : nullptr, "selected") == id) {
+        return sceneSet(control, "selected", "");  // tap the selected slot: deselect
     }
-    return ok;
-}
-
-bool AppFacade::sceneDelete(int slot) {
-    return mode() == Mode::performance && findScene(project(), slot) != nullptr &&
-           execute(editing::DeletePresetCommand{sceneId(slot)}).ok();
-}
-
-bool AppFacade::sceneTap(const model::ControlId& control, int slot) {
-    if (mode() != Mode::performance) {
+    if (const auto* scene = findScene(project(), slot)) {
+        impl_->engine.recall(scene->values);
+    } else if (!execute(editing::StorePresetCommand{id,
+                                                    "Scene " + std::string(1, sceneLetter(slot)),
+                                                    impl_->engine.snapshot()})
+                    .ok()) {
         return false;
     }
-    if (findScene(project(), slot) == nullptr) {
-        return sceneStore(slot);
+    return sceneSet(control, "selected", id);
+}
+
+bool AppFacade::sceneAssign(const model::ControlId& control, bool right, int slot) {
+    return mode() == Mode::performance && slot >= 1 &&
+           sceneSet(control, right ? "sceneB" : "sceneA", sceneId(slot));
+}
+
+bool AppFacade::sceneDelete(const model::ControlId& control, int slot) {
+    if (mode() != Mode::performance || findScene(project(), slot) == nullptr ||
+        !execute(editing::DeletePresetCommand{sceneId(slot)}).ok()) {
+        return false;
     }
-    const auto position = impl_->engine.live(control).positions[0];
-    const auto prop = farSceneProp(position);
     const auto path = model::findControl(project(), control);
-    const auto* c = path ? model::controlAt(project(), *path) : nullptr;
-    const auto* current = c != nullptr ? c->props.find(prop) : nullptr;
-    if (const auto* id = current != nullptr ? std::get_if<std::string>(current) : nullptr;
-        id != nullptr && *id == sceneId(slot)) {
-        return true;  // already there: no no-op undo step
+    if (stringProp(path ? model::controlAt(project(), *path) : nullptr, "selected") ==
+        sceneId(slot)) {
+        return sceneSet(control, "selected", "");
     }
-    return execute(editing::SetPropertyCommand{control, farSceneProp(position), sceneId(slot)})
-        .ok();
+    return true;
+}
+
+void AppFacade::sceneAutoSave(const model::ControlId& control) {
+    if (mode() != Mode::performance || !impl_->history) {
+        return;
+    }
+    std::string id;
+    for (const auto& page : project().pages) {
+        if (id = selectedScene(page.controls); !id.empty()) {
+            break;
+        }
+    }
+    const auto scene = std::find_if(project().presets.begin(), project().presets.end(),
+                                    [&](const model::Preset& p) { return p.id == id; });
+    if (id.empty() || scene == project().presets.end()) {
+        return;
+    }
+    auto values = scene->values;
+    for (auto& entry : impl_->engine.snapshot()) {  // what a snapshot keeps of this control
+        if (entry.control != control) {
+            continue;
+        }
+        const auto at = std::find_if(values.begin(), values.end(),
+                                     [&](const auto& e) { return e.control == control; });
+        if (at != values.end()) {
+            *at = std::move(entry);
+        } else {
+            values.push_back(std::move(entry));
+        }
+    }
+    if (values == scene->values) {
+        return;
+    }
+    // One undo step per run of saves into the same scene (DocumentHistory coalescing).
+    static_cast<void>(execute(editing::StorePresetCommand{id, scene->name, std::move(values)},
+                              std::hash<std::string>{}("scene-save:" + id)));
 }
 
 void AppFacade::morph(const model::ControlId& control) {

@@ -34,4 +34,15 @@ std::optional<int> sceneSlotAt(foundation::Size size, int count, foundation::Poi
     return std::clamp(i, 0, count - 1);
 }
 
+std::optional<bool> sceneEndAt(foundation::Size size, foundation::Point p) {
+    const auto layout = sceneMorphLayout(size);
+    if (layout.endLeft.contains(p)) {
+        return false;
+    }
+    if (layout.endRight.contains(p)) {
+        return true;
+    }
+    return std::nullopt;
+}
+
 }  // namespace ms::controls

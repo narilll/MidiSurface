@@ -76,14 +76,16 @@ struct PerformanceSurfaceModel::Impl {
     SurfaceScene scene;
     std::map<control_engine::PointerId, Bound> pointers;
     std::optional<ArpPanelRequest> arpRequest;
-    struct SlotPress {  // a pointer down in a sceneMorph slot row
+    struct SlotPress {  // a pointer down in a sceneMorph slot row or on an end picker
         model::ControlId control;
-        int slot = 0;
+        int slot = 0;             // 1-based; 0 on an end picker
+        std::optional<bool> end;  // the picker: false = left, true = right
         foundation::Rect cell;
         foundation::TimePoint since;
     };
     std::map<control_engine::PointerId, SlotPress> slotPresses;
     std::optional<SceneMenuRequest> sceneMenu;
+    std::optional<SceneEndRequest> endMenu;
     std::optional<model::ControlId> arpOpen;
     std::optional<foundation::TimePoint> exitHeldSince;
     bool exitReleasedAfterHold = false;  // released at or after kExitHold, before onFrame saw it
@@ -184,9 +186,13 @@ bool PerformanceSurfaceModel::onFrame() {
             ++it;
             continue;
         }
+        if (it->second.end) {  // a picker waits for its tap
+            ++it;
+            continue;
+        }
         // The hold is over: no tap follows. An empty slot does nothing on a hold.
         if (application::findScene(s.deps.facade.project(), it->second.slot) != nullptr) {
-            s.sceneMenu = SceneMenuRequest{it->second.slot, it->second.cell};
+            s.sceneMenu = SceneMenuRequest{it->second.control, it->second.slot, it->second.cell};
         }
         it = s.slotPresses.erase(it);
     }
@@ -209,6 +215,11 @@ PerformanceSurfaceModel::takeSceneMenuRequest() {
     return std::exchange(impl_->sceneMenu, std::nullopt);
 }
 
+std::optional<PerformanceSurfaceModel::SceneEndRequest>
+PerformanceSurfaceModel::takeSceneEndRequest() {
+    return std::exchange(impl_->endMenu, std::nullopt);
+}
+
 void PerformanceSurfaceModel::setArpPanelOpen(std::optional<model::ControlId> keyboard) {
     impl_->arpOpen = std::move(keyboard);
 }
@@ -223,7 +234,11 @@ void PerformanceSurfaceModel::pointer(const PointerInput& input) {
             const auto p = press->second;
             s.slotPresses.erase(press);
             if (input.phase == PointerPhase::up && p.cell.contains(input.position)) {
-                s.deps.facade.sceneTap(p.control, p.slot);
+                if (p.end) {
+                    s.endMenu = SceneEndRequest{p.control, *p.end, p.cell};
+                } else {
+                    s.deps.facade.sceneTap(p.control, p.slot);
+                }
             }
         }
         return;
@@ -256,8 +271,16 @@ void PerformanceSurfaceModel::pointer(const PointerInput& input) {
                 auto cell = controls::sceneSlotRect(size, count, *index);
                 cell.x += frame->frame.x;
                 cell.y += frame->frame.y;
-                s.slotPresses.emplace(input.id,
-                                      Impl::SlotPress{*hit, *index + 1, cell, input.time});
+                s.slotPresses.emplace(
+                    input.id, Impl::SlotPress{*hit, *index + 1, std::nullopt, cell, input.time});
+                return;
+            }
+            if (const auto end = controls::sceneEndAt(size, local)) {
+                const auto layout = controls::sceneMorphLayout(size);
+                auto cell = *end ? layout.endRight : layout.endLeft;
+                cell.x += frame->frame.x;
+                cell.y += frame->frame.y;
+                s.slotPresses.emplace(input.id, Impl::SlotPress{*hit, 0, end, cell, input.time});
                 return;
             }
         }

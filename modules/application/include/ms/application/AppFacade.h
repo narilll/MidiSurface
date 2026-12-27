@@ -219,12 +219,13 @@ public:
     [[nodiscard]] bool hapticsAvailable() const;  // the port can play (iPhone only)
     [[nodiscard]] bool hapticsEnabled() const;
     void setHapticsEnabled(bool on);
-    // Scenes of a sceneMorph control (Performance only; slot is 1-based, Scenes.h): a tap stores
-    // the current values in an empty slot, else assigns the slot to the crossfader side farther
-    // from the crossfader. Store (also Overwrite) and delete are one undo step each.
+    // Scenes of a sceneMorph control (Performance only; slot is 1-based, Scenes.h). A tap selects
+    // the slot (recalls it, or stores the current values when empty) or, on the selected slot,
+    // deselects; while one is selected, each ended gesture writes its control into it. Assign sets
+    // the scene at the left or right end of the crossfader; delete (Clear) also deselects.
     bool sceneTap(const model::ControlId& control, int slot);
-    bool sceneStore(int slot);
-    bool sceneDelete(int slot);
+    bool sceneAssign(const model::ControlId& control, bool right, int slot);
+    bool sceneDelete(const model::ControlId& control, int slot);
     // Beat-repeat tempo without a MIDI clock, BPM 20-300 (default 120); a setter clamps.
     static constexpr int kMinRepeatTempo = 20;
     static constexpr int kMaxRepeatTempo = 300;
@@ -244,6 +245,9 @@ public:
 
 private:
     void morph(const model::ControlId& control);  // recalls the mix of its two scenes
+    // Writes `control`'s values into the selected scene (a gesture on it just ended).
+    void sceneAutoSave(const model::ControlId& control);
+    bool sceneSet(const model::ControlId& control, const char* key, const std::string& id);
 
     struct Impl;
     std::unique_ptr<Impl> impl_;

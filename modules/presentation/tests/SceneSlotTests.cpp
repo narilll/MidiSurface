@@ -50,6 +50,12 @@ struct SceneView : Fixture {
         at(PointerPhase::down, x, y);
         at(PointerPhase::up, x, y);
     }
+    [[nodiscard]] std::string selected() const {
+        const auto* c =
+            model::controlAt(facade.project(), *model::findControl(facade.project(), morph));
+        const auto* v = c->props.find("selected");
+        return v != nullptr ? std::get<std::string>(*v) : std::string{};
+    }
     [[nodiscard]] bool filled(int slot) const {
         return application::findScene(facade.project(), slot) != nullptr;
     }
@@ -57,7 +63,7 @@ struct SceneView : Fixture {
 
 }  // namespace
 
-TEST_CASE("scene slots: a touch in the slot row stores a scene and never touches the control",
+TEST_CASE("scene slots: a touch in the slot row selects a scene and never touches the control",
           "[unit][presentation]") {
     SceneView v;
     v.at(PointerPhase::down, 20, 30);
@@ -68,8 +74,11 @@ TEST_CASE("scene slots: a touch in the slot row stores a scene and never touches
     CHECK_FALSE(v.filled(1));  // released outside its slot: no tap
     v.tap(20, 30);
     CHECK(v.filled(1));
+    CHECK(v.selected() == "preset-1");
     CHECK_FALSE(v.filled(2));
     CHECK(v.facade.live(v.morph).positions[0] == 0.0);
+    v.tap(20, 30);  // the selected slot again
+    CHECK(v.selected().empty());
 }
 
 TEST_CASE("scene slots: the crossfader row still goes to the engine", "[unit][presentation]") {
@@ -81,7 +90,27 @@ TEST_CASE("scene slots: the crossfader row still goes to the engine", "[unit][pr
     CHECK_FALSE(v.filled(1));
 }
 
-TEST_CASE("scene slots: a hold of the long-press duration on a filled slot asks for the menu once",
+TEST_CASE("scene slots: a tap on an end asks for the scene list, the engine never sees it",
+          "[unit][presentation]") {
+    SceneView v;
+    v.tap(20, 30);
+    v.tap(60, 30);                      // slots A and B stored
+    v.at(PointerPhase::down, 10, 100);  // the left end
+    CHECK_FALSE(v.facade.live(v.morph).touched);
+    CHECK_FALSE(v.model.takeSceneEndRequest());  // not before the lift
+    v.at(PointerPhase::up, 10, 100);
+    const auto left = v.model.takeSceneEndRequest();
+    REQUIRE(left);
+    CHECK_FALSE(left->right);
+    CHECK(left->control == v.morph);
+    v.tap(350, 100);
+    const auto right = v.model.takeSceneEndRequest();
+    REQUIRE(right);
+    CHECK(right->right);
+    CHECK(v.facade.live(v.morph).positions[0] == 0.0);
+}
+
+TEST_CASE("scene slots: a hold of the long-press duration on a stored slot asks for Clear once",
           "[unit][presentation]") {
     SceneView v;
     v.tap(20, 30);
@@ -95,13 +124,11 @@ TEST_CASE("scene slots: a hold of the long-press duration on a filled slot asks 
     const auto request = v.model.takeSceneMenuRequest();
     REQUIRE(request);
     CHECK(request->slot == 1);
+    CHECK(request->control == v.morph);
     CHECK(request->cell.x == 0.F);
     CHECK_FALSE(v.model.takeSceneMenuRequest());  // once
     v.at(PointerPhase::up, 20, 30);
-    // The hold was no tap: slot 1 was not assigned to a side.
-    const auto* c =
-        model::controlAt(v.facade.project(), *model::findControl(v.facade.project(), v.morph));
-    CHECK(c->props.find("sceneB") == nullptr);
+    CHECK(v.selected() == "preset-1");  // the hold was no tap: the selection stays
 }
 
 TEST_CASE("scene slots: a hold on an empty slot does nothing", "[unit][presentation]") {

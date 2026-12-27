@@ -524,6 +524,10 @@ void AppFacade::pointer(const model::ControlId& control,
         if (feel != control_engine::Feel::none && hapticsEnabled()) {
             impl_->deps.haptics.play(feel);
         }
+        if (event.phase == control_engine::PointerPhase::up ||
+            event.phase == control_engine::PointerPhase::cancel) {
+            sceneAutoSave(control);
+        }
     }
 }
 
@@ -641,6 +645,7 @@ std::optional<Notice> AppFacade::takeNotice() {
 void AppFacade::wheel(const model::ControlId& control, const control_engine::WheelEvent& event) {
     if (impl_->mode == Mode::performance) {
         impl_->engine.wheel(control, event);
+        sceneAutoSave(control);  // each wheel step ends a gesture
     }
 }
 

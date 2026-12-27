@@ -190,10 +190,11 @@ registry::ControlTypeDefinition drumPadType() {
             true,
             false};
 }
-// sceneA and sceneB: empty or a preset id (the id pattern of the schema, at most 32 characters).
+// sceneA, sceneB and selected: empty or a preset id (the id pattern of the schema, at most 32
+// characters).
 void sceneMorphConstraints(const model::Control& control, const std::string& path,
                            std::vector<foundation::ValidationIssue>& out) {
-    for (const char* key : {"sceneA", "sceneB"}) {
+    for (const char* key : {"sceneA", "sceneB", "selected"}) {
         const auto* v = control.props.find(key);
         const auto* s = v != nullptr ? std::get_if<std::string>(v) : nullptr;
         if (s != nullptr && !std::all_of(s->begin(), s->end(), [](char c) {
@@ -205,13 +206,15 @@ void sceneMorphConstraints(const model::Control& control, const std::string& pat
     }
 }
 registry::ControlTypeDefinition sceneMorphType() {
-    auto sceneA = text("sceneA", "Scene A", "", 32);
-    auto sceneB = text("sceneB", "Scene B", "", 32);
-    sceneA.hidden = sceneB.hidden = true;  // set by the slot taps, not in the inspector
+    auto sceneA = text("sceneA", "Scene A", "preset-1", 32);
+    auto sceneB = text("sceneB", "Scene B", "preset-2", 32);
+    auto selected = text("selected", "Selected scene", "", 32);
+    sceneA.hidden = sceneB.hidden = selected.hidden = true;  // set by taps, not in the inspector
     return {"sceneMorph",
             "Scene morph",
             {{"crossfader", ChannelKind::continuous, false}},
-            {integer("slots", "Slots", 8, 2, 16), std::move(sceneA), std::move(sceneB)},
+            {integer("slots", "Slots", 8, 2, 16), std::move(sceneA), std::move(sceneB),
+             std::move(selected)},
             {"color", "font"},
             {360, 120},
             {220, 100},

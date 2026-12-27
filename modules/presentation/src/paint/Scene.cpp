@@ -287,6 +287,7 @@ SurfaceScene buildScene(const SceneRequest& request) {
             };
             s.sceneA = slotOf("sceneA");
             s.sceneB = slotOf("sceneB");
+            s.selected = slotOf("selected");
             for (int k = 1; k <= s.slots; ++k) {
                 const auto id = "preset-" + std::to_string(k);
                 if (std::any_of(project.presets.begin(), project.presets.end(),

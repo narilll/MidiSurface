@@ -40,14 +40,22 @@ public:
     [[nodiscard]] std::optional<ArpPanelRequest> takeArpPanelRequest();
     // The keyboard whose panel the view shows (its ⋯ cell is drawn lit), or none.
     void setArpPanelOpen(std::optional<model::ControlId> keyboard);
-    // A pointer that starts in a sceneMorph slot row never reaches the engine: a tap taps the
-    // slot (AppFacade::sceneTap), a hold of motion.duration.longPress on a filled slot asks
-    // once, from onFrame, for the Overwrite / Delete menu. `cell` is the slot in viewport pt.
+    // A pointer that starts in a sceneMorph slot row or on an end picker never reaches the
+    // engine: a tap on a slot taps it (AppFacade::sceneTap), a hold of motion.duration.longPress
+    // on a stored slot asks once, from onFrame, for the Clear menu; a tap on an end picker asks
+    // for the list of scenes. `cell` is the slot or picker in viewport pt.
     struct SceneMenuRequest {
+        model::ControlId control;
         int slot = 0;  // 1-based
         foundation::Rect cell;
     };
+    struct SceneEndRequest {
+        model::ControlId control;
+        bool right = false;  // false: the scene at the left end (sceneA)
+        foundation::Rect cell;
+    };
     [[nodiscard]] std::optional<SceneMenuRequest> takeSceneMenuRequest();
+    [[nodiscard]] std::optional<SceneEndRequest> takeSceneEndRequest();
     // Wheel over the surface (R2-07): hit test, control-local position, facade.wheel.
     void wheel(foundation::Point viewportPoint, const control_engine::WheelEvent& event);
 

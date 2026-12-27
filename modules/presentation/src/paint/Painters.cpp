@@ -599,26 +599,33 @@ void padGridDynamic(const DynamicPaintInput& d, DrawList& out) {
 
 // ------------------------------------------------------- sceneMorph (§11.7c)
 
-// The slot row: a filled slot holds a scene (dim body), an empty one is plain; the scenes set as A
-// and B are lit and tagged. Below: "A", the crossfader track, "B".
+// The slot row: each slot shows its letter; a stored slot has a dim body, an empty one is plain,
+// the selected one (the scene being edited) carries a ring. The slots at the left and right end
+// of the crossfader are tagged "L" and "R" (a letter, not only a hue; arrows may be missing in the
+// font). Below: the picker of the left scene, the track, the picker of the right scene.
 void sceneMorphStatic(const StaticPaintInput& s, DrawList& out) {
     const float inset = num(s, "component.sceneMorph.tagInset");
+    const auto stored = [&](int k) { return k >= 1 && (s.filledSlots & (1U << (k - 1))) != 0; };
     for (int k = 1; k <= s.slots; ++k) {
-        const bool filled = (s.filledSlots & (1U << (k - 1))) != 0;
-        const bool lit = k == s.sceneA || k == s.sceneB;
+        const bool filled = stored(k);
         const Rect cell =
             controls::sceneSlotRect(s.size, s.slots, k - 1).inset(num(s, "space.half"));
         out.commands.emplace_back(draw::RoundedRectangle{
-            cell, num(s, "radius.md"),
-            Fill{lit ? s.slot.base : (filled ? s.slot.dim : col(s, "color.surface.raised"))}});
-        const Rgba ink = col(s, lit ? "color.text.onColor"
-                                    : (filled ? "color.text.primary" : "color.text.disabled"));
-        textRun(out, cell, std::to_string(k), s.valueFont, ink, TextAlign::center);
-        if (lit) {  // the non-hue cue: a letter in the corner
+            cell, num(s, "radius.md"), Fill{filled ? s.slot.dim : col(s, "color.surface.raised")}});
+        if (k == s.selected) {
+            const float bw = num(s, "component.button.heldRingWidth");
+            out.commands.emplace_back(draw::RoundedRectangle{
+                cell.inset(bw / 2), num(s, "radius.md"), Stroke{s.slot.base, bw}});
+        }
+        const Rgba ink = col(s, filled ? "color.text.primary" : "color.text.disabled");
+        textRun(out, cell, std::string(1, static_cast<char>('A' + k - 1)), s.valueFont, ink,
+                TextAlign::center);
+        const std::string tag = std::string{k == s.sceneA ? "L" : ""} + (k == s.sceneB ? "R" : "");
+        if (!tag.empty()) {
             textRun(out,
                     {cell.x + inset, cell.y + inset, std::max(0.F, cell.width - (2 * inset)),
                      s.valueFont.size * 1.5F},
-                    k == s.sceneA ? "A" : "B", noteFont(s), ink, TextAlign::left);
+                    tag, noteFont(s), ink, TextAlign::left);
         }
     }
     const auto layout = controls::sceneMorphLayout(s.size);
@@ -628,8 +635,13 @@ void sceneMorphStatic(const StaticPaintInput& s, DrawList& out) {
         draw::RoundedRectangle{{track.x, track.y + ((track.height - h) / 2), track.width, h},
                                num(s, "radius.sm"),
                                Fill{col(s, "color.control.track")}});
-    textRun(out, layout.labelA, "A", s.valueFont, col(s, "color.text.primary"), TextAlign::center);
-    textRun(out, layout.labelB, "B", s.valueFont, col(s, "color.text.primary"), TextAlign::center);
+    const auto letter = [&](int k) {
+        return stored(k) ? std::string(1, static_cast<char>('A' + k - 1)) : "\xE2\x80\x93";
+    };
+    textRun(out, layout.endLeft, letter(s.sceneA), s.valueFont, col(s, "color.text.primary"),
+            TextAlign::center);
+    textRun(out, layout.endRight, letter(s.sceneB), s.valueFont, col(s, "color.text.primary"),
+            TextAlign::center);
 }
 
 void sceneMorphDynamic(const DynamicPaintInput& d, DrawList& out) {

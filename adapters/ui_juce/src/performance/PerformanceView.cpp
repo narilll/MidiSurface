@@ -2,6 +2,7 @@
 
 #include "ArpPanel.h"
 
+#include "ms/application/Scenes.h"
 #include "ms/presentation/chrome/Chrome.h"
 #include "ms/presentation/performance/PerformanceSurfaceModel.h"
 #include "ms/ui_juce/chrome/Chrome.h"
@@ -163,13 +164,32 @@ struct PerformanceView::Impl {
                            : juce::Rectangle<int>{};
     }
 
-    // Long-press on a filled scene slot (UI_UX_SPEC §7.8b): Overwrite / Delete.
+    // Long-press on a stored scene slot (UI_UX_SPEC §7.8b): Clear.
     void showSceneMenu(const presentation::PerformanceSurfaceModel::SceneMenuRequest& request) {
         juce::PopupMenu m;
-        m.addItem("Overwrite", [this, slot = request.slot] { deps.facade.sceneStore(slot); });
-        m.addItem("Delete", [this, slot = request.slot] { deps.facade.sceneDelete(slot); });
+        m.addItem("Clear",
+                  [this, request] { deps.facade.sceneDelete(request.control, request.slot); });
+        showScenePopup(m, request.cell);
+    }
+
+    // Tap on an end of the crossfader: the stored scenes by letter.
+    void showSceneEndMenu(const presentation::PerformanceSurfaceModel::SceneEndRequest& request) {
+        juce::PopupMenu m;
+        for (int slot = 1; slot <= 16; ++slot) {
+            if (application::findScene(deps.facade.project(), slot) != nullptr) {
+                m.addItem(juce::String::charToString(
+                              static_cast<juce::juce_wchar>(application::sceneLetter(slot))),
+                          [this, request, slot] {
+                              deps.facade.sceneAssign(request.control, request.right, slot);
+                          });
+            }
+        }
+        showScenePopup(m, request.cell);
+    }
+
+    void showScenePopup(juce::PopupMenu& m, const foundation::Rect& rect) {
         m.setLookAndFeel(&owner.getLookAndFeel());
-        const auto cell = toJuce(request.cell).translated(surface.getX(), surface.getY());
+        const auto cell = toJuce(rect).translated(surface.getX(), surface.getY());
         m.showMenuAsync(
             juce::PopupMenu::Options{}.withTargetScreenArea(owner.localAreaToGlobal(cell)));
     }
@@ -178,6 +198,9 @@ struct PerformanceView::Impl {
         const bool changed = model.onFrame();
         if (const auto request = model.takeSceneMenuRequest()) {
             showSceneMenu(*request);
+        }
+        if (const auto request = model.takeSceneEndRequest()) {
+            showSceneEndMenu(*request);
         }
         if (arpPanel && arpPanel->stale()) {
             closeArpPanel();  // the keyboard or the project is gone

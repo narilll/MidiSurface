@@ -449,33 +449,35 @@ TEST_CASE("paint: keyboard ARP cell is lit when on", "[unit][presentation]") {
     CHECK(on.find("\"ARP\" 15 semibold #121211") != std::string::npos);  // text.onColor
 }
 
-TEST_CASE("paint: sceneMorph marks filled slots, tags A and B, moves the thumb",
+TEST_CASE("paint: sceneMorph shows letters, rings the selected slot, tags L and R, moves the thumb",
           "[unit][presentation]") {
     auto s = staticInput(360, 120, "");
     s.slots = 4;
     s.filledSlots = 0b0111;  // preset-1..3
     s.sceneA = 1;
     s.sceneB = 3;
-    CHECK(paintStatic(painter("sceneMorph"), s) == R"(rrect 2 2 86 72 r3 fill #38C8F0
-text 2 2 86 72 "1" 15 semibold #121211 center
-text 6 6 78 22.5 "A" 11 medium mono #121211 left
+    s.selected = 2;
+    CHECK(paintStatic(painter("sceneMorph"), s) == R"(rrect 2 2 86 72 r3 fill #224249
+text 2 2 86 72 "A" 15 semibold #ECE8DC center
+text 6 6 78 22.5 "L" 11 medium mono #ECE8DC left
 rrect 92 2 86 72 r3 fill #224249
-text 92 2 86 72 "2" 15 semibold #ECE8DC center
-rrect 182 2 86 72 r3 fill #38C8F0
-text 182 2 86 72 "3" 15 semibold #121211 center
-text 186 6 78 22.5 "B" 11 medium mono #121211 left
+rrect 93 3 84 70 r3 stroke #38C8F0 2
+text 92 2 86 72 "B" 15 semibold #ECE8DC center
+rrect 182 2 86 72 r3 fill #224249
+text 182 2 86 72 "C" 15 semibold #ECE8DC center
+text 186 6 78 22.5 "R" 11 medium mono #ECE8DC left
 rrect 272 2 86 72 r3 fill #1C1C1A
-text 272 2 86 72 "4" 15 semibold #57544D center
-rrect 24 94 312 8 r2 fill #2A2A27
-text 0 76 24 44 "A" 15 semibold #ECE8DC center
-text 336 76 24 44 "B" 15 semibold #ECE8DC center
+text 272 2 86 72 "D" 15 semibold #57544D center
+rrect 44 94 272 8 r2 fill #2A2A27
+text 0 76 44 44 "A" 15 semibold #ECE8DC center
+text 316 76 44 44 "C" 15 semibold #ECE8DC center
 )");
     const auto thumb = [&](float at) {
         return paintDynamic(painter("sceneMorph"),
                             dynamicInput(s, at, ControlVisualState::idle, ""));
     };
-    CHECK(thumb(0.F) == R"(rrect 24 82 20 32 r2 fill #2E2D29
-rrect 24.5 82.5 19 31 r2 stroke #6E6A61 1
+    CHECK(thumb(0.F) == R"(rrect 44 82 20 32 r2 fill #2E2D29
+rrect 44.5 82.5 19 31 r2 stroke #6E6A61 1
 )");
-    CHECK(thumb(1.F).starts_with("rrect 316 82 20 32 r2"));
+    CHECK(thumb(1.F).starts_with("rrect 296 82 20 32 r2"));
 }

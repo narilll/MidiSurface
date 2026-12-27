@@ -12,8 +12,8 @@ namespace ms::application {
 [[nodiscard]] std::string sceneId(int slot);
 [[nodiscard]] const model::Preset* findScene(const model::Project& project, int slot);
 
-// The prop a tap on a filled slot sets: the side farther from the crossfader.
-[[nodiscard]] const char* farSceneProp(double crossfader);  // "sceneA" at >= 0.5, else "sceneB"
+// The letter slot k (1-based) shows: 'A' for slot 1, 'B' for slot 2, ...
+[[nodiscard]] char sceneLetter(int slot);
 
 // lerp(a, b, t) of every (control, channel) present in both presets; the rest is left out.
 [[nodiscard]] std::vector<model::PresetEntry> morphEntries(const model::Preset& a,
