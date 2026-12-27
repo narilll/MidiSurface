@@ -5,13 +5,16 @@
 #include <sys/file.h>
 
 #include <cerrno>
+#include <chrono>
 #include <fcntl.h>
 #include <unistd.h>
 
 namespace ms::platform_apple {
 
 namespace {
-constexpr int kAttempts = 100;  // x 10 ms: about 1 s
+// A deadline, not a count of attempts: usleep oversleeps on a loaded machine (CI saw 100 x 10 ms
+// take 5 s).
+constexpr auto kWait = std::chrono::seconds(1);
 constexpr useconds_t kPauseMicros = 10000;
 }  // namespace
 
@@ -36,11 +39,13 @@ foundation::Result<void> FileExchangeLock::lock() {
                                  {}};
     }
     // Bounded: a holder that is suspended mid-pass must not hang the main thread (suspend()).
-    for (int attempt = 0; attempt < kAttempts; ++attempt) {
+    const auto deadline = std::chrono::steady_clock::now() + kWait;
+    while (true) {
         if (::flock(fd_, LOCK_EX | LOCK_NB) == 0) {
             return {};
         }
-        if (errno != EWOULDBLOCK && errno != EINTR) {
+        if ((errno != EWOULDBLOCK && errno != EINTR) ||
+            std::chrono::steady_clock::now() >= deadline) {
             break;
         }
         ::usleep(kPauseMicros);
