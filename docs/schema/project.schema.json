@@ -2395,7 +2395,6 @@
               "default": "",
               "description": "Preset id of the scene being edited (auto-saved), or empty for none.",
               "pattern": "^[A-Za-z0-9_-]{0,32}$"
-            }$"
             }
           }
         },

@@ -1,5 +1,6 @@
 #include "ms/presentation/paint/Painters.h"
 
+#include "ms/application/Scenes.h"
 #include "ms/control_engine/Repeat.h"
 #include "ms/controls/NoteGeometry.h"
 #include "ms/controls/SceneGeometry.h"
@@ -618,7 +619,7 @@ void sceneMorphStatic(const StaticPaintInput& s, DrawList& out) {
                 cell.inset(bw / 2), num(s, "radius.md"), Stroke{s.slot.base, bw}});
         }
         const Rgba ink = col(s, filled ? "color.text.primary" : "color.text.disabled");
-        textRun(out, cell, std::string(1, static_cast<char>('A' + k - 1)), s.valueFont, ink,
+        textRun(out, cell, std::string(1, application::sceneLetter(k)), s.valueFont, ink,
                 TextAlign::center);
         const std::string tag = std::string{k == s.sceneA ? "L" : ""} + (k == s.sceneB ? "R" : "");
         if (!tag.empty()) {
@@ -636,12 +637,19 @@ void sceneMorphStatic(const StaticPaintInput& s, DrawList& out) {
                                num(s, "radius.sm"),
                                Fill{col(s, "color.control.track")}});
     const auto letter = [&](int k) {
-        return stored(k) ? std::string(1, static_cast<char>('A' + k - 1)) : "\xE2\x80\x93";
+        return stored(k) ? std::string(1, application::sceneLetter(k)) : "\xE2\x80\x93";
     };
-    textRun(out, layout.endLeft, letter(s.sceneA), s.valueFont, col(s, "color.text.primary"),
-            TextAlign::center);
-    textRun(out, layout.endRight, letter(s.sceneB), s.valueFont, col(s, "color.text.primary"),
-            TextAlign::center);
+    // The pickers are cells like an empty slot, with a border: buttons, not static labels.
+    const float bw = num(s, "component.fader.capBorderWidth");
+    for (const auto& [end, k] :
+         {std::pair{layout.endLeft, s.sceneA}, {layout.endRight, s.sceneB}}) {
+        const Rect cell = end.inset(num(s, "space.half"));
+        out.commands.emplace_back(draw::RoundedRectangle{cell, num(s, "radius.md"),
+                                                         Fill{col(s, "color.surface.raised")}});
+        out.commands.emplace_back(draw::RoundedRectangle{
+            cell.inset(bw / 2), num(s, "radius.md"), Stroke{col(s, "color.border.control"), bw}});
+        textRun(out, cell, letter(k), s.valueFont, col(s, "color.text.primary"), TextAlign::center);
+    }
 }
 
 void sceneMorphDynamic(const DynamicPaintInput& d, DrawList& out) {

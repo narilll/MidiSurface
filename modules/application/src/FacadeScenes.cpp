@@ -71,12 +71,13 @@ std::string selectedScene(const std::vector<model::Control>& controls) {
 
 }  // namespace
 
-bool AppFacade::sceneSet(const model::ControlId& control, const char* key, const std::string& id) {
+bool AppFacade::sceneSet(const model::ControlId& control, const char* key, const std::string& id,
+                         std::optional<editing::CoalesceKey> coalesce) {
     const auto path = model::findControl(project(), control);
     if (stringProp(path ? model::controlAt(project(), *path) : nullptr, key) == id) {
         return true;  // already there: no no-op undo step
     }
-    return execute(editing::SetPropertyCommand{control, key, id}).ok();
+    return execute(editing::SetPropertyCommand{control, key, id}, coalesce).ok();
 }
 
 bool AppFacade::sceneTap(const model::ControlId& control, int slot) {
@@ -88,15 +89,18 @@ bool AppFacade::sceneTap(const model::ControlId& control, int slot) {
     if (stringProp(path ? model::controlAt(project(), *path) : nullptr, "selected") == id) {
         return sceneSet(control, "selected", "");  // tap the selected slot: deselect
     }
+    // One key for both steps of a select-empty tap: one undo step, never a ring on a missing scene.
+    const auto key = std::hash<std::string>{}("scene-tap:" + id);
     if (const auto* scene = findScene(project(), slot)) {
         impl_->engine.recall(scene->values);
     } else if (!execute(editing::StorePresetCommand{id,
                                                     "Scene " + std::string(1, sceneLetter(slot)),
-                                                    impl_->engine.snapshot()})
+                                                    impl_->engine.snapshot()},
+                        key)
                     .ok()) {
         return false;
     }
-    return sceneSet(control, "selected", id);
+    return sceneSet(control, "selected", id, key);
 }
 
 bool AppFacade::sceneAssign(const model::ControlId& control, bool right, int slot) {
@@ -105,14 +109,15 @@ bool AppFacade::sceneAssign(const model::ControlId& control, bool right, int slo
 }
 
 bool AppFacade::sceneDelete(const model::ControlId& control, int slot) {
+    const auto key = std::hash<std::string>{}("scene-clear:" + sceneId(slot));  // one undo step
     if (mode() != Mode::performance || findScene(project(), slot) == nullptr ||
-        !execute(editing::DeletePresetCommand{sceneId(slot)}).ok()) {
+        !execute(editing::DeletePresetCommand{sceneId(slot)}, key).ok()) {
         return false;
     }
     const auto path = model::findControl(project(), control);
     if (stringProp(path ? model::controlAt(project(), *path) : nullptr, "selected") ==
         sceneId(slot)) {
-        return sceneSet(control, "selected", "");
+        return sceneSet(control, "selected", "", key);
     }
     return true;
 }
@@ -148,6 +153,8 @@ void AppFacade::sceneAutoSave(const model::ControlId& control) {
     if (values == scene->values) {
         return;
     }
+    // ponytail: a full execute (validate, compile, publish) per wheel step, about 1.6 ms on the
+    // Live Set in Debug; save once per frame or after the wheel goes idle if trackpad rates hurt.
     // One undo step per run of saves into the same scene (DocumentHistory coalescing).
     static_cast<void>(execute(editing::StorePresetCommand{id, scene->name, std::move(values)},
                               std::hash<std::string>{}("scene-save:" + id)));

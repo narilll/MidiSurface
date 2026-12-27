@@ -247,7 +247,8 @@ private:
     void morph(const model::ControlId& control);  // recalls the mix of its two scenes
     // Writes `control`'s values into the selected scene (a gesture on it just ended).
     void sceneAutoSave(const model::ControlId& control);
-    bool sceneSet(const model::ControlId& control, const char* key, const std::string& id);
+    bool sceneSet(const model::ControlId& control, const char* key, const std::string& id,
+                  std::optional<editing::CoalesceKey> coalesce = {});
 
     struct Impl;
     std::unique_ptr<Impl> impl_;

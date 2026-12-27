@@ -51,7 +51,9 @@ public:
     };
     struct SceneEndRequest {
         model::ControlId control;
-        bool right = false;  // false: the scene at the left end (sceneA)
+        bool right = false;   // false: the scene at the left end (sceneA)
+        int slots = 0;        // slots of the control
+        std::string current;  // preset id at this end now
         foundation::Rect cell;
     };
     [[nodiscard]] std::optional<SceneMenuRequest> takeSceneMenuRequest();

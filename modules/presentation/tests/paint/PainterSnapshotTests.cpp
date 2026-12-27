@@ -469,8 +469,12 @@ text 186 6 78 22.5 "R" 11 medium mono #ECE8DC left
 rrect 272 2 86 72 r3 fill #1C1C1A
 text 272 2 86 72 "D" 15 semibold #57544D center
 rrect 44 94 272 8 r2 fill #2A2A27
-text 0 76 44 44 "A" 15 semibold #ECE8DC center
-text 316 76 44 44 "C" 15 semibold #ECE8DC center
+rrect 2 78 40 40 r3 fill #1C1C1A
+rrect 2.5 78.5 39 39 r3 stroke #6E6A61 1
+text 2 78 40 40 "A" 15 semibold #ECE8DC center
+rrect 318 78 40 40 r3 fill #1C1C1A
+rrect 318.5 78.5 39 39 r3 stroke #6E6A61 1
+text 318 78 40 40 "C" 15 semibold #ECE8DC center
 )");
     const auto thumb = [&](float at) {
         return paintDynamic(painter("sceneMorph"),

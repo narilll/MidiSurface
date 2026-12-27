@@ -235,7 +235,18 @@ void PerformanceSurfaceModel::pointer(const PointerInput& input) {
             s.slotPresses.erase(press);
             if (input.phase == PointerPhase::up && p.cell.contains(input.position)) {
                 if (p.end) {
-                    s.endMenu = SceneEndRequest{p.control, *p.end, p.cell};
+                    const auto path = model::findControl(s.deps.facade.project(), p.control);
+                    const auto* c =
+                        path ? model::controlAt(s.deps.facade.project(), *path) : nullptr;
+                    const auto* type = c != nullptr ? s.deps.types.find(c->type) : nullptr;
+                    if (type != nullptr) {
+                        s.endMenu = SceneEndRequest{
+                            p.control, *p.end,
+                            static_cast<int>(registry::effectiveNumber(*type, c->props, "slots")),
+                            registry::effectiveString(*type, c->props,
+                                                      *p.end ? "sceneB" : "sceneA"),
+                            p.cell};
+                    }
                 } else {
                     s.deps.facade.sceneTap(p.control, p.slot);
                 }

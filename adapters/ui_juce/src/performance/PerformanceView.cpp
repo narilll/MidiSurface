@@ -175,14 +175,20 @@ struct PerformanceView::Impl {
     // Tap on an end of the crossfader: the stored scenes by letter.
     void showSceneEndMenu(const presentation::PerformanceSurfaceModel::SceneEndRequest& request) {
         juce::PopupMenu m;
-        for (int slot = 1; slot <= 16; ++slot) {
-            if (application::findScene(deps.facade.project(), slot) != nullptr) {
-                m.addItem(juce::String::charToString(
-                              static_cast<juce::juce_wchar>(application::sceneLetter(slot))),
-                          [this, request, slot] {
-                              deps.facade.sceneAssign(request.control, request.right, slot);
-                          });
+        bool any = false;
+        for (int slot = 1; slot <= request.slots; ++slot) {
+            if (application::findScene(deps.facade.project(), slot) == nullptr) {
+                continue;
             }
+            any = true;
+            m.addItem(juce::String::charToString(
+                          static_cast<juce::juce_wchar>(application::sceneLetter(slot))),
+                      true, request.current == application::sceneId(slot), [this, request, slot] {
+                          deps.facade.sceneAssign(request.control, request.right, slot);
+                      });
+        }
+        if (!any) {
+            m.addItem("No scenes", false, false, nullptr);
         }
         showScenePopup(m, request.cell);
     }

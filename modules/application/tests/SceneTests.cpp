@@ -229,6 +229,18 @@ TEST_CASE("scenes: the ends pick the scenes, picking sends nothing, the next mov
     CHECK(rig.position(kFader) == Approx(0.0));
 }
 
+TEST_CASE("scenes: select-empty and Clear are one undo step each", "[unit][application]") {
+    SceneRig rig;
+    REQUIRE(rig.app->sceneTap(kMorph, 4));
+    REQUIRE(rig.app->sceneDelete(kMorph, 4));
+    rig.app->undo();  // the clear: scene back and selected again together
+    CHECK(findScene(rig.app->project(), 4) != nullptr);
+    CHECK(prop(rig, "selected") == "preset-4");
+    rig.app->undo();  // the select: scene gone and nothing selected
+    CHECK(findScene(rig.app->project(), 4) == nullptr);
+    CHECK(prop(rig, "selected").empty());
+}
+
 TEST_CASE("scenes: clearing a scene deletes it and deselects it", "[unit][application]") {
     SceneRig rig;
     rig.twoScenes();

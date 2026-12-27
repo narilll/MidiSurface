@@ -9,11 +9,12 @@
 | Profile expiry | |
 | Tested by | |
 
-Scenes (fast3 design, v2). Not DT-numbered: the fast track adds them as SC1 to SC4. Use a project with a "Scene morph" control and a few faders (Live Set, Perform page).
+Scenes (fast3 design, v2). Not DT-numbered: the fast track adds them as SC1 to SC5. Use a project with a "Scene morph" control and a few faders (Live Set, Perform page).
 
 | Step | What to do | Result (PASS / FAIL / BLOCKED / N/A) | Notes, deviations, issue links |
 |---|---|---|---|
-| SC1 | Perform mode: set the faders low, tap slot A (it fills and gets the ring; nothing is sent). Move a fader: slot A keeps the new value without any extra tap. Tap slot B (new scene stored from the current values, ring moves to B), move a fader. Tap slot B again: the ring goes away and a fader move changes no scene | | |
-| SC2 | With A selected, tap slot B (stored) then tap slot A: the faders jump to scene A's values and send MIDI. Long-press slot B: only "Clear" appears; Clear empties the slot (and removes the ring if it was selected) | | |
-| SC3 | Tap the left end of the crossfader: a list of the stored scenes by letter; pick one, the end shows its letter and the slot is tagged "L". Do the same on the right end ("R"). Nothing moves or is sent until the crossfader moves. Drag the crossfader slowly: the faders move between the two scenes, one message per fader per step; nothing is sent while it rests | | |
-| SC4 | Hold one fader with a finger while the other hand moves the crossfader: the held fader keeps its value and sends nothing from the morph; the other faders follow; releasing it leaves it where it is. With a scene selected, the morph does not change any stored scene | | |
+| SC1 | Perform mode: set the faders low, tap slot A (it fills and gets the ring; nothing is sent). Move the faders high. Tap slot B (a new scene stored from the current values, the ring moves to B) and move the faders to a third position. Tap slot A: the faders jump back to the low values (A kept them when you moved them, with no extra tap). Tap slot A again: the ring goes away | | |
+| SC2 | With nothing selected, move the faders elsewhere: tap A, then B, then A: the faders jump to A's, B's and A's values, MIDI is sent on each jump, and none of the scenes changed by what you moved before. With B selected, move a fader, deselect, move it elsewhere, tap B: it jumps back to where you left it while B was selected | | |
+| SC3 | Tap the bordered cell at the left end of the crossfader: a list of the stored scenes by letter with the current one ticked. Pick one: the end shows its letter and the slot is tagged "L". Do the same on the right end ("R"). Nothing moves or is sent until the crossfader moves. Drag the crossfader slowly: the faders move between the two scenes, one message per fader per step; nothing is sent while it rests | | |
+| SC4 | Hold one fader with a finger while the other hand moves the crossfader: the held fader keeps its value and sends nothing from the morph; the other faders follow; releasing it leaves it where it is. With a scene selected, moving the crossfader changes no stored scene: deselect and tap that scene, its values are the ones you set by hand | | |
+| SC5 | Last: long-press a stored slot: only "Clear" appears; Clear empties the slot (and removes the ring if it was selected). Tap the slot again: it stores the current values | | |
