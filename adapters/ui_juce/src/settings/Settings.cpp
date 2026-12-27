@@ -14,7 +14,7 @@ namespace {
 // Bundled components and their notices (docs/LICENSING.md §3; Catch2 is test-only, not shipped;
 // the two OFL fonts are ADR-20; the JUCE-bundled libraries at the end are the ones found in the
 // iOS Release binary, texts copied from external/JUCE/modules).
-constexpr const char *kLicences =
+constexpr const char* kLicences =
     "MidiSurface\n"
     "Copyright the MidiSurface authors. Licensed under the Apache License, Version 2.0.\n"
     "\n"
@@ -169,10 +169,9 @@ constexpr const char *kLicences =
     "FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM\n"
     "OTHER DEALINGS IN THE FONT SOFTWARE.\n"
     "\n"
-    "JUCE-bundled third-party components (libwebp, HarfBuzz, SheenBidi, LunaSVG, PlutoVG, IJG JPEG, libpng, zlib).
-    Their licences,
-                     copied from the JUCE 9.0.7 source tree :\n
-    "
+    "JUCE-bundled third-party components (libwebp, HarfBuzz, SheenBidi, LunaSVG, PlutoVG, IJG "
+    "JPEG, libpng, zlib).\n"
+    "Their licences, copied from the JUCE 9.0.7 source tree:\n"
     "\n"
     "libwebp (BSD-3-Clause)\n"
     "Copyright (c) 2010, Google Inc. All rights reserved.\n"
@@ -499,9 +498,8 @@ constexpr const char *kLicences =
     "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
     "SOFTWARE.\n"
     "\n"
-    "libjpeg, Independent JPEG Group (IJG licence)
-    This software is based in part on the work of the Independent JPEG Group.\n
-    "
+    "libjpeg, Independent JPEG Group (IJG licence)\n"
+    "This software is based in part on the work of the Independent JPEG Group.\n"
     "LEGAL ISSUES\n"
     "============\n"
     "\n"
