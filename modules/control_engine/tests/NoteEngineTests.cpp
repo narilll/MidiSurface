@@ -267,7 +267,7 @@ TEST_CASE("Engine notes: a pointer moving to another key releases the first",
     NoteFix f;
     f.press(60);
     f.script.next = {};
-    f.script.next.note = 62;
+    f.script.next.note = std::uint8_t{62};
     f.ptr("kb", PointerPhase::move);
     CHECK(f.sink.take() == "90 3C 7F 80 3C 40 90 3E 7F");
     f.ptr("kb", PointerPhase::cancel);
@@ -644,10 +644,10 @@ TEST_CASE("Engine repeat: a rate change keeps the grid, an invalid or same one i
     f.cell([](BehaviorOutput& o) { o.toggleRepeat = true; }, "pad");
     f.press(36, 1, "pad");
     (void)f.sink.take();
-    f.cell([](BehaviorOutput& o) { o.rate = 0; }, "pad");  // 1/4: 500 ms
+    f.cell([](BehaviorOutput& o) { o.rate = std::uint8_t{0}; }, "pad");  // 1/4: 500 ms
     CHECK(f.live("pad").rate == 0);
-    f.cell([](BehaviorOutput& o) { o.rate = 0; }, "pad");
-    f.cell([](BehaviorOutput& o) { o.rate = 99; }, "pad");
+    f.cell([](BehaviorOutput& o) { o.rate = std::uint8_t{0}; }, "pad");
+    f.cell([](BehaviorOutput& o) { o.rate = std::uint8_t{99}; }, "pad");
     CHECK(f.live("pad").rate == 0);
     CHECK(ons(f.frame(500ms)) == V{36});
 }
