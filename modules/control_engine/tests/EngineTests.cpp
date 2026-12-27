@@ -606,13 +606,18 @@ TEST_CASE("Engine: a third channel kept out of scenes is not snapshotted or reca
           "[unit][control_engine]") {
     Fix f;
     f.add("t", "tri");
+    // ControlLive holds two positions only, so the third channel is observed on the wire: cc 20
+    const auto channel = *f.surface.channelOf(model::ControlId{"t"}, "c");
+    f.surface.bindings.push_back({model::ControlId{"t"}, model::BindingId{"b0"}});
+    f.surface.outgoing.push_back(
+        {0, channel, model::LogicalPortId{"main"}, TargetKind::cc, 1, 20, mapping::RangeMapping{}});
     f.publish();
     f.engine->setPosition(model::ControlId{"t"}, "c", 0.5);
     const auto s = f.engine->snapshot();
     REQUIRE(s.size() == 1);
     CHECK(s[0].values.size() == 2);
     f.engine->recall(std::vector<model::PresetEntry>{{model::ControlId{"t"}, {{"c", 1.0}}}});
-    CHECK(f.engine->live(model::ControlId{"t"}).positions[0] == 0);
+    CHECK(f.sink.take().empty());  // recall would send B0 14 7F
 }
 
 TEST_CASE("Engine: recall skips a channel kept out of scenes", "[unit][control_engine]") {
