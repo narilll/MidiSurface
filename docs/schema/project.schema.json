@@ -2351,6 +2351,84 @@
         "name"
       ]
     },
+    "control.sceneMorph": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "sceneMorph"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "slots": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 16,
+              "default": 8,
+              "description": "Scene slots in the row; slot k is the preset `preset-k` (fast track)."
+            },
+            "sceneA": {
+              "type": "string",
+              "maxLength": 32,
+              "default": "",
+              "description": "Preset id at the A end of the crossfader, or empty."
+            },
+            "sceneB": {
+              "type": "string",
+              "maxLength": 32,
+              "default": "",
+              "description": "Preset id at the B end of the crossfader, or empty."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/colorRef"
+            },
+            "font": {
+              "$ref": "#/$defs/font"
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/binding"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "enum": [
+                      "crossfader"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name"
+      ]
+    },
     "control.valueDisplay": {
       "type": "object",
       "additionalProperties": false,
@@ -2892,6 +2970,7 @@
             "xyPad",
             "drumPad",
             "keyboard",
+            "sceneMorph",
             "valueDisplay",
             "led",
             "meter",
@@ -2985,6 +3064,18 @@
           },
           "then": {
             "$ref": "#/$defs/control.keyboard"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "sceneMorph"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/control.sceneMorph"
           }
         },
         {

@@ -597,7 +597,7 @@ void padGridDynamic(const DynamicPaintInput& d, DrawList& out) {
     }
 }
 
-// ------------------------------------------------------- sceneMorph (§11.7b)
+// ------------------------------------------------------- sceneMorph (§11.7c)
 
 // The slot row: a filled slot holds a scene (dim body), an empty one is plain; the scenes set as A
 // and B are lit and tagged. Below: "A", the crossfader track, "B".

@@ -80,7 +80,7 @@ Every control type declares its value channels (REQ-CTRL-017). A channel has a n
 
 | Kind | Stored value | Used by |
 |---|---|---|
-| `continuous` | Any number in [0, 1] | knob, encoder, fader, `xyPad` (`x`, `y`), valueDisplay, led, meter |
+| `continuous` | Any number in [0, 1] | knob, encoder, fader, `xyPad` (`x`, `y`), valueDisplay, led, meter, `sceneMorph` (`crossfader`) |
 | `binary` | Exactly 0 or 1 | button |
 | `gate` | 0 = released; a number in (0, 1] = held with that intensity | drumPad |
 | `noteEvents` | No stored value; the control emits and receives note-on/note-off events with a note number and velocity | keyboard, padGrid |
@@ -514,6 +514,18 @@ Style: `color`. White-key width (placement width ÷ white keys) below 36 pt is `
 | `baseNote` | integer | `36` | 0–112 | fast track | — |
 
 Style: `color`. Default size 272 × 272, minimum 232 × 224 (the 32 pt bank row of − readout +, below it the 56 pt beat-repeat strip on the right and 4 × 4 pads of at least 44 pt on the left). Beat repeat state is session state, not in the file.
+
+### 4.8b `sceneMorph` — fast track (owner's scenes)
+
+A row of scene slots with a crossfader below. A scene is a preset of `Project::presets` (§8); slot k is the preset id `preset-k`. Channel: `crossfader` (`continuous`, default 0, bindable like a fader; MIDI learn works the same), which `Engine::snapshot` leaves out (`ValueChannelDecl::inScene` is false), so a scene never contains its own crossfader. The slot row on top and the crossfader row below (44 pt, "A" and "B" at its ends); a drag that starts on the track moves the crossfader like an absolute horizontal fader, a pointer that starts in the slot row does not (the UI routes slot taps to the facade).
+
+| Key | JSON type | Default | Constraints | Rel. | Brief |
+|---|---|---|---|---|---|
+| `slots` | integer | `8` | 2–16 | fast track | — |
+| `sceneA` | string | `""` | preset id or empty, max 32 characters; set by the app, not in the inspector | fast track | — |
+| `sceneB` | string | `""` | as `sceneA` | fast track | — |
+
+Style: `color`, `font`. Default size 360 × 120, minimum 220 × 100 (slots at least 44 pt tall). No `schemaVersion` change: optional additions, as for `keyboard` and `padGrid`.
 
 ### 4.9 `valueDisplay` — V1 (REQ-CTRL-010)
 

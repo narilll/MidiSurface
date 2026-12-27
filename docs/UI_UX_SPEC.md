@@ -232,7 +232,7 @@ Toolbar buttons show a tooltip after 500 ms of pointer hover: action name plus s
 
 | Rule | Statement |
 |---|---|
-| UX-PAL-01 | Owner: `EditorCanvasModel`. Tiles come from `ControlTypeRegistry::all()` filtered by the build's release (a tile whose type is not registered is skipped), in four sections (`PaletteItem::section`): **CONTINUOUS** — Knob, Knob ±, Fader, Fader ± (bipolar), Fader H, Fader ± H, XY pad; **TRIGGERS** — Button, Drum pad, Drum grid 4×4; **NOTES** — Keyboard; **LAYOUT** — Label, Group. V1 adds Encoder (continuous), Switch (triggers), Value display, LED, Meter, Divider, Page selector (layout). |
+| UX-PAL-01 | Owner: `EditorCanvasModel`. Tiles come from `ControlTypeRegistry::all()` filtered by the build's release (a tile whose type is not registered is skipped), in four sections (`PaletteItem::section`): **CONTINUOUS** — Knob, Knob ±, Fader, Fader ± (bipolar), Fader H, Fader ± H, XY pad; **TRIGGERS** — Button, Drum pad, Drum grid 4×4; **NOTES** — Keyboard; **CONTINUOUS** also holds Scene morph; **LAYOUT** — Label, Group. V1 adds Encoder (continuous), Switch (triggers), Value display, LED, Meter, Divider, Page selector (layout). |
 | UX-PAL-02 | Tiles that are presets of one type set props and style on insertion: Knob ± sets `style.fillOrigin: "center"` with the same defaults as Fader ± (the arc grows both ways from 12 o'clock); Fader H sets `orientation: "horizontal"`; Fader ± sets `style.fillOrigin: "center"`, `defaultValue: 64/127`, `displayMin: -64`, `displayMax: 63`, `doubleTapReset: true` (the centre reads 0 and sends CC 64; reset lands on it); Fader ± H both; Switch (V1) is `button` with `behavior: "toggle"` and `style.variant: "switch"`. Icons are the `ctl.*` icons of DESIGN_SYSTEM.md §10.2. |
 | UX-PAL-03 | A new control gets: the type's default size (fader per orientation), all props and style absent (descriptor defaults apply), no bindings, name "<tile caption> n" with the smallest n ≥ 1 unused by controls of the project with that caption, and an id per the id generation rule of DATA_MODEL.md. |
 | UX-PAL-04 | A palette tile is never selected or focused by canvas shortcuts; Return on a keyboard-focused tile (Tab into the palette) inserts as UX-EDIT-02. |
@@ -620,6 +620,15 @@ Pointer: mouse-down and mouse-up as touch. No drag behaviour, no wheel, no reset
 | Bank − / + | A row on top as the keyboard's octave row: − at the left, the note range of the visible bank in the middle (`C1–D#2`), + at the right. One step shifts the grid by 16 notes; a touch on the row plays nothing; held notes get note off first; a button is dimmed at its limit. The shift is runtime state, not saved in the project. |
 | REPEAT strip | The top row is `− readout +` (bank shift only). A 56 pt strip at the right of the 4 × 4 pads, the full pad-area height, splits into 7 equal cells: RPT on top (a latching toggle, lit `slot.base` with `text.onColor` while on), then every rate always visible, top to bottom `1/32 1/16T 1/16 1/8T 1/8 1/4` (up = faster). The current rate is lit (`slot.dim`; `slot.base` while repeat runs). A touch that goes down on a rate cell selects it and keeps tracking: sliding up or down along the strip selects the cell under the finger, clamped at the ends; leaving the strip sideways keeps the last rate. **Momentary repeat** (owner's call): while at least one finger rests on the rate cells repeat is active even with RPT off, and lifting returns to the RPT state; with RPT on the strip only changes the rate. The strip finger is its own pointer, so one hand can hold pads while the other slides. A rate change gives no instant hit. A small dot on the RPT cell marks that the grid follows an incoming MIDI clock. Neither the strip nor RPT plays a pad. Rate cells are 34 pt high at the 272 pt default (7 cells share the strip). Session state, not saved; opens off at 1/16 (MIDI_SPEC §8.3). |
 
+
+### 7.8b `sceneMorph` — fast track
+
+| Input | Behaviour |
+|---|---|
+| Drag on the track | The crossfader moves like an absolute horizontal fader (Shift: relative and fine; ⌥-click resets to the default 0). The thumb follows the finger along the track between the "A" and "B" labels. |
+| Touch in the slot row or on a label | Does not move the crossfader; a drag that began there stays ignored when it enters the track. Slot taps are routed by the UI to the facade (`controls::sceneSlotAt`). |
+
+Geometry: `controls::sceneMorphLayout`, `sceneSlotRect`, `sceneSlotAt` (`SceneGeometry.h`). Look: DESIGN_SYSTEM.md §11.7c.
 
 ### 7.9 Display and organisation types
 

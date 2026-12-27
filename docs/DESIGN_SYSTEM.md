@@ -569,7 +569,7 @@ Painters are pure functions of `StaticPaintInput` and `DynamicPaintInput` (`ARCH
 
 V1 additions for chrome: `alignLeft`, `alignCenterH`, `alignRight`, `alignTop`, `alignMiddle`, `alignBottom`, `distributeH`, `distributeV`, `groupItems`, `ungroupItems`, `preset`.
 
-Control palette icons, one per palette tile: `ctl.knob`, `ctl.knobBipolar`, `ctl.fader`, `ctl.faderH`, `ctl.faderBipolar`, `ctl.faderBipolarH`, `ctl.button`, `ctl.xyPad`, `ctl.drumPad`, `ctl.keyboard`, `ctl.padGrid`, `ctl.label`, `ctl.group` (MVP; keyboard and padGrid with their types); drawn in code in `adapters/ui_juce/src/editor/PaletteIcons.h`, size token `component.chrome.paletteIcon` (28 pt); `ctl.encoder`, `ctl.valueDisplay`, `ctl.led`, `ctl.meter`, `ctl.divider`, `ctl.pageSelector`, `ctl.switch` (V1).
+Control palette icons, one per palette tile: `ctl.knob`, `ctl.knobBipolar`, `ctl.fader`, `ctl.faderH`, `ctl.faderBipolar`, `ctl.faderBipolarH`, `ctl.button`, `ctl.xyPad`, `ctl.drumPad`, `ctl.keyboard`, `ctl.padGrid`, `ctl.sceneMorph`, `ctl.label`, `ctl.group` (MVP; keyboard and padGrid with their types); drawn in code in `adapters/ui_juce/src/editor/PaletteIcons.h`, size token `component.chrome.paletteIcon` (28 pt); `ctl.encoder`, `ctl.valueDisplay`, `ctl.led`, `ctl.meter`, `ctl.divider`, `ctl.pageSelector`, `ctl.switch` (V1).
 
 ### 10.3 Per-control icons — V1
 
@@ -737,6 +737,16 @@ In the tables of §11, `mix(a, b, t)` is `a` at t = 0 and `b` at t = 1, that is 
 | Repeat strip | A 56 pt column (`component.padGrid.rateStripWidth`) right of the pads, the full pad-area height, 7 equal cells drawn as the − / + buttons: RPT on top, filled `palette.base` with `text.onColor` while on; then the six rates `1/32 … 1/4` (value face), the current one filled `palette.dim` (`palette.base` with `text.onColor` while repeat runs); while the grid follows MIDI clock the feedback-tick dot (`component.control.feedbackTick*`, `color.state.feedback`) in the RPT corner |
 | Non-hue cue | Luminance (dim ↔ bright) |
 | Tokens | `palette.*`, `color.text.primary`, `radius.md`, `component.padGrid.*` |
+
+### 11.7c `sceneMorph` — fast track
+
+| Aspect | Specification |
+|---|---|
+| Parts | A row of `slots` cells on top; below it (44 pt) "A", the crossfader track, "B" |
+| Slot | Cell inset by `space.half`, `radius.md`. Holds a scene (preset `preset-k` exists): `palette.dim` body, `text.primary` number. Empty: `color.surface.raised`, `text.disabled` number. Set as scene A or B: `palette.base` body, `text.onColor` number, and a letter "A" or "B" top-left inset `component.sceneMorph.tagInset` (4 pt), `2xs` medium value face |
+| Crossfader | Track `color.control.track`, `radius.sm`, height `component.sceneMorph.trackHeight` (8 pt), centred in the row between 24 pt end labels "A" and "B" (value face, `text.primary`). Thumb `component.sceneMorph.thumbWidth` × `thumbHeight` (20 × 32 pt), `color.control.cap`, border `color.border.control` (`text.primary` while touched), centre at the position along the track |
+| Non-hue cue | The letters A and B |
+| Tokens | `palette.*`, `color.surface.raised`, `color.control.track`, `color.control.cap`, `color.text.*`, `radius.md`, `radius.sm`, `component.sceneMorph.*` |
 
 ### 11.7b Haptic feel — fast track
 

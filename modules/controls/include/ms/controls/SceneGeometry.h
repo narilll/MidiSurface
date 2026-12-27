@@ -6,7 +6,7 @@
 
 namespace ms::controls {
 
-// sceneMorph geometry (DESIGN_SYSTEM.md §11.7b), shared by the behaviour (hit testing) and the
+// sceneMorph geometry (DESIGN_SYSTEM.md §11.7c), shared by the behaviour (hit testing) and the
 // painter. Control-local pt. The slot row on top, the crossfader row below: "A", the track, "B".
 // Thread: any.
 inline constexpr float kCrossfaderRowHeight = 44;  // component.sceneMorph.crossfaderRowHeight
