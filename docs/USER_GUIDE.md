@@ -6,7 +6,7 @@ How to use MidiSurface. It is task-oriented and short; the exact rules and gestu
 
 MidiSurface is a standalone MIDI controller for iPadOS and macOS. You play ready-made surfaces (knobs, faders, buttons, keyboard, drum pads) or build your own in a visual editor, and it sends and receives MIDI in both directions. It needs no companion app, account or cloud.
 
-- **iPad / iPhone:** install through AltStore, see [README, "Install on iPhone/iPad (AltStore)"](../README.md#install-on-iphoneipad-altstore).
+- **iPad / iPhone:** install through AltStore, see [README, "Install on iPhone/iPad (AltStore)"](../README.md#install-on-iphoneipad-altstore). In short: iOS/iPadOS 16 or later, turn on Developer Mode, add the source `https://github.com/narilll/MidiSurface/releases/latest/download/source.json` in AltStore and install MidiSurface; with a free Apple ID the app expires after 7 days and AltStore refreshes it while AltServer is on the same Wi-Fi.
 - **Developers (Xcode):** `cmake --preset ios-device` (or `macos-debug` for the Mac app) and build; see [TESTING.md](TESTING.md) §11 for the commands.
 
 ## 2. The project library
@@ -21,11 +21,11 @@ The library is the start screen: one row per project, newest edit first. Each ro
 
 ## 3. Playing
 
-Open a project with **PLAY**. The top strip shows page tabs, the last-touched control (name, binding, value), the MIDI connection, a settings gear and two exit controls.
+Open a project with **PLAY**. The top strip shows page tabs (only when the project has two or more pages), the last-touched control (name, binding, value), the MIDI connection, a settings gear and two exit controls.
 
 - **Pages:** tap a tab to switch. **Settings** (gear) is a plain tap.
 - **Leave on purpose:** **HOLD TO EDIT** (to the editor) and **HOLD FOR PROJECTS** (back to the library) must be held for about a second (⌘E held does the same for the editor), so a performance cannot be left by accident.
-- Several fingers work at once. Touching a control owns it until you lift; double-tap or ⌥-click resets a fader or knob that has a default (where enabled).
+- Several fingers work at once. Touching a control owns it until you lift; double-tap or ⌥-click resets a control that has a default value and double-tap reset switched on (for example the Live Set volume knobs and faders).
 
 ### Live Set template
 
@@ -55,7 +55,7 @@ Made for Bitwig Studio and Ableton Live; install the matching script first ([sec
 
 ![Connections](images/guide/connections.png)
 
-Open **Connections** from the connection status in the top bar (⇧⌘K). Inside a project it has:
+Open **Connections** from the connection status in the top bar or with ⇧⌘K, in the library or the editor (not while playing: the strip's indicator is display-only). Inside a project it has:
 
 - **This project**: an **Output** and an **Input** row. Tap one to pick an endpoint: "None", **All devices**, or a specific port. "All devices" uses every available port at once; a mapped port that is unplugged stays listed as "(not connected)" and reconnects when it returns. The dot lights when MIDI is sent or received.
 - **Network (Wi-Fi or cable)**: the network MIDI session; switch it on and connect to a peer. On a Mac, "Let iPad connect to this Mac" (Allow) enables the Mac's side.
@@ -76,7 +76,7 @@ Tap **EDIT** on a row (or hold "HOLD TO EDIT" while playing).
 - **MIDI Learn:** with a control selected, tap **LEARN** (or ⌘L), then move the knob or press the key on your hardware or in the DAW; the binding is filled in. Esc cancels.
 - **Undo / Redo:** UNDO and REDO in the top bar, ⌘Z and ⇧⌘Z.
 - **Pages:** the tabs under the canvas; "+" adds one, double-tap a tab to rename it, long-press or right-click for Delete page.
-- **Units and curves:** a knob or fader sends 0–127 (or its note/velocity range) but can *display* any range: set Display range, Decimals and Unit (for example −inf…+6 dB, 0–100 %, or step labels) in the inspector. The Live Set uses dB for volume and sends. A value **Curve** (non-linear response) exists in the spec as V1; **(unverified)** whether it is in the inspector of the current build.
+- **Units and curves:** a knob or fader sends 0–127 (or its note/velocity range) but can *display* any range: set Display range, Decimals and Unit (for example −inf…+6 dB, 0–100 %, or step labels) in the inspector. The Live Set uses dB for volume and sends. A value Curve (non-linear response) is not in this build.
 - **Play** (top right, or ⌘E) switches to performance. Changes are saved automatically ("SAVED" under the project name).
 
 Keyboard shortcuts are listed in UI_UX_SPEC.md §12.
@@ -109,9 +109,11 @@ On the Live Set **Play** page:
 The Live Set template needs a script on the DAW side. Both read the same CC map on channel 2; the full tables are in the script READMEs.
 
 - **Bitwig Studio:** [integrations/bitwig/README.md](../integrations/bitwig/README.md). Copy `MidiSurfaceLiveSet.control.js` to `~/Documents/Bitwig Studio/Controller Scripts/MidiSurface/`, add the controller (vendor MidiSurface) in Settings → Controllers, and point it at the "MidiSurface" virtual port. Not yet verified inside Bitwig (see its README).
-- **Ableton Live:** [integrations/ableton/README.md](../integrations/ableton/README.md). Copy the `MidiSurfaceLiveSet` folder to `~/Music/Ableton/User Library/Remote Scripts/`, restart Live and select it under Link, Tempo & MIDI. **Unverified** on a real Live.
+- **Ableton Live:** [integrations/ableton/README.md](../integrations/ableton/README.md). Copy the `MidiSurfaceLiveSet` folder to `~/Music/Ableton/User Library/Remote Scripts/`, restart Live and select it under Link, Tempo & MIDI as Control Surface, with the MidiSurface port as Input and Output. On that input port turn **Track** on (so the Play page notes reach the armed track) and **Remote** on. **Unverified** on a real Live.
 
-Connect MidiSurface's output to the same port in Connections (the Mac app's "MidiSurface" virtual port, or a network session / USB / Bluetooth route to the DAW's Mac).
+In Connections pick **"MidiSurface (this app)"** as Output and Input (the DAW sees that virtual port as "MidiSurface"), or use a network session / USB / Bluetooth route to the DAW's Mac.
+
+The scripts' buttons (Play, Stop, Tap, Tempo, navigation, Undo/Redo, Stop clips, scenes) act on press only and have no light. **After "Restore built-in projects":** delete your old Live Set project. Its older faders and knobs (for example Returns, Master, Filter) now hit other actions of the scripts, so use the fresh copy only.
 
 ## 9. AUv3 plug-in and the shared library
 

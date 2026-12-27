@@ -88,7 +88,7 @@ Run `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer tools/release_alts
 
 ## DAW scripts
 
-Scripts for the built-in Live Set template: [`integrations/bitwig`](integrations/bitwig/README.md) (Bitwig Studio controller script) and `integrations/ableton` (Ableton Live MIDI Remote Script, unverified).
+Scripts for the built-in Live Set template: [`integrations/bitwig`](integrations/bitwig/README.md) (Bitwig Studio controller script) and [`integrations/ableton`](integrations/ableton/README.md) (Ableton Live MIDI Remote Script, unverified).
 
 ## Licence
 
