@@ -96,8 +96,9 @@ TEST_CASE("repeat: the RPT cell toggles REPEAT, each rate cell selects its rate;
     CHECK(r.sink.take().empty());
 }
 
-TEST_CASE("repeat: the padGrid has a − readout + row and a 56 pt strip of 7 cells on the right",
-          "[unit][controls]") {
+TEST_CASE(
+    "repeat: the padGrid has a minus-readout-plus row and a 56 pt strip of 7 cells on the right",
+    "[unit][controls]") {
     const auto l = controls::padGridLayout({232, 224});
     CHECK(l.readout.width >= 48.F);
     CHECK(l.octaveUp.right() == 232.F);
