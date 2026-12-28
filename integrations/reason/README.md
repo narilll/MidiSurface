@@ -64,7 +64,7 @@ Up to 4 pages of 8 knobs + 8 buttons each, switched with Page ‹ / ›: **Combi
 - No clip launcher, scenes, crossfader, per-channel arm or text display in Remote.
 - Devices outside the list above do nothing until wrapped in a Combinator.
 - A momentary button is not lit; Reason state is shown only for toggles (and knobs).
-- Page switching does not wrap and resets to page 1 when the device changes (Reason map group default).
+- Page switching does not wrap.
 - Kong and Redrum cover drums 1-8 only (Kong drums 9-16 and Redrum drums 9-10 are not mapped).
 
 ## Not verified in Reason yet
