@@ -127,9 +127,9 @@ struct FacadeRig : Types {
         app = std::make_unique<application::AppFacade>(
             application::AppFacade::Deps{repo, router, types, behaviors, clock, keepAwake, settings,
                                          runtimeState, network, haptics});
-        const auto listed = app->listProjects();  // seeds "MIDI Mixer" and "Live Set"
+        const auto listed = app->listProjects();  // seeds "MIDI Mixer", "Live Set" and "Reason"
         REQUIRE(listed.ok());
-        REQUIRE(listed.value().size() == 2);
+        REQUIRE(listed.value().size() == 3);
         REQUIRE(app->openProject(listed.value().front().id, application::Mode::performance).ok());
     }
     void gesture(float from, float to) {

@@ -14,7 +14,7 @@ class InMemorySettingsStore final : public SettingsStore {
 public:
     DeviceSettings stored = [] {
         DeviceSettings s;
-        s.seededProjects = std::vector<std::string>{"midi-mixer", "live-set"};
+        s.seededProjects = std::vector<std::string>{"midi-mixer", "live-set", "reason"};
         return s;
     }();
     bool resetOnLoad = false;

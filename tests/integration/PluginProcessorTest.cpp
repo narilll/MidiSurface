@@ -375,7 +375,7 @@ TEST_CASE("plugin: the fallback seeds the built-ins in its own library; a group 
         CHECK(p->root().guarded() == nullptr);
         const auto listed = p->root().facade().listProjects();
         REQUIRE(listed.ok());
-        CHECK(listed.value().size() == 2);
+        CHECK(listed.value().size() == 3);
     }
     {
         auto p = sharedProcessor(s.dir / "group");
@@ -390,7 +390,7 @@ TEST_CASE("plugin: the fallback seeds the built-ins in its own library; a group 
             storage::FileSettingsStore(s.dir / "group" / "Plugin" / "Settings" / "settings.json")
                 .load();
         REQUIRE(settings.settings.seededProjects.has_value());
-        CHECK(settings.settings.seededProjects->size() == 2);
+        CHECK(settings.settings.seededProjects->size() == 3);
     }
 }
 
