@@ -3,6 +3,7 @@
 #include "FacadeImpl.h"
 #include "LiveSetTemplate.h"
 #include "MixerTemplate.h"
+#include "ReasonTemplate.h"
 
 #include "ms/foundation/Numeric.h"
 #include "ms/model/Operations.h"
@@ -274,7 +275,8 @@ struct BuiltinProject {
 };
 // UX-LIB-18: each is seeded once ever, in this order.
 constexpr BuiltinProject kBuiltins[]{{kBuiltinProjectIds[0], "MIDI Mixer", &createMixerTemplate},
-                                     {kBuiltinProjectIds[1], "Live Set", &createLiveSetTemplate}};
+                                     {kBuiltinProjectIds[1], "Live Set", &createLiveSetTemplate},
+                                     {kBuiltinProjectIds[2], "Reason", &createReasonTemplate}};
 }  // namespace
 
 foundation::Result<std::vector<storage::ProjectSummary>> AppFacade::listProjects() {

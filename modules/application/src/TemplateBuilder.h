@@ -1,0 +1,181 @@
+#pragma once
+
+// Internal: the control builder shared by the built-in page templates (Live Set, Reason).
+
+#include "ms/application/AppFacade.h"
+#include "ms/model/Operations.h"
+#include "ms/model/Project.h"
+
+#include <cstdint>
+#include <initializer_list>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace ms::application::tpl {
+
+inline constexpr std::uint8_t kChannel = 2;
+inline constexpr double kZeroDb = 108.0 / 127.0;  // Live's 0 dB is CC 108
+inline constexpr double kCentre = 64.0 / 127.0;   // the bipolar centre sends CC 64
+
+struct Builder {
+    std::string prefix;  // keeps control ids unique across pages
+    std::vector<std::pair<model::Control, model::Placement>> items;
+    int count = 0;
+
+    model::Control& add(std::string type, std::string name, model::Placement at,
+                        model::PropertyBag props = {}) {
+        const auto id = prefix + type + "-" + std::to_string(++count);
+        items.push_back({model::Control{model::ControlId{id},
+                                        std::move(type),
+                                        std::move(name),
+                                        std::move(props),
+                                        {},
+                                        {},
+                                        {}},
+                         at});
+        return items.back().first;
+    }
+    static void bind(model::Control& c, std::string source, model::BindingTarget message) {
+        c.bindings.push_back(
+            model::Binding{model::BindingId{"binding-" + std::to_string(c.bindings.size() + 1)},
+                           std::move(source),
+                           model::Direction::inout,
+                           message,
+                           {}});
+    }
+    static model::CcSpec cc(int controller) {
+        return model::CcSpec{kChannel, static_cast<std::uint8_t>(controller)};
+    }
+
+    // A printed legend in the gutter or at a fader's end (U6): a label in `palette.gray`.
+    void label(const std::string& text, model::Placement at, const char* size = "xs",
+               const char* colour = "palette.gray") {
+        auto& c = add("label", text, at, model::PropertyBag{}.with("text", text));
+        c.style.color = colour;
+        c.style.font =
+            model::FontStyle{std::string{"type.size."} + size, "type.weight.semibold", {}};
+        c.style.align = "center";
+    }
+    // A section legend: a childless group, drawn as legend + printed rule (variant ruled).
+    void legend(const std::string& text, model::Placement at) {
+        add("group", text, at, model::PropertyBag{}.with("label", text));
+    }
+    // `shown` is the caption on the control ("" = none); the name is unique across the project.
+    // `colour` is the function colour (Night Desk U1).
+    void knob(const std::string& name, const std::string& shown, int controller,
+              model::Placement at, const char* colour, bool bipolar = false,
+              const char* scale = nullptr) {
+        auto props = model::PropertyBag{};
+        if (scale != nullptr) {
+            props = props.with("scale", std::string{scale});
+            if (std::string_view{scale} == "liveVolume") {
+                props = props.with("defaultValue", kZeroDb);
+            }
+        }
+        if (!shown.empty()) {
+            props = props.with("label", shown);
+        }
+        if (bipolar) {
+            props = props.with("defaultValue", kCentre)
+                        .with("displayMin", -64.0)
+                        .with("displayMax", 63.0);
+        }
+        auto& c = add("knob", name, at, std::move(props));
+        c.style.color = colour;
+        if (bipolar) {
+            c.style.fillOrigin = "center";
+        }
+        bind(c, "value", cc(controller));
+    }
+    void button(const std::string& name, const std::string& shown, int controller,
+                model::Placement at, const char* colour, bool toggle = false) {
+        auto& c = add("button", name, at,
+                      model::PropertyBag{}
+                          .with("label", shown)
+                          .with("behavior", std::string{toggle ? "toggle" : "momentary"}));
+        c.style.color = colour;
+        bind(c, "value", cc(controller));
+    }
+    model::Control& fader(const std::string& name, const std::string& shown,
+                          model::BindingTarget message, model::Placement at,
+                          bool horizontal = false, bool bipolar = false,
+                          const char* scale = nullptr) {
+        auto props = model::PropertyBag{};
+        if (scale != nullptr) {
+            props = props.with("scale", std::string{scale});
+        }
+        if (std::string_view{scale != nullptr ? scale : ""} == "liveVolume") {
+            props = props.with("defaultValue", kZeroDb).with("doubleTapReset", true);
+        }
+        if (!shown.empty()) {
+            props = props.with("label", shown);
+        }
+        if (horizontal) {
+            props = props.with("orientation", std::string{"horizontal"});
+        }
+        if (bipolar) {
+            props = props.with("defaultValue", kCentre)
+                        .with("displayMin", -64.0)
+                        .with("displayMax", 63.0);
+        }
+        auto& c = add("fader", name, at, std::move(props));
+        c.style.color = "palette.white";
+        if (bipolar) {
+            c.props = c.props.with("doubleTapReset", true);
+            c.style.fillOrigin = "center";
+        }
+        bind(c, "value", message);
+        return c;
+    }
+};
+
+// The Play page both keyboard templates share: keyboard, drum grid from note 36, pitch bend, mod.
+inline void play(Builder& b) {
+    auto& keys = b.add("keyboard", "Keys", {24, 24, 976, 248});
+    keys.style.color = "palette.orange";
+    Builder::bind(keys, "notes", model::NoteSpec{kChannel, {}});
+    auto& drums = b.add("padGrid", "Drums", {24, 304, 440, 440},
+                        model::PropertyBag{}.with("baseNote", std::int64_t{36}));
+    drums.style.color = "palette.orange";
+    Builder::bind(drums, "notes", model::NoteSpec{kChannel, {}});
+    b.legend("Pitch", {496, 304, 504, 24});
+    // 14-bit centre 8192 of 0..16383; the readout runs -8192..8191 and reads 0 at the centre.
+    auto& pitch = b.fader("Pitch", "", model::PitchBendSpec{kChannel}, {496, 336, 504, 112}, true);
+    pitch.props = pitch.props.with("defaultValue", 8192.0 / 16383.0)
+                      .with("displayMin", -8192.0)
+                      .with("displayMax", 8191.0);
+    pitch.props = pitch.props.with("doubleTapReset", true).with("springReturn", true);
+    pitch.style.fillOrigin = "center";
+    b.legend("Mod", {496, 472, 504, 24});
+    b.fader("Mod", "", Builder::cc(1), {496, 504, 504, 112}, true);
+}
+
+// One layout variant, one page per entry; each fill function gets a Builder with its own id prefix.
+inline model::Project
+buildProject(std::string name,
+             std::initializer_list<std::pair<const char*, void (*)(Builder&)>> pages) {
+    model::Project project = model::newProject(std::move(name));
+    project.meta.author = kBuiltinAuthor;
+    const auto variant = project.layoutVariants.front().id;
+    project.pages.clear();
+    int n = 0;
+    for (const auto& [pageName, fill] : pages) {
+        Builder b;
+        b.prefix = "p" + std::to_string(n + 1) + "-";
+        fill(b);
+        auto& page = project.pages.emplace_back(
+            model::Page{model::PageId{"page-" + std::to_string(++n)}, pageName, {}, {}, {}});
+        model::PageLayout layout;
+        for (auto& [c, placement] : b.items) {
+            layout.placements.emplace_back(c.id, placement);
+            page.controls.push_back(std::move(c));
+        }
+        page.layouts = {{variant, std::move(layout)}};
+    }
+    project.defaults.channel = kChannel;
+    return project;
+}
+
+}  // namespace ms::application::tpl

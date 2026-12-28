@@ -33,7 +33,7 @@ TEST_CASE("application: starts in the library and idles safely", "[unit][applica
     CHECK_FALSE(rig.app->execute(editing::RenameControlCommand{kKnob, "x"}).ok());
 }
 
-TEST_CASE("application: a fresh install is seeded with both built-in projects, once",
+TEST_CASE("application: a fresh install is seeded with the three built-in projects, once",
           "[unit][application]") {
     Rig rig;
     rig.repo.projects.clear();
@@ -41,13 +41,14 @@ TEST_CASE("application: a fresh install is seeded with both built-in projects, o
     rig.restart();  // the facade reads the settings once, at construction
     const auto first = rig.app->listProjects();
     REQUIRE(first.ok());
-    REQUIRE(first.value().size() == 2);
-    REQUIRE(rig.repo.projects.size() == 2);
+    REQUIRE(first.value().size() == 3);
+    REQUIRE(rig.repo.projects.size() == 3);
     CHECK(rig.repo.projects[0].meta.name == "MIDI Mixer");
     CHECK(rig.repo.projects[1].meta.name == "Live Set");
+    CHECK(rig.repo.projects[2].meta.name == "Reason");
     CHECK(rig.repo.projects[0].pages.front().controls.size() == 52);
     CHECK(*rig.settings.stored.seededProjects ==
-          std::vector<std::string>{"midi-mixer", "live-set"});
+          std::vector<std::string>{"midi-mixer", "live-set", "reason"});
 
     rig.repo.projects.clear();  // deleted on purpose: they stay away, same run and next launch
     CHECK(rig.app->listProjects().value().empty());
@@ -60,49 +61,53 @@ TEST_CASE("application: restoring the built-ins adds fresh copies and touches no
     Rig rig;
     rig.settings.stored.seededProjects.reset();
     rig.restart();
-    REQUIRE(rig.app->listProjects().value().size() == 2);  // fixture + Live Set
+    REQUIRE(rig.app->listProjects().value().size() == 3);  // fixture + Live Set + Reason
     const auto before = rig.repo.projects;
     const auto seeded = rig.settings.stored.seededProjects;
 
     const auto r = rig.app->restoreBuiltinProjects();
     REQUIRE(r.ok());
-    CHECK(r.value() == 2);
-    REQUIRE(rig.repo.projects.size() == 4);
+    CHECK(r.value() == 3);
+    REQUIRE(rig.repo.projects.size() == 6);
     for (std::size_t i = 0; i < before.size(); ++i) {
         CHECK(rig.repo.projects[i].id == before[i].id);
         CHECK(rig.repo.projects[i].meta.name == before[i].meta.name);
     }
-    CHECK(rig.repo.projects[2].meta.name == "MIDI Mixer");
-    CHECK(rig.repo.projects[3].meta.name == "Live Set");
-    CHECK(rig.repo.projects[2].meta.author == "MidiSurface");
+    CHECK(rig.repo.projects[3].meta.name == "MIDI Mixer");
+    CHECK(rig.repo.projects[4].meta.name == "Live Set");
+    CHECK(rig.repo.projects[5].meta.name == "Reason");
     CHECK(rig.repo.projects[3].meta.author == "MidiSurface");
-    CHECK(rig.repo.projects[2].id != rig.repo.projects[3].id);
-    CHECK(rig.repo.projects[3].id != before[1].id);
+    CHECK(rig.repo.projects[4].meta.author == "MidiSurface");
+    CHECK(rig.repo.projects[5].meta.author == "MidiSurface");
+    CHECK(rig.repo.projects[3].id != rig.repo.projects[4].id);
+    CHECK(rig.repo.projects[4].id != before[1].id);
     CHECK(rig.settings.stored.seededProjects == seeded);
 
-    REQUIRE(rig.app->restoreBuiltinProjects().ok());  // again: two more
-    CHECK(rig.repo.projects.size() == 6);
+    REQUIRE(rig.app->restoreBuiltinProjects().ok());  // again: three more
+    CHECK(rig.repo.projects.size() == 9);
 
     rig.repo.projects.clear();  // works after the seeded ones were deleted
-    CHECK(rig.app->restoreBuiltinProjects().value() == 2);
-    CHECK(rig.repo.projects.size() == 2);
+    CHECK(rig.app->restoreBuiltinProjects().value() == 3);
+    CHECK(rig.repo.projects.size() == 3);
     CHECK(rig.settings.stored.seededProjects == seeded);
 }
 
-TEST_CASE("application: an existing library without the key gets only the Live Set",
-          "[unit][application]") {
+TEST_CASE(
+    "application: an existing library without the key gets the Live Set and Reason, not the mixer",
+    "[unit][application]") {
     Rig rig;  // holds the Demo
     rig.settings.stored.seededProjects.reset();
     rig.restart();
     const auto listed = rig.app->listProjects();
     REQUIRE(listed.ok());
-    REQUIRE(listed.value().size() == 2);
+    REQUIRE(listed.value().size() == 3);
     CHECK(listed.value()[0].name == "Demo");
     CHECK(listed.value()[1].name == "Live Set");
+    CHECK(listed.value()[2].name == "Reason");
     CHECK(*rig.settings.stored.seededProjects ==
-          std::vector<std::string>{"midi-mixer", "live-set"});
+          std::vector<std::string>{"midi-mixer", "live-set", "reason"});
     rig.restart();
-    CHECK(rig.app->listProjects().value().size() == 2);  // second launch seeds nothing
+    CHECK(rig.app->listProjects().value().size() == 3);  // second launch seeds nothing
 }
 
 TEST_CASE("application: a deleted Live Set stays deleted", "[unit][application]") {
@@ -110,8 +115,9 @@ TEST_CASE("application: a deleted Live Set stays deleted", "[unit][application]"
     rig.settings.stored.seededProjects.reset();
     rig.restart();
     REQUIRE(rig.app->listProjects().ok());
-    REQUIRE(rig.repo.projects.size() == 2);
-    rig.repo.projects.pop_back();
+    REQUIRE(rig.repo.projects.size() == 3);
+    rig.repo.projects.pop_back();  // Reason
+    rig.repo.projects.pop_back();  // Live Set
     rig.restart();
     const auto listed = rig.app->listProjects();
     REQUIRE(listed.ok());
@@ -471,7 +477,7 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     rig.restart();
     const auto listed = rig.app->listProjects();
     REQUIRE(listed.ok());
-    REQUIRE(listed.value().size() == 2);
+    REQUIRE(listed.value().size() == 3);
     // openProject runs model and registry validation, as on save.
     const auto opened = rig.app->openProject(listed.value()[1].id, Mode::edit);
     INFO((opened.ok() ? std::string{} : opened.error().code));
@@ -620,6 +626,141 @@ TEST_CASE("application: the seeded Live Set: three pages, channel 2, a clean CC 
     CHECK(named.at("Volume 8")->props.find("label") == nullptr);
 
     // Placements stay on the canvas and apart, page by page.
+    const auto& v = project.layoutVariants.front();
+    for (const auto& page : project.pages) {
+        const auto& pl = page.layouts.front().second.placements;
+        REQUIRE(pl.size() == page.controls.size());
+        for (std::size_t i = 0; i < pl.size(); ++i) {
+            const auto& a = pl[i].second;
+            CHECK((a.x >= 0 && a.y >= 0 && a.x + a.width <= v.canvasWidth &&
+                   a.y + a.height <= v.canvasHeight));
+            for (std::size_t j = i + 1; j < pl.size(); ++j) {
+                const auto& b = pl[j].second;
+                CHECK((a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y ||
+                       b.y + b.height <= a.y));
+            }
+        }
+    }
+
+    const auto decoded =
+        storage::ProjectCodec::decode(storage::ProjectCodec::encode(project, rig.types), rig.types);
+    REQUIRE(decoded.ok());
+    CHECK(decoded.value().project == project);
+}
+
+TEST_CASE("application: the seeded Reason template: three pages, channel 2, the design's CC map",
+          "[unit][application]") {
+    Rig rig;
+    rig.repo.projects.clear();
+    rig.settings.stored.seededProjects.reset();
+    rig.restart();
+    const auto listed = rig.app->listProjects();
+    REQUIRE(listed.ok());
+    REQUIRE(listed.value().size() == 3);
+    const auto opened = rig.app->openProject(listed.value()[2].id, Mode::edit);
+    INFO((opened.ok() ? std::string{} : opened.error().code));
+    REQUIRE(opened.ok());
+    const auto project = rig.app->project();
+    CHECK(project.meta.name == "Reason");
+    CHECK(project.meta.author == application::kBuiltinAuthor);
+    CHECK(project.defaults.channel == 2);
+    REQUIRE(project.pages.size() == 3);
+    CHECK(project.pages[0].name == "Perform");
+    CHECK(project.pages[1].name == "Mixer");
+    CHECK(project.pages[2].name == "Play");
+
+    std::vector<std::set<int>> ccs(3);
+    std::map<std::string, int> byName;
+    std::map<std::string, const model::Control*> named;
+    std::set<std::string> ids;
+    for (std::size_t p = 0; p < project.pages.size(); ++p) {
+        std::multiset<int> seen;
+        for (const auto& c : project.pages[p].controls) {
+            CHECK(ids.insert(c.id.value()).second);
+            named[c.name] = &c;
+            for (const auto& b : c.bindings) {
+                CHECK(b.direction == model::Direction::inout);
+                if (const auto* cc = std::get_if<model::CcSpec>(&b.message)) {
+                    CHECK(cc->channel == 2);
+                    ccs[p].insert(cc->controller);
+                    seen.insert(cc->controller);
+                    byName[c.name + "/" + b.source] = cc->controller;
+                } else if (const auto* n = std::get_if<model::NoteSpec>(&b.message)) {
+                    CHECK(n->channel == 2);
+                } else {
+                    CHECK(std::get<model::PitchBendSpec>(b.message).channel == 2);
+                }
+            }
+        }
+        for (const int n : ccs[p]) {  // only the XY pad shares 23 and 24 (with knobs 1 and 2)
+            CHECK(seen.count(n) == ((p == 0 && (n == 23 || n == 24)) ? 2U : 1U));
+        }
+    }
+    const auto range = [](int from, int to) {
+        std::set<int> out;
+        for (int n = from; n <= to; ++n) {
+            out.insert(n);
+        }
+        return out;
+    };
+    auto perform = range(14, 38);  // transport, tempo, device knobs, navigation, undo/redo
+    for (const int n : {64, 65, 66, 67}) {
+        perform.insert(n);
+    }
+    for (const int n : range(110, 117)) {
+        perform.insert(n);
+    }
+    CHECK(ccs[0] == perform);
+    auto mixer = range(42, 57);  // levels, pans
+    for (const int n : range(70, 106)) {
+        mixer.insert(n);  // sends, mute, solo, bank, master, all-off
+    }
+    CHECK(ccs[1] == mixer);
+    CHECK(ccs[2] == std::set<int>{1});
+
+    CHECK(byName["XY pad/x"] == 23);
+    CHECK(byName["XY pad/y"] == 24);
+    CHECK(named.at("XY pad")->type == "xyPad");
+    CHECK(byName["Play/value"] == 14);
+    CHECK(byName["Rec/value"] == 16);
+    CHECK(byName["Click/value"] == 19);
+    CHECK(byName["Device 8/value"] == 30);
+    CHECK(byName["Device button 1/value"] == 110);
+    CHECK(byName["Bar next/value"] == 65);
+    CHECK(byName["New Alt/value"] == 67);
+    CHECK(byName["Level 1/value"] == 42);
+    CHECK(byName["Pan 8/value"] == 57);
+    CHECK(byName["FX2 8/value"] == 85);
+    CHECK(byName["Mute 1/value"] == 86);
+    CHECK(byName["Solo 8/value"] == 101);
+    CHECK(byName["Bank prev/value"] == 102);
+    CHECK(byName["Master/value"] == 104);
+    CHECK(byName["All Solo Off/value"] == 106);
+    CHECK(byName["Mod/value"] == 1);
+
+    const auto behavior = [&](const char* name) {
+        return std::get<std::string>(*named.at(name)->props.find("behavior"));
+    };
+    for (const char* name : {"Rec", "Precount", "Loop", "Click", "Mute 1", "Solo 8",
+                             "Device button 1", "Device button 8"}) {
+        CHECK(behavior(name) == "toggle");
+    }
+    for (const char* name : {"Play", "Stop", "Tap", "Tempo +", "Track next", "Undo", "Bar prev",
+                             "New Dub", "Bank next", "All Mutes Off"}) {
+        CHECK(behavior(name) == "momentary");
+    }
+    // Plain levels and sends; pans keep the bipolar centre.
+    CHECK(named.at("Level 1")->props.find("scale") == nullptr);
+    CHECK(named.at("Master")->props.find("scale") == nullptr);
+    CHECK(named.at("FX1 1")->props.find("scale") == nullptr);
+    CHECK(std::get<std::string>(*named.at("Pan 1")->props.find("scale")) == "pan");
+    CHECK(named.at("Play")->style.color.value_or("") == "palette.green");
+    CHECK(named.at("Rec")->style.color.value_or("") == "palette.red");
+    CHECK(named.at("Device 1")->style.color.value_or("") == "palette.amber");
+    CHECK(named.at("Mute 4")->style.color.value_or("") == "palette.yellow");
+    CHECK(named.at("Solo 5")->style.color.value_or("") == "palette.blue");
+    CHECK(named.at("FX1 3")->style.color.value_or("") == "palette.violet");
+
     const auto& v = project.layoutVariants.front();
     for (const auto& page : project.pages) {
         const auto& pl = page.layouts.front().second.placements;

@@ -40,7 +40,7 @@ inline constexpr const char* kBuiltinAuthor = "MidiSurface";
 
 // Ids of the built-in projects, in seeding order. The plug-in root marks them seeded (the app
 // seeds the shared library); AppFacade's seeding table uses the same names.
-inline constexpr std::array<const char*, 2> kBuiltinProjectIds{"midi-mixer", "live-set"};
+inline constexpr std::array<const char*, 3> kBuiltinProjectIds{"midi-mixer", "live-set", "reason"};
 
 // Fast track: an enum instead of a variant of state objects.
 enum class Mode : std::uint8_t { library, edit, performance };
