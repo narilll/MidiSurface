@@ -318,7 +318,10 @@ foundation::Result<std::size_t> AppFacade::restoreBuiltinProjects() {
             out = saved.error();
             break;
         }
-        names += (added++ ? " and " : "") + std::string{b.name};
+        names += (added++ ? ", " : "") + std::string{b.name};
+    }
+    if (const auto last = names.rfind(", "); last != std::string::npos) {
+        names.replace(last, 2, " and ");  // "A, B and C"
     }
     if (added > 0) {
         impl_->notice(Notice::Severity::info, "Restored " + names, "builtinsRestored");

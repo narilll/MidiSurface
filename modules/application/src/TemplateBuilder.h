@@ -131,6 +131,17 @@ struct Builder {
     }
 };
 
+// A horizontal pitch-bend fader: 14-bit centre 8192 of 0..16383, the readout runs -8192..8191
+// and reads 0 at the centre; springs back.
+inline void pitchFader(Builder& b, const std::string& name, model::Placement at) {
+    auto& pitch = b.fader(name, "", model::PitchBendSpec{kChannel}, at, true);
+    pitch.props = pitch.props.with("defaultValue", 8192.0 / 16383.0)
+                      .with("displayMin", -8192.0)
+                      .with("displayMax", 8191.0);
+    pitch.props = pitch.props.with("doubleTapReset", true).with("springReturn", true);
+    pitch.style.fillOrigin = "center";
+}
+
 // The Play page both keyboard templates share: keyboard, drum grid from note 36, pitch bend, mod.
 inline void play(Builder& b) {
     auto& keys = b.add("keyboard", "Keys", {24, 24, 976, 248});
@@ -141,13 +152,7 @@ inline void play(Builder& b) {
     drums.style.color = "palette.orange";
     Builder::bind(drums, "notes", model::NoteSpec{kChannel, {}});
     b.legend("Pitch", {496, 304, 504, 24});
-    // 14-bit centre 8192 of 0..16383; the readout runs -8192..8191 and reads 0 at the centre.
-    auto& pitch = b.fader("Pitch", "", model::PitchBendSpec{kChannel}, {496, 336, 504, 112}, true);
-    pitch.props = pitch.props.with("defaultValue", 8192.0 / 16383.0)
-                      .with("displayMin", -8192.0)
-                      .with("displayMax", 8191.0);
-    pitch.props = pitch.props.with("doubleTapReset", true).with("springReturn", true);
-    pitch.style.fillOrigin = "center";
+    pitchFader(b, "Pitch", {496, 336, 504, 112});
     b.legend("Mod", {496, 472, 504, 24});
     b.fader("Mod", "", Builder::cc(1), {496, 504, 504, 112}, true);
 }

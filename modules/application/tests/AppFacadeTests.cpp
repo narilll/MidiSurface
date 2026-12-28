@@ -68,6 +68,9 @@ TEST_CASE("application: restoring the built-ins adds fresh copies and touches no
     const auto r = rig.app->restoreBuiltinProjects();
     REQUIRE(r.ok());
     CHECK(r.value() == 3);
+    const auto notice = rig.app->takeNotice();
+    REQUIRE(notice.has_value());
+    CHECK(notice->text == "Restored MIDI Mixer, Live Set and Reason");
     REQUIRE(rig.repo.projects.size() == 6);
     for (std::size_t i = 0; i < before.size(); ++i) {
         CHECK(rig.repo.projects[i].id == before[i].id);
@@ -704,12 +707,13 @@ TEST_CASE("application: the seeded Reason template: three pages, channel 2, the 
         return out;
     };
     auto perform = range(14, 38);  // transport, tempo, device knobs, navigation, undo/redo
-    for (const int n : {64, 65, 66, 67}) {
+    for (const int n : {39, 40, 58, 59}) {
         perform.insert(n);
     }
     for (const int n : range(110, 117)) {
         perform.insert(n);
     }
+    perform.insert(1);  // Perform Mod
     CHECK(ccs[0] == perform);
     auto mixer = range(42, 57);  // levels, pans
     for (const int n : range(70, 106)) {
@@ -726,8 +730,14 @@ TEST_CASE("application: the seeded Reason template: three pages, channel 2, the 
     CHECK(byName["Click/value"] == 19);
     CHECK(byName["Device 8/value"] == 30);
     CHECK(byName["Device button 1/value"] == 110);
-    CHECK(byName["Bar next/value"] == 65);
-    CHECK(byName["New Alt/value"] == 67);
+    CHECK(byName["Bar prev/value"] == 39);
+    CHECK(byName["Bar next/value"] == 40);
+    CHECK(byName["New Dub/value"] == 58);
+    CHECK(byName["New Alt/value"] == 59);
+    CHECK(byName["Perform Mod/value"] == 1);
+    const auto& pitch = named.at("Perform Pitch")->bindings;
+    REQUIRE(pitch.size() == 1);
+    CHECK(std::holds_alternative<model::PitchBendSpec>(pitch.front().message));
     CHECK(byName["Level 1/value"] == 42);
     CHECK(byName["Pan 8/value"] == 57);
     CHECK(byName["FX2 8/value"] == 85);
@@ -739,7 +749,9 @@ TEST_CASE("application: the seeded Reason template: three pages, channel 2, the 
     CHECK(byName["Mod/value"] == 1);
 
     const auto behavior = [&](const char* name) {
-        return std::get<std::string>(*named.at(name)->props.find("behavior"));
+        const auto* v = named.at(name)->props.find("behavior");
+        REQUIRE(v != nullptr);
+        return std::get<std::string>(*v);
     };
     for (const char* name : {"Rec", "Precount", "Loop", "Click", "Mute 1", "Solo 8",
                              "Device button 1", "Device button 8"}) {

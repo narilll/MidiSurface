@@ -62,13 +62,18 @@ void perform(Builder& b) {
     constexpr const char* kNavName[]{"Track prev", "Track next", "Patch prev", "Patch next",
                                      "Page prev",  "Page next",  "Undo",       "Redo",
                                      "Bar prev",   "Bar next",   "New Dub",    "New Alt"};
-    constexpr int kNavCc[]{31, 32, 33, 34, 35, 36, 37, 38, 64, 65, 66, 67};
+    constexpr int kNavCc[]{31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 58, 59};
     for (int i = 0; i < 12; ++i) {
         const bool device = i >= 2 && i < 6;  // patch and page move through the device
         b.button(kNavName[i], kNav[i], kNavCc[i],
                  {536 + ((i % 4) * 118), 436 + ((i / 4) * 52), 110, 44},
                  device ? "palette.amber" : "palette.white");
     }
+    // The wheels of the Master Keyboard Input; Pitch also lives on the Play page.
+    b.legend("Perform Pitch", {24, 592, 488, 24});
+    tpl::pitchFader(b, "Perform Pitch", {24, 620, 488, 112});
+    b.legend("Perform Mod", {536, 592, 464, 24});
+    b.fader("Perform Mod", "", Builder::cc(1), {536, 620, 464, 112}, true);
 }
 
 // Eight channels of the Master Section (bank of 8), same strip grid as the Live Set's Tracks.
@@ -81,7 +86,7 @@ void mixer(Builder& b) {
         {"CHANNEL", {kGutter, 12, 64, 28}}, {"PAN", {kGutter, 44, 64, 68}},
         {"FX 1", {kGutter, 132, 64, 68}},   {"FX 2", {kGutter, 220, 64, 68}},
         {"LEVEL", {kGutter, 324, 64, 200}}, {"MUTE", {kGutter, 536, 64, 44}},
-        {"SOLO", {kGutter, 584, 64, 44}}};
+        {"SOLO", {kGutter, 584, 64, 44}},   {"BANK", {kGutter, 648, 64, 112}}};
     for (const auto& [text, at] : rows) {
         b.label(text, at, "2xs");
     }
@@ -97,15 +102,15 @@ void mixer(Builder& b) {
         b.button("Mute " + n, "Mute", 86 + i, {x, 536, kWidth, 44}, "palette.yellow", true);
         b.button("Solo " + n, "Solo", 94 + i, {x, 584, kWidth, 44}, "palette.blue", true);
     }
-    constexpr std::int32_t kRow = 664;
-    b.button("Bank prev", "\xE2\x80\xB9 Bank", 102, {kLeft, kRow, kWidth, 80}, "palette.white");
-    b.button("Bank next", "Bank \xE2\x80\xBA", 103, {kLeft + kPitch, kRow, kWidth, 80},
+    constexpr std::int32_t kRow = 648;
+    b.button("Bank prev", "\xE2\x80\xB9 Bank", 102, {kLeft, kRow, kWidth, 112}, "palette.white");
+    b.button("Bank next", "Bank \xE2\x80\xBA", 103, {kLeft + kPitch, kRow, kWidth, 112},
              "palette.white");
-    b.button("All Mutes Off", "All Mutes Off", 105, {kLeft + (2 * kPitch), kRow, 218, 80},
+    b.button("All Mutes Off", "All Mutes Off", 105, {kLeft + (2 * kPitch), kRow, 218, 112},
              "palette.yellow");
-    b.button("All Solo Off", "All Solo Off", 106, {kLeft + (4 * kPitch) - 8, kRow, 218, 80},
+    b.button("All Solo Off", "All Solo Off", 106, {kLeft + (4 * kPitch), kRow, 218, 112},
              "palette.blue");
-    b.fader("Master", "Master", Builder::cc(104), {kLeft + (6 * kPitch) - 16, kRow, 218, 80}, true);
+    b.fader("Master", "Master", Builder::cc(104), {kLeft + (6 * kPitch), kRow, 218, 112}, true);
 }
 
 }  // namespace
