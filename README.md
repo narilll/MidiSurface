@@ -4,7 +4,7 @@ MidiSurface is an open-source, standalone universal MIDI controller. The user bu
 
 ## Status
 
-The specification is complete as Draft 1 and the app is built on top of it: a macOS and iPadOS app with the library, editor, performance mode, built-in MIDI Mixer and Live Set projects and an AUv3 plug-in. Progress is tracked in [`docs/BACKLOG.md`](docs/BACKLOG.md) and [`docs/FAST_TRACK.md`](docs/FAST_TRACK.md); the roadmap is in [`docs/ROADMAP.md`](docs/ROADMAP.md). To use the app, start with the [user guide](docs/USER_GUIDE.md). "MidiSurface" is a working name.
+The specification is complete as Draft 1 and the app is built on top of it: a macOS and iPadOS app with the library, editor, performance mode, built-in MIDI Mixer, Live Set and Reason projects and an AUv3 plug-in. Progress is tracked in [`docs/BACKLOG.md`](docs/BACKLOG.md) and [`docs/FAST_TRACK.md`](docs/FAST_TRACK.md); the roadmap is in [`docs/ROADMAP.md`](docs/ROADMAP.md). To use the app, start with the [user guide](docs/USER_GUIDE.md). "MidiSurface" is a working name.
 
 ## What it does (specified scope)
 
@@ -90,7 +90,7 @@ Run `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer tools/release_alts
 
 ## DAW scripts
 
-Scripts for the built-in Live Set template: [`integrations/bitwig`](integrations/bitwig/README.md) (Bitwig Studio controller script) and [`integrations/ableton`](integrations/ableton/README.md) (Ableton Live MIDI Remote Script, unverified).
+Scripts for the built-in Live Set template: [`integrations/bitwig`](integrations/bitwig/README.md) (Bitwig Studio controller script) and [`integrations/ableton`](integrations/ableton/README.md) (Ableton Live MIDI Remote Script, unverified). For the built-in Reason template: [`integrations/reason`](integrations/reason/README.md) (Reason Remote codec and maps, unverified).
 
 ## Licence
 
