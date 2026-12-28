@@ -3,7 +3,7 @@
 
 Run: python3 -I integrations/reason/test/selfcheck.py
 """
-import re, sys
+import re, shutil, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent / "Remote"
@@ -17,8 +17,8 @@ REASON = {14: ("Play", "mom"), 15: ("Stop", "mom"), 16: ("Rec", "tog"), 17: ("Pr
           18: ("Loop", "tog"), 19: ("Click", "tog"), 20: ("Tap", "mom"), 21: ("Tempo -", "pm"),
           22: ("Tempo +", "pm"), 31: ("Track Prev", "mom"), 32: ("Track Next", "mom"),
           33: ("Patch Prev", "mom"), 34: ("Patch Next", "mom"), 35: ("Page Prev", "mom"),
-          36: ("Page Next", "mom"), 37: ("Undo", "mom"), 38: ("Redo", "mom"), 64: ("Bar Prev", "mom"),
-          65: ("Bar Next", "mom"), 66: ("New Dub", "mom"), 67: ("New Alt", "mom")}
+          36: ("Page Next", "mom"), 37: ("Undo", "mom"), 38: ("Redo", "mom"), 39: ("Bar Prev", "mom"),
+          40: ("Bar Next", "mom"), 58: ("New Dub", "mom"), 59: ("New Alt", "mom")}
 for i in range(1, 9):
     REASON[22 + i] = (f"Knob {i}", "val")
     REASON[109 + i] = (f"Button {i}", "tog")
@@ -91,7 +91,12 @@ for model, table in MODELS.items():
     if model == "MidiSurface Reason":
         for n in KEYBOARD_ITEMS:
             if n not in items_of[model]: err(f"{model}: missing item '{n}'")
-        if "<100x>1 yy zz" not in {e["pattern"] for e in ins}: err(f"{model}: no keyboard auto input")
+        pats = {(e["pattern"], e["name"]) for e in ins}
+        for p, n in [("<100x>1 yy zz", "Keyboard"), ("e1 xx yy", "Pitch Bend"), ("b1 01 xx", "Mod Wheel")]:
+            if (p, n) not in pats: err(f"{model}: auto input '{p}' for {n} missing")
+        if not any(e["pattern"] == "91 xx 00" and e["name"] == "Keyboard" and e.get("note") == "x" and e.get("velocity") == "64" for e in ins): err(f"{model}: Keyboard note-on velocity 0 pattern missing")
+        if not any(e["pattern"] == "e1 xx yy" and e.get("value") == "y*128 + x" for e in ins): err(f"{model}: pitch bend value formula")
+        if "input" in items_of[model]["Tempo Delta"] and ("min" in items_of[model]["Tempo Delta"] or "max" in items_of[model]["Tempo Delta"]): err(f"{model}: Tempo Delta must have no min/max")
     if len(toggles) != len({c for c, (n, k) in MODELS[model].items() if k == "tog"}): err(f"{model}: toggle table size")
 
 # a CC must not appear twice in one model (distinct CC -> distinct item), and not in both models
@@ -108,6 +113,8 @@ for model in MODELS:
     if head.get("Control Surface Model") != [model] or head.get("Control Surface Manufacturer") != ["MidiSurface"]: err(f"{path.name}: header manufacturer/model")
     if "Map Version" not in head: err(f"{path.name}: no Map Version line")
     scope, groups, mapped, n = None, set(), set(), 0
+    refpairs = {tuple(l.split("\t")) for l in (Path(__file__).parent / "ref_pairs.tsv").read_text().splitlines() if l and not l.startswith("#")}
+    refpairs = {(a, b.rstrip()) for a, b in refpairs}
     for no, l in enumerate(lines, 1):
         if l.startswith("Scope"):
             f = l.split("\t")
@@ -122,6 +129,9 @@ for model in MODELS:
             if scope is None or len(f) < 4 or not f[1] or not f[3]: err(f"{path.name}:{no}: malformed Map line"); continue
             if f[1] not in items_of[model]: err(f"{path.name}:{no}: item '{f[1]}' not in {model}.lua")
             mapped.add(f[1])
+            if f[3].startswith("Page="):
+                if f[3][5:] not in groups or (len(f) < 7 or f[6] not in groups): err(f"{path.name}:{no}: Page= / group not defined by this scope's Define Group")
+            elif (scope, f[3]) not in refpairs: err(f"{path.name}:{no}: ({scope}, {f[3]}) not in test/ref_pairs.tsv")
             if len(f) > 6 and f[6] and f[6] not in groups: err(f"{path.name}:{no}: unknown group '{f[6]}'")
         elif l.strip() and not l.startswith("//") and "\t" in l and l.split("\t")[0] not in head:
             err(f"{path.name}:{no}: unrecognised line")
@@ -133,6 +143,14 @@ codec = (CODEC / "MidiSurface.luacodec").read_text()
 if not balanced(codec): err("MidiSurface.luacodec: unbalanced")
 for model in MODELS:
     if f'model = "{model}"' not in codec or f'source = "{model}.lua"' not in codec: err(f"luacodec: model/source for {model}")
+
+luac = shutil.which("luac") or shutil.which("luac5.4") or shutil.which("luac5.3")
+if luac:
+    for f in sorted(CODEC.glob("*.lua")):
+        r = subprocess.run([luac, "-p", str(f)], capture_output=True, text=True)
+        if r.returncode: err(f"luac -p {f.name}: {r.stderr.strip()}")
+else:
+    print("lua syntax not checked (no luac on PATH)")
 
 if errors:
     print("FAIL"); [print(" -", e) for e in errors]; sys.exit(1)

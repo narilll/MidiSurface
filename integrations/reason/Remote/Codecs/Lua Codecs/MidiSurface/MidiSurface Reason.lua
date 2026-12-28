@@ -6,8 +6,10 @@
 
 local item_index = {}
 
--- Toggle items: every incoming value becomes press (1) then release (0), as in
--- the Looptimus codec; Reason's state comes back through the auto output as 127/0.
+-- Toggle items: every incoming value becomes a press (1) then a release (0), both sent
+-- from one callback (unverified: Looptimus sends 1 and 0 as separate events). If Reason
+-- ignores the pair, fall back to value=1 only, as AkaiFireReasonRemoteCodec/Fire.lua:160-175.
+-- Reason's state comes back through the auto output as 127/0.
 local toggle_cc = {
   [16] = "Rec",
   [17] = "Precount",
@@ -67,7 +69,7 @@ function remote_init()
     {name="Keyboard", input="keyboard"},
     {name="Pitch Bend", input="value", min=0, max=16384},
     {name="Mod Wheel", input="value", min=0, max=127},
-    {name="Tempo Delta", input="delta", min=1, max=999},
+    {name="Tempo Delta", input="delta"},
   }
   remote.define_items(items)
   for i, item in ipairs(items) do item_index[item.name] = i end
@@ -111,14 +113,14 @@ function remote_init()
     {pattern="b1 25 xx", name="Undo", value="1"},
     {pattern="b1 26 00", name="Redo", value="0"},
     {pattern="b1 26 xx", name="Redo", value="1"},
-    {pattern="b1 40 00", name="Bar Prev", value="0"},
-    {pattern="b1 40 xx", name="Bar Prev", value="1"},
-    {pattern="b1 41 00", name="Bar Next", value="0"},
-    {pattern="b1 41 xx", name="Bar Next", value="1"},
-    {pattern="b1 42 00", name="New Dub", value="0"},
-    {pattern="b1 42 xx", name="New Dub", value="1"},
-    {pattern="b1 43 00", name="New Alt", value="0"},
-    {pattern="b1 43 xx", name="New Alt", value="1"},
+    {pattern="b1 27 00", name="Bar Prev", value="0"},
+    {pattern="b1 27 xx", name="Bar Prev", value="1"},
+    {pattern="b1 28 00", name="Bar Next", value="0"},
+    {pattern="b1 28 xx", name="Bar Next", value="1"},
+    {pattern="b1 3a 00", name="New Dub", value="0"},
+    {pattern="b1 3a xx", name="New Dub", value="1"},
+    {pattern="b1 3b 00", name="New Alt", value="0"},
+    {pattern="b1 3b xx", name="New Alt", value="1"},
     {pattern="b1 6e 00", name="Button 1", value="0"},
     {pattern="b1 6e xx", name="Button 1", value="1"},
     {pattern="b1 6f 00", name="Button 2", value="0"},
@@ -137,6 +139,7 @@ function remote_init()
     {pattern="b1 75 xx", name="Button 8", value="1"},
     {pattern="e1 xx yy", name="Pitch Bend", value="y*128 + x"},
     {pattern="b1 01 xx", name="Mod Wheel"},
+    {pattern="91 xx 00", name="Keyboard", value="0", note="x", velocity="64"},
     {pattern="<100x>1 yy zz", name="Keyboard"},
   }
   remote.define_auto_inputs(inputs)
@@ -165,10 +168,10 @@ function remote_init()
     {pattern="b1 24 xx", name="Page Next", x="127*value"},
     {pattern="b1 25 xx", name="Undo", x="127*value"},
     {pattern="b1 26 xx", name="Redo", x="127*value"},
-    {pattern="b1 40 xx", name="Bar Prev", x="127*value"},
-    {pattern="b1 41 xx", name="Bar Next", x="127*value"},
-    {pattern="b1 42 xx", name="New Dub", x="127*value"},
-    {pattern="b1 43 xx", name="New Alt", x="127*value"},
+    {pattern="b1 27 xx", name="Bar Prev", x="127*value"},
+    {pattern="b1 28 xx", name="Bar Next", x="127*value"},
+    {pattern="b1 3a xx", name="New Dub", x="127*value"},
+    {pattern="b1 3b xx", name="New Alt", x="127*value"},
     {pattern="b1 6e xx", name="Button 1", x="127*value"},
     {pattern="b1 6f xx", name="Button 2", x="127*value"},
     {pattern="b1 70 xx", name="Button 3", x="127*value"},

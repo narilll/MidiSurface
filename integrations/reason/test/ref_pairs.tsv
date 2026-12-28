@@ -1,0 +1,459 @@
+# Scope<TAB>Remotable Item pairs used by our maps, each found in a third-party reference map
+# (8mu, keylab-mk3-reason-codec, Livid, Looptimus, Komplete Kontrol, ...). Not an official item list.
+Combinator	Button 1
+Combinator	Button 10
+Combinator	Button 11
+Combinator	Button 12
+Combinator	Button 13
+Combinator	Button 14
+Combinator	Button 15
+Combinator	Button 16
+Combinator	Button 17
+Combinator	Button 18
+Combinator	Button 19
+Combinator	Button 2
+Combinator	Button 20
+Combinator	Button 21
+Combinator	Button 22
+Combinator	Button 23
+Combinator	Button 24
+Combinator	Button 25
+Combinator	Button 26
+Combinator	Button 27
+Combinator	Button 28
+Combinator	Button 29
+Combinator	Button 3
+Combinator	Button 30
+Combinator	Button 31
+Combinator	Button 32
+Combinator	Button 4
+Combinator	Button 5
+Combinator	Button 6
+Combinator	Button 7
+Combinator	Button 8
+Combinator	Button 9
+Combinator	Rotary 1
+Combinator	Rotary 10
+Combinator	Rotary 11
+Combinator	Rotary 12
+Combinator	Rotary 13
+Combinator	Rotary 14
+Combinator	Rotary 15
+Combinator	Rotary 16
+Combinator	Rotary 17
+Combinator	Rotary 18
+Combinator	Rotary 19
+Combinator	Rotary 2
+Combinator	Rotary 20
+Combinator	Rotary 21
+Combinator	Rotary 22
+Combinator	Rotary 23
+Combinator	Rotary 24
+Combinator	Rotary 25
+Combinator	Rotary 26
+Combinator	Rotary 27
+Combinator	Rotary 28
+Combinator	Rotary 29
+Combinator	Rotary 3
+Combinator	Rotary 30
+Combinator	Rotary 31
+Combinator	Rotary 32
+Combinator	Rotary 4
+Combinator	Rotary 5
+Combinator	Rotary 6
+Combinator	Rotary 7
+Combinator	Rotary 8
+Combinator	Rotary 9
+ID8 Instrument Device	Category
+ID8 Instrument Device	Parameter 1
+ID8 Instrument Device	Parameter 2
+ID8 Instrument Device	Preset
+ID8 Instrument Device	Select Next Category
+ID8 Instrument Device	Select Next Preset
+ID8 Instrument Device	Select Next Sound
+ID8 Instrument Device	Select Previous Category
+ID8 Instrument Device	Select Previous Preset
+ID8 Instrument Device	Select Previous Sound
+ID8 Instrument Device	Sound
+ID8 Instrument Device	Sound A
+ID8 Instrument Device	Sound B
+ID8 Instrument Device	Sound C
+ID8 Instrument Device	Sound D
+Kong Drum Designer	Drum 1 DM On
+Kong Drum Designer	Drum 1 Decay Offset
+Kong Drum Designer	Drum 1 FX1 On
+Kong Drum Designer	Drum 1 FX2 On
+Kong Drum Designer	Drum 1 Level
+Kong Drum Designer	Drum 1 Pan
+Kong Drum Designer	Drum 1 Pitch Offset
+Kong Drum Designer	Drum 2 DM On
+Kong Drum Designer	Drum 2 Decay Offset
+Kong Drum Designer	Drum 2 FX1 On
+Kong Drum Designer	Drum 2 FX2 On
+Kong Drum Designer	Drum 2 Level
+Kong Drum Designer	Drum 2 Pan
+Kong Drum Designer	Drum 2 Pitch Offset
+Kong Drum Designer	Drum 3 DM On
+Kong Drum Designer	Drum 3 Decay Offset
+Kong Drum Designer	Drum 3 FX1 On
+Kong Drum Designer	Drum 3 FX2 On
+Kong Drum Designer	Drum 3 Level
+Kong Drum Designer	Drum 3 Pan
+Kong Drum Designer	Drum 3 Pitch Offset
+Kong Drum Designer	Drum 4 DM On
+Kong Drum Designer	Drum 4 Decay Offset
+Kong Drum Designer	Drum 4 FX1 On
+Kong Drum Designer	Drum 4 FX2 On
+Kong Drum Designer	Drum 4 Level
+Kong Drum Designer	Drum 4 Pan
+Kong Drum Designer	Drum 4 Pitch Offset
+Kong Drum Designer	Drum 5 DM On
+Kong Drum Designer	Drum 5 Decay Offset
+Kong Drum Designer	Drum 5 FX1 On
+Kong Drum Designer	Drum 5 FX2 On
+Kong Drum Designer	Drum 5 Level
+Kong Drum Designer	Drum 5 Pan
+Kong Drum Designer	Drum 5 Pitch Offset
+Kong Drum Designer	Drum 6 DM On
+Kong Drum Designer	Drum 6 Decay Offset
+Kong Drum Designer	Drum 6 FX1 On
+Kong Drum Designer	Drum 6 FX2 On
+Kong Drum Designer	Drum 6 Level
+Kong Drum Designer	Drum 6 Pan
+Kong Drum Designer	Drum 6 Pitch Offset
+Kong Drum Designer	Drum 7 DM On
+Kong Drum Designer	Drum 7 Decay Offset
+Kong Drum Designer	Drum 7 FX1 On
+Kong Drum Designer	Drum 7 FX2 On
+Kong Drum Designer	Drum 7 Level
+Kong Drum Designer	Drum 7 Pan
+Kong Drum Designer	Drum 7 Pitch Offset
+Kong Drum Designer	Drum 8 DM On
+Kong Drum Designer	Drum 8 Decay Offset
+Kong Drum Designer	Drum 8 FX1 On
+Kong Drum Designer	Drum 8 FX2 On
+Kong Drum Designer	Drum 8 Level
+Kong Drum Designer	Drum 8 Pan
+Kong Drum Designer	Drum 8 Pitch Offset
+Master Keyboard	Keyboard
+Master Keyboard	Mod Wheel
+Master Keyboard	Pitch Bend
+Reason Document	Bar Position Down
+Reason Document	Bar Position Up
+Reason Document	Click On/Off
+Reason Document	Loop On/Off
+Reason Document	New Alternative Take
+Reason Document	New Overdub
+Reason Document	Play
+Reason Document	Precount On/Off
+Reason Document	Record
+Reason Document	Redo
+Reason Document	Select Next Patch for Target Device
+Reason Document	Select Prev Patch for Target Device
+Reason Document	Stop
+Reason Document	Tap Tempo
+Reason Document	Target Next Track
+Reason Document	Target Previous Track
+Reason Document	Tempo BPM
+Reason Document	Undo
+Reason Main Mixer Channel	C Ratio
+Reason Main Mixer Channel	C Release
+Reason Main Mixer Channel	C Threshold
+Reason Main Mixer Channel	FX1 Send Level
+Reason Main Mixer Channel	FX1 Send On
+Reason Main Mixer Channel	FX2 Send Level
+Reason Main Mixer Channel	FX2 Send On
+Reason Main Mixer Channel	FX3 Send Level
+Reason Main Mixer Channel	FX3 Send On
+Reason Main Mixer Channel	FX4 Send Level
+Reason Main Mixer Channel	FX4 Send On
+Reason Main Mixer Channel	FX5 Send Level
+Reason Main Mixer Channel	FX5 Send On
+Reason Main Mixer Channel	FX6 Send Level
+Reason Main Mixer Channel	FX6 Send On
+Reason Main Mixer Channel	FX7 Send Level
+Reason Main Mixer Channel	FX7 Send On
+Reason Main Mixer Channel	FX8 Send Level
+Reason Main Mixer Channel	FX8 Send On
+Reason Main Mixer Channel	G Hold
+Reason Main Mixer Channel	G Range
+Reason Main Mixer Channel	G Release
+Reason Main Mixer Channel	G Threshold
+Reason Main Mixer Channel	HF Frequency
+Reason Main Mixer Channel	HF Gain
+Reason Main Mixer Channel	HMF Frequency
+Reason Main Mixer Channel	HMF Gain
+Reason Main Mixer Channel	HPF Frequency
+Reason Main Mixer Channel	Input Gain
+Reason Main Mixer Channel	LMF Frequency
+Reason Main Mixer Channel	LMF Gain
+Reason Main Mixer Channel	LPF Frequency
+Reason Main Mixer Channel	Level
+Reason Main Mixer Channel	Mute
+Reason Main Mixer Channel	Pan
+Reason Main Mixer Channel	Solo
+Reason Main Mixer Channel	Width
+Reason Master Section	All Mutes Off
+Reason Master Section	All Solo Off
+Reason Master Section	Channel 1 FX1 Send Level
+Reason Master Section	Channel 1 FX2 Send Level
+Reason Master Section	Channel 1 Level
+Reason Master Section	Channel 1 Mute
+Reason Master Section	Channel 1 Pan
+Reason Master Section	Channel 1 Solo
+Reason Master Section	Channel 2 FX1 Send Level
+Reason Master Section	Channel 2 FX2 Send Level
+Reason Master Section	Channel 2 Level
+Reason Master Section	Channel 2 Mute
+Reason Master Section	Channel 2 Pan
+Reason Master Section	Channel 2 Solo
+Reason Master Section	Channel 3 FX1 Send Level
+Reason Master Section	Channel 3 FX2 Send Level
+Reason Master Section	Channel 3 Level
+Reason Master Section	Channel 3 Mute
+Reason Master Section	Channel 3 Pan
+Reason Master Section	Channel 3 Solo
+Reason Master Section	Channel 4 FX1 Send Level
+Reason Master Section	Channel 4 FX2 Send Level
+Reason Master Section	Channel 4 Level
+Reason Master Section	Channel 4 Mute
+Reason Master Section	Channel 4 Pan
+Reason Master Section	Channel 4 Solo
+Reason Master Section	Channel 5 FX1 Send Level
+Reason Master Section	Channel 5 FX2 Send Level
+Reason Master Section	Channel 5 Level
+Reason Master Section	Channel 5 Mute
+Reason Master Section	Channel 5 Pan
+Reason Master Section	Channel 5 Solo
+Reason Master Section	Channel 6 FX1 Send Level
+Reason Master Section	Channel 6 FX2 Send Level
+Reason Master Section	Channel 6 Level
+Reason Master Section	Channel 6 Mute
+Reason Master Section	Channel 6 Pan
+Reason Master Section	Channel 6 Solo
+Reason Master Section	Channel 7 FX1 Send Level
+Reason Master Section	Channel 7 FX2 Send Level
+Reason Master Section	Channel 7 Level
+Reason Master Section	Channel 7 Mute
+Reason Master Section	Channel 7 Pan
+Reason Master Section	Channel 7 Solo
+Reason Master Section	Channel 8 FX1 Send Level
+Reason Master Section	Channel 8 FX2 Send Level
+Reason Master Section	Channel 8 Level
+Reason Master Section	Channel 8 Mute
+Reason Master Section	Channel 8 Pan
+Reason Master Section	Channel 8 Solo
+Reason Master Section	Master Level
+Reason Master Section	Next 8 Remote Base Channel
+Reason Master Section	Previous 8 Remote Base Channel
+Redrum Drum Computer	Drum 1 Level
+Redrum Drum Computer	Drum 1 Pan
+Redrum Drum Computer	Drum 1 Pitch
+Redrum Drum Computer	Drum 1 Send 1 Amount
+Redrum Drum Computer	Drum 2 Level
+Redrum Drum Computer	Drum 2 Pan
+Redrum Drum Computer	Drum 2 Pitch
+Redrum Drum Computer	Drum 2 Send 1 Amount
+Redrum Drum Computer	Drum 3 Level
+Redrum Drum Computer	Drum 3 Pan
+Redrum Drum Computer	Drum 3 Pitch
+Redrum Drum Computer	Drum 3 Send 1 Amount
+Redrum Drum Computer	Drum 4 Level
+Redrum Drum Computer	Drum 4 Pan
+Redrum Drum Computer	Drum 4 Pitch
+Redrum Drum Computer	Drum 4 Send 1 Amount
+Redrum Drum Computer	Drum 5 Level
+Redrum Drum Computer	Drum 5 Pan
+Redrum Drum Computer	Drum 5 Pitch
+Redrum Drum Computer	Drum 5 Send 1 Amount
+Redrum Drum Computer	Drum 6 Level
+Redrum Drum Computer	Drum 6 Pan
+Redrum Drum Computer	Drum 6 Pitch
+Redrum Drum Computer	Drum 6 Send 1 Amount
+Redrum Drum Computer	Drum 7 Level
+Redrum Drum Computer	Drum 7 Pan
+Redrum Drum Computer	Drum 7 Pitch
+Redrum Drum Computer	Drum 7 Send 1 Amount
+Redrum Drum Computer	Drum 8 Level
+Redrum Drum Computer	Drum 8 Pan
+Redrum Drum Computer	Drum 8 Pitch
+Redrum Drum Computer	Drum 8 Send 1 Amount
+Redrum Drum Computer	Select Drum 1
+Redrum Drum Computer	Select Drum 2
+Redrum Drum Computer	Select Drum 3
+Redrum Drum Computer	Select Drum 4
+Redrum Drum Computer	Select Drum 5
+Redrum Drum Computer	Select Drum 6
+Redrum Drum Computer	Select Drum 7
+Redrum Drum Computer	Select Drum 8
+SubTractor Analog Synthesizer	Amp Attack Vel Amount
+SubTractor Analog Synthesizer	Amp Env Attack
+SubTractor Analog Synthesizer	Amp Env Decay
+SubTractor Analog Synthesizer	Amp Env Release
+SubTractor Analog Synthesizer	Amp Env Sustain
+SubTractor Analog Synthesizer	Amp Vel Amount
+SubTractor Analog Synthesizer	Filter Env Invert
+SubTractor Analog Synthesizer	Filter Freq
+SubTractor Analog Synthesizer	Filter Kbd Track
+SubTractor Analog Synthesizer	Filter Link Freq On/Off
+SubTractor Analog Synthesizer	Filter Res
+SubTractor Analog Synthesizer	Filter Type
+SubTractor Analog Synthesizer	Filter2 Freq
+SubTractor Analog Synthesizer	Filter2 On/Off
+SubTractor Analog Synthesizer	Filter2 Res
+SubTractor Analog Synthesizer	LFO Sync Enable
+SubTractor Analog Synthesizer	LFO1 Amount
+SubTractor Analog Synthesizer	LFO1 Dest
+SubTractor Analog Synthesizer	LFO1 Rate
+SubTractor Analog Synthesizer	LFO1 Wave
+SubTractor Analog Synthesizer	LFO2 Amount
+SubTractor Analog Synthesizer	LFO2 Delay
+SubTractor Analog Synthesizer	LFO2 Dest
+SubTractor Analog Synthesizer	LFO2 Rate
+SubTractor Analog Synthesizer	Noise On/Off
+SubTractor Analog Synthesizer	Osc Mix
+SubTractor Analog Synthesizer	Osc1 Fine Tune
+SubTractor Analog Synthesizer	Osc1 Kbd Track
+SubTractor Analog Synthesizer	Osc1 Octave
+SubTractor Analog Synthesizer	Osc1 Phase Diff
+SubTractor Analog Synthesizer	Osc1 Phase Mode
+SubTractor Analog Synthesizer	Osc1 Semitone
+SubTractor Analog Synthesizer	Osc1 Wave
+Thor Polysonic Synthesizer	Amp Env Attack
+Thor Polysonic Synthesizer	Amp Env Decay
+Thor Polysonic Synthesizer	Amp Env Release
+Thor Polysonic Synthesizer	Amp Env Sustain
+Thor Polysonic Synthesizer	Amplifier Pan
+Thor Polysonic Synthesizer	Chorus Amt
+Thor Polysonic Synthesizer	Chorus Delay
+Thor Polysonic Synthesizer	Chorus On
+Thor Polysonic Synthesizer	Chorus Rate
+Thor Polysonic Synthesizer	Delay Amt
+Thor Polysonic Synthesizer	Delay Feedback
+Thor Polysonic Synthesizer	Delay On
+Thor Polysonic Synthesizer	Delay Rate
+Thor Polysonic Synthesizer	Delay Sync
+Thor Polysonic Synthesizer	Delay Time
+Thor Polysonic Synthesizer	Filter 1 Drive
+Thor Polysonic Synthesizer	Filter 1 Env Amount
+Thor Polysonic Synthesizer	Filter 1 Env Invert
+Thor Polysonic Synthesizer	Filter 1 Freq
+Thor Polysonic Synthesizer	Filter 1 Kbd
+Thor Polysonic Synthesizer	Filter 1 Res
+Thor Polysonic Synthesizer	Filter 1 Self Osc
+Thor Polysonic Synthesizer	Filter 1 Type
+Thor Polysonic Synthesizer	Filter 1 Velocity
+Thor Polysonic Synthesizer	LFO 1 Delay
+Thor Polysonic Synthesizer	LFO 1 Key Sync
+Thor Polysonic Synthesizer	LFO 1 Rate
+Thor Polysonic Synthesizer	LFO 1 Tempo Sync
+Thor Polysonic Synthesizer	LFO 2 Delay
+Thor Polysonic Synthesizer	LFO 2 Key Sync
+Thor Polysonic Synthesizer	LFO 2 Rate
+Thor Polysonic Synthesizer	LFO 2 Tempo Sync
+Thor Polysonic Synthesizer	Osc 1 And 2 Balance
+Thor Polysonic Synthesizer	Osc 1 And 2 Level
+Thor Polysonic Synthesizer	Osc 1 Kbd
+Thor Polysonic Synthesizer	Osc 1 Mod
+Thor Polysonic Synthesizer	Osc 1 Oct
+Thor Polysonic Synthesizer	Osc 1 Semi
+Thor Polysonic Synthesizer	Osc 1 To Filter 1 Enable
+Thor Polysonic Synthesizer	Osc 1 To Filter 2 Enable
+Thor Polysonic Synthesizer	Osc 1 Tune
+Thor Polysonic Synthesizer	Osc 1 Type
+Thor Polysonic Synthesizer	Step Sequencer Rate
+Thor Polysonic Synthesizer	Step Sequencer Run
+se.propellerheads.Europa	Amp Attack
+se.propellerheads.Europa	Amp Decay
+se.propellerheads.Europa	Amp Release
+se.propellerheads.Europa	Amp Sustain
+se.propellerheads.Europa	Amp Velocity
+se.propellerheads.Europa	Delay Amount
+se.propellerheads.Europa	Delay FB
+se.propellerheads.Europa	Delay On
+se.propellerheads.Europa	Delay Pan
+se.propellerheads.Europa	Delay PingPong
+se.propellerheads.Europa	Delay Sync
+se.propellerheads.Europa	Delay Synced Time
+se.propellerheads.Europa	Delay Time
+se.propellerheads.Europa	Filter Drive
+se.propellerheads.Europa	Filter Freq
+se.propellerheads.Europa	Filter Kbd
+se.propellerheads.Europa	Filter Mod
+se.propellerheads.Europa	Filter Mod Source
+se.propellerheads.Europa	Filter Reso
+se.propellerheads.Europa	Filter Type
+se.propellerheads.Europa	Filter Vel
+se.propellerheads.Europa	Master Volume
+se.propellerheads.Europa	Osc1 Filter On
+se.propellerheads.Europa	Osc1 Oct
+se.propellerheads.Europa	Osc1 Pitch Kbd
+se.propellerheads.Europa	Osc1 Semi
+se.propellerheads.Europa	Osc1 Shape
+se.propellerheads.Europa	Osc1 Shape Amt
+se.propellerheads.Europa	Osc1 Shape Vel
+se.propellerheads.Europa	Osc1 Tune
+se.propellerheads.Europa	Osc1 Wave
+se.propellerheads.Europa	Osc2 Filter On
+se.propellerheads.Europa	Osc3 Filter On
+se.propellerheads.Grain	Algorithm
+se.propellerheads.Grain	Amp Attack
+se.propellerheads.Grain	Amp Decay
+se.propellerheads.Grain	Amp Release
+se.propellerheads.Grain	Amp Sustain
+se.propellerheads.Grain	Delay Amount
+se.propellerheads.Grain	Delay FB
+se.propellerheads.Grain	Delay On
+se.propellerheads.Grain	Delay Pan
+se.propellerheads.Grain	Delay PingPong
+se.propellerheads.Grain	Delay Sync
+se.propellerheads.Grain	Delay Synced Time
+se.propellerheads.Grain	Delay Time
+se.propellerheads.Grain	Env Edit Mode
+se.propellerheads.Grain	Env Select
+se.propellerheads.Grain	Filter Env2
+se.propellerheads.Grain	Filter Freq
+se.propellerheads.Grain	Filter Kbd
+se.propellerheads.Grain	Filter Reso
+se.propellerheads.Grain	Filter Type
+se.propellerheads.Grain	Filter Vel
+se.propellerheads.Grain	Grain Length
+se.propellerheads.Grain	Jitter
+se.propellerheads.Grain	Motion
+se.propellerheads.Grain	Pan Spread
+se.propellerheads.Grain	Pitch Jitter
+se.propellerheads.Grain	Rate-Spacing
+se.propellerheads.Grain	Speed
+se.propellerheads.Mimic	Algorithm
+se.propellerheads.Mimic	Amp Attack 1
+se.propellerheads.Mimic	Amp Decay 1
+se.propellerheads.Mimic	Amp Gain 1
+se.propellerheads.Mimic	Amp Release 1
+se.propellerheads.Mimic	Amp Sustain 1
+se.propellerheads.Mimic	End Pos 1
+se.propellerheads.Mimic	Filter Env 1
+se.propellerheads.Mimic	Filter Freq 1
+se.propellerheads.Mimic	Filter Mod 1
+se.propellerheads.Mimic	Filter ModAmt 1
+se.propellerheads.Mimic	Filter Reso 1
+se.propellerheads.Mimic	Grain Len 1
+se.propellerheads.Mimic	LFO Beat Sync 1
+se.propellerheads.Mimic	LFO Delay 1
+se.propellerheads.Mimic	LFO Key Sync 1
+se.propellerheads.Mimic	LFO Rate 1
+se.propellerheads.Mimic	LFO Synced Rate 1
+se.propellerheads.Mimic	LFO Wave 1
+se.propellerheads.Mimic	Loop Length 1
+se.propellerheads.Mimic	Loop On 1
+se.propellerheads.Mimic	Master Volume
+se.propellerheads.Mimic	Pan 1
+se.propellerheads.Mimic	Pitch Mod 1
+se.propellerheads.Mimic	Pitch ModAmt 1
+se.propellerheads.Mimic	Pitch Semi 1
+se.propellerheads.Mimic	Play Mode
+se.propellerheads.Mimic	Record Sample
+se.propellerheads.Mimic	Reverse 1
+se.propellerheads.Mimic	Start Pos 1
+se.propellerheads.Mimic	Stretch Speed 1
+se.propellerheads.Mimic	Transients On 1
+se.propellerheads.Mimic	Voice Formant 1

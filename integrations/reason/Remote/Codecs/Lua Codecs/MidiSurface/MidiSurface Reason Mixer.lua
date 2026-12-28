@@ -6,8 +6,10 @@
 
 local item_index = {}
 
--- Toggle items: every incoming value becomes press (1) then release (0), as in
--- the Looptimus codec; Reason's state comes back through the auto output as 127/0.
+-- Toggle items: every incoming value becomes a press (1) then a release (0), both sent
+-- from one callback (unverified: Looptimus sends 1 and 0 as separate events). If Reason
+-- ignores the pair, fall back to value=1 only, as AkaiFireReasonRemoteCodec/Fire.lua:160-175.
+-- Reason's state comes back through the auto output as 127/0.
 local toggle_cc = {
   [86] = "Mute 1",
   [87] = "Mute 2",

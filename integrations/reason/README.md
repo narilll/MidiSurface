@@ -11,7 +11,7 @@ Two surfaces share the one **MidiSurface** port:
 
 ## Install (macOS)
 1. Quit Reason.
-2. Copy the contents of `Remote/` (the `Codecs` and `Maps` folders) into `~/Library/Application Support/Propellerhead Software/Remote/` (merge with what is there). Two reference projects document this user path (Komplete Kontrol, Micro Midi); the system-wide `/Library/Application Support/Propellerhead Software/Remote/` is the alternative if Reason does not pick the user folder up.
+2. Copy the contents of `Remote/` (the `Codecs` and `Maps` folders) into `~/Library/Application Support/Propellerhead Software/Remote/` (merge with what is there). Two reference projects document this user path (Komplete Kontrol, Micro Midi); the system-wide `/Library/Application Support/Propellerhead Software/Remote/` is the alternative if Reason does not pick the user folder up. Newer Reason versions may use `~/Library/Application Support/Reason Studios/Remote` instead (not checked here); if the codec does not show up, try that folder.
    ```
    cp -R "integrations/reason/Remote/" "$HOME/Library/Application Support/Propellerhead Software/Remote/"
    ```
@@ -19,9 +19,10 @@ Two surfaces share the one **MidiSurface** port:
 3. Start Reason → Settings → MIDI (Preferences → Control Surfaces in older versions) → **Add manually**:
    - Manufacturer **MidiSurface**, model **MidiSurface Reason**, In port **MidiSurface**, Out port **MidiSurface**.
    - Again: model **MidiSurface Reason Mixer**, the same ports.
-4. Lock the Mixer surface to the Master Section: right-click the Master Section in the Rack or Sequencer → *Lock Control Surface to Master Section* → MidiSurface Reason Mixer.
-5. If the **MidiSurface** port is ticked under *Easy MIDI Inputs*, untick it (otherwise Reason also plays the notes and CCs directly).
-6. In MidiSurface open the Reason template; its MIDI output goes to the same virtual port.
+4. Set **MidiSurface Reason** as the Master Keyboard (Settings → MIDI → Control Surfaces: tick *Use with Master Keyboard*, i.e. make it the Master Keyboard Input). Without it the Play page's notes, Pitch and Mod do not reach the selected track.
+5. Lock the Mixer surface to the Master Section: right-click the Master Section in the Rack or Sequencer → *Lock Control Surface to Master Section* → MidiSurface Reason Mixer.
+6. If the **MidiSurface** port is ticked under *Easy MIDI Inputs*, untick it (otherwise Reason also plays the notes and CCs directly).
+7. In MidiSurface open the Reason template; its MIDI output goes to the same virtual port.
 
 ## Mapping
 **MidiSurface Reason** (Reason Document, Master Keyboard, device scopes)
@@ -38,8 +39,8 @@ Two surfaces share the one **MidiSurface** port:
 | Patch ‹ / › (33, 34) | Select Prev / Next Patch for Target Device |
 | Page ‹ / › (35, 36) | previous / next page of the current device (no wrap) |
 | Undo, Redo (37, 38) | Undo, Redo |
-| Bar ‹ / › (64, 65) | Bar Position Down / Up |
-| New Dub, New Alt (66, 67) | New Overdub, New Alternative Take |
+| Bar ‹ / › (39, 40) | Bar Position Down / Up |
+| New Dub, New Alt (58, 59) | New Overdub, New Alternative Take |
 | Play page: notes, pitch bend, CC 1 | Master Keyboard: Keyboard, Pitch Bend, Mod Wheel |
 
 **MidiSurface Reason Mixer** (Reason Master Section)
@@ -53,7 +54,7 @@ Two surfaces share the one **MidiSurface** port:
 | Master (104) | Master Level |
 | All Mutes Off, All Solo Off (105, 106) | All Mutes Off, All Solo Off |
 
-Buttons marked *toggle*: whatever value arrives, the codec sends Reason a press then a release, so one tap is one Reason press; Reason's real state comes back as 127 / 0. Levels are a plain 0-127 fader (no dB curve).
+Buttons marked *toggle*: whatever value arrives, the codec sends Reason a press (1) then a release (0), so one tap is one Reason press; Reason's real state comes back as 127 / 0. Levels are a plain 0-127 fader (no dB curve).
 
 ## Curated devices
 Up to 4 pages of 8 knobs + 8 buttons each, switched with Page ‹ / ›: **Combinator** (macros 1-32), **Europa**, **Thor**, **Subtractor**, **Grain**, **Mimic**, **Kong** (drums 1-8: Level, Pan, Pitch, Decay; buttons DM/FX1/FX2 On), **Redrum** (drums 1-8: Level, Pan, Send 1, Pitch; buttons select drum), **ID8** (2 pages), **Main Mixer Channel** (Level/Pan/Width/FX sends; EQ; dynamics; all 8 sends). Buttons are only mapped to items that look like on/off switches; otherwise they are left free. The exact items are in `Remote/Maps/MidiSurface/MidiSurface Reason.remotemap`.
@@ -63,7 +64,7 @@ Up to 4 pages of 8 knobs + 8 buttons each, switched with Page ‹ / ›: **Combi
 ## Limitations
 - No clip launcher, scenes, crossfader, per-channel arm or text display in Remote.
 - Devices outside the list above do nothing until wrapped in a Combinator.
-- A momentary button is not lit; Reason state is shown only for toggles (and knobs).
+- Every button has an auto output of Reason's value (127 / 0), so Play, Stop and the like follow Reason's state where the mapped item has one (Play and Stop show Reason's transport); items without a state (Undo, navigation, page) stay at 0.
 - Page switching does not wrap.
 - Kong and Redrum cover drums 1-8 only (Kong drums 9-16 and Redrum drums 9-10 are not mapped).
 
@@ -71,7 +72,8 @@ Up to 4 pages of 8 knobs + 8 buttons each, switched with Page ‹ / ›: **Combi
 Nothing here has run inside Reason (no Lua or Reason on the build machine). Check these first:
 - **Two surfaces on one port:** Reason may refuse a second surface on the same MIDI port. Fallback: a second virtual port for the mixer (not in the app yet).
 - **Item names** come from third-party maps (8mu, KeyLab mk3, Livid, Looptimus, Komplete Kontrol), not from the official SDK; a wrong name makes Reason report a map error at load.
-- **Press pulse** for toggles (`handle_input` 1 then 0 on the same time stamp, as in the Looptimus codec).
+- **Press pulse** for toggles: `handle_input` value 1 then 0 from one callback. No reference does that (the Looptimus codec sends its two values as separate events). Fallback to try if the toggles do not register: send value 1 only, as `AkaiFireReasonRemoteCodec/Fire.lua:160-175` does.
+- **Master Keyboard setup:** that MidiSurface Reason as Master Keyboard Input delivers the notes, pitch and mod to the selected track.
 - **Tempo -/+:** a delta item on Tempo BPM with ±1 per press (as KeyLab mk3 maps its tempo encoder); the step size in Reason is unknown.
 - Page group switching (copied from the 8mu map) and the default page after a device change.
 
