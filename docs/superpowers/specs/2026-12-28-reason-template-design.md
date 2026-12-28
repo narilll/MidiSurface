@@ -53,8 +53,8 @@ one tap is one Reason press. "Momentary" = acts on press.
 | ‹ Patch, Patch › | 33, 34 | momentary | Select Prev/Next Patch for Target Device |
 | ‹ Page, Page › | 35, 36 | momentary | device map group page down/up |
 | Undo, Redo | 37, 38 | momentary | Undo, Redo |
-| ‹ Bar, Bar › | 64, 65 | momentary | Bar Position Down/Up |
-| New Dub, New Alt | 66, 67 | momentary | New Overdub, New Alternative Take |
+| ‹ Bar, Bar › | 39, 40 | momentary | Bar Position Down/Up |
+| New Dub, New Alt | 58, 59 | momentary | New Overdub, New Alternative Take |
 | XY pad | x 23, y 24 | xyPad | device knobs 1 and 2 |
 | Pitch, Mod | pitch bend, CC 1 | faders | Pitch Bend, Mod Wheel (Master Keyboard) |
 
@@ -95,3 +95,9 @@ notes reach the device through the Master Keyboard `Keyboard` item.
 
 Nothing can run in Reason here: the two-surfaces-on-one-port setup, item names taken from
 third-party maps, tempo ±1, and the press pulse. The owner checks them in Reason.
+
+## Rulings during implementation
+
+- Bar ‹/› and New Dub/Alt moved from CC 64–67 to 39, 40, 58, 59: UX-LIB-18 keeps 64–69 (pedal
+  CCs) free. Cost if wrong: four numbers in the template, codec and README.
+- Pitch and Mod sit on both Perform and Play; a CC bound on two pages is allowed.
