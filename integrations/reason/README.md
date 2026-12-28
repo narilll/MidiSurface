@@ -2,7 +2,7 @@
 
 `Remote/` holds a Reason Remote codec and two maps for MidiSurface's built-in **Reason** template (Perform / Mixer / Play). The template uses MIDI channel 2 (wire status `B1` CC, `E1` pitch bend, `91`/`81` notes). The CC tables are in `docs/superpowers/specs/2026-12-28-reason-template-design.md`; the codec files carry the same numbers.
 
-Two surfaces share the one **MidiSurface** port:
+Two surfaces, each on its own MIDI port. Reason flags two surfaces on the same port as a conflict (yellow triangle) and uses only one of them, so the mixer needs a second port carrying the same stream:
 
 | Surface | Follows | Has keyboard | Handles |
 |---|---|---|---|
@@ -18,11 +18,12 @@ Two surfaces share the one **MidiSurface** port:
    This creates `Codecs/Lua Codecs/MidiSurface/` (`MidiSurface.luacodec`, two `.lua`) and `Maps/MidiSurface/` (two `.remotemap`).
 3. Start Reason → Settings → MIDI (Preferences → Control Surfaces in older versions) → **Add manually**:
    - Manufacturer **MidiSurface**, model **MidiSurface Reason**, In port **MidiSurface**, Out port **MidiSurface**.
-   - Again: model **MidiSurface Reason Mixer**, the same ports.
-   - MidiSurface on an iPad reaches the Mac over network MIDI: pick the Mac's network session port (Audio MIDI Setup → Network, e.g. "Network Session 1") instead of **MidiSurface**, for both surfaces. The **MidiSurface** port exists only when the app runs on the same Mac.
+   - MidiSurface on an iPad reaches the Mac over network MIDI: pick the Mac's network session port (Audio MIDI Setup → Network, e.g. "Network Session 1") instead of **MidiSurface**. The **MidiSurface** port exists only when the app runs on the same Mac.
+   - Mixer, iPad only: in Audio MIDI Setup → Network add a second session (+ under My Sessions), enable it, select the iPad in Directory and press Connect. The iPad's one network session then feeds both Mac sessions with the same messages; each codec takes only its own CCs. Restart Reason so it sees the new port, then add model **MidiSurface Reason Mixer** with In and Out on the second session's port (e.g. "Network Session 2"). Not tested in Reason yet.
+   - With the app on the same Mac there is one virtual port only, so the Mixer surface has no port of its own; leave it out.
 4. Set **MidiSurface Reason** as the Master Keyboard (Settings → MIDI → Control Surfaces: tick *Use with Master Keyboard*, i.e. make it the Master Keyboard Input). Without it the Play page's notes, Pitch and Mod do not reach the selected track.
 5. Lock the Mixer surface to the Master Section: right-click the Master Section in the Rack or Sequencer → *Lock Control Surface to Master Section* → MidiSurface Reason Mixer.
-6. If the **MidiSurface** port is ticked under *Easy MIDI Inputs*, untick it (otherwise Reason also plays the notes and CCs directly).
+6. If a port used by these surfaces is ticked under *Easy MIDI Inputs*, untick it (otherwise Reason also plays the notes and CCs directly).
 7. In MidiSurface open the Reason template and set its Output to the port chosen in step 3 (the virtual port on the Mac, the network session from an iPad).
 
 ## Mapping
@@ -71,7 +72,7 @@ Up to 4 pages of 8 knobs + 8 buttons each, switched with Page ‹ / ›: **Combi
 
 ## Not verified in Reason yet
 Nothing here has run inside Reason (no Lua or Reason on the build machine). Check these first:
-- **Two surfaces on one port:** Reason may refuse a second surface on the same MIDI port. Fallback: a second virtual port for the mixer (not in the app yet).
+- **Mixer on a second network session:** Reason 14 marks two surfaces on one port as a conflict (its own message: "Some of the control surfaces use the same MIDI ports"), so the mixer takes a second Mac network session connected to the same iPad. That one iPad session feeds two Mac sessions is not tested.
 - **Item names** come from third-party maps (8mu, KeyLab mk3, Livid, Looptimus, Komplete Kontrol), not from the official SDK; a wrong name makes Reason report a map error at load.
 - **Press pulse** for toggles: `handle_input` value 1 then 0 from one callback. No reference does that (the Looptimus codec sends its two values as separate events). Fallback to try if the toggles do not register: send value 1 only, as `AkaiFireReasonRemoteCodec/Fire.lua:160-175` does.
 - **Master Keyboard setup:** that MidiSurface Reason as Master Keyboard Input delivers the notes, pitch and mod to the selected track.

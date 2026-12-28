@@ -9,8 +9,8 @@ function remote_supported_control_surfaces()
       in_ports = { { description = "MidiSurface" } },
       out_ports = { { description = "MidiSurface", optional = true } },
       has_keyboard = true,
-      setup_info_text = "Pick the MidiSurface port for both In and Out (MidiSurface Reason template, MIDI channel 2). Add the MidiSurface Reason Mixer surface as well and lock that one to the Master Section.",
-      setup_user_action_text = "Add this surface and the MidiSurface Reason Mixer surface; use the MidiSurface port for both.",
+      setup_info_text = "Pick the MidiSurface port (on an iPad: the Mac network session) for In and Out (MidiSurface Reason template, MIDI channel 2). For the mixer add the MidiSurface Reason Mixer surface on a second port and lock it to the Master Section.",
+      setup_user_action_text = "Make this surface the Master Keyboard.",
     },
     {
       manufacturer = "MidiSurface",
@@ -19,7 +19,7 @@ function remote_supported_control_surfaces()
       in_ports = { { description = "MidiSurface" } },
       out_ports = { { description = "MidiSurface", optional = true } },
       has_keyboard = false,
-      setup_info_text = "Pick the MidiSurface port for both In and Out. Lock this surface to the Master Section (right-click the Master Section in the Rack or Sequencer > Lock Control Surface to Master Section).",
+      setup_info_text = "Pick a second port carrying the same MidiSurface stream (on an iPad: a second Mac network session connected to it), not the one MidiSurface Reason uses. Lock this surface to the Master Section (right-click the Master Section in the Rack or Sequencer > Lock Control Surface to Master Section).",
       setup_user_action_text = "Lock this control surface to the Master Section.",
     },
   }
