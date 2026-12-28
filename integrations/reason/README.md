@@ -19,10 +19,11 @@ Two surfaces share the one **MidiSurface** port:
 3. Start Reason → Settings → MIDI (Preferences → Control Surfaces in older versions) → **Add manually**:
    - Manufacturer **MidiSurface**, model **MidiSurface Reason**, In port **MidiSurface**, Out port **MidiSurface**.
    - Again: model **MidiSurface Reason Mixer**, the same ports.
+   - MidiSurface on an iPad reaches the Mac over network MIDI: pick the Mac's network session port (Audio MIDI Setup → Network, e.g. "Network Session 1") instead of **MidiSurface**, for both surfaces. The **MidiSurface** port exists only when the app runs on the same Mac.
 4. Set **MidiSurface Reason** as the Master Keyboard (Settings → MIDI → Control Surfaces: tick *Use with Master Keyboard*, i.e. make it the Master Keyboard Input). Without it the Play page's notes, Pitch and Mod do not reach the selected track.
 5. Lock the Mixer surface to the Master Section: right-click the Master Section in the Rack or Sequencer → *Lock Control Surface to Master Section* → MidiSurface Reason Mixer.
 6. If the **MidiSurface** port is ticked under *Easy MIDI Inputs*, untick it (otherwise Reason also plays the notes and CCs directly).
-7. In MidiSurface open the Reason template; its MIDI output goes to the same virtual port.
+7. In MidiSurface open the Reason template and set its Output to the port chosen in step 3 (the virtual port on the Mac, the network session from an iPad).
 
 ## Mapping
 **MidiSurface Reason** (Reason Document, Master Keyboard, device scopes)
