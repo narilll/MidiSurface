@@ -1,0 +1,553 @@
+Propellerhead Remote Mapping File
+
+File Format Version	1.0.0
+
+Control Surface Manufacturer	MidiSurface
+
+Control Surface Model	MidiSurface Reason
+
+Map Version	1.0.0
+
+Scope	Propellerheads	Reason Document
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Play		Play
+Map	Stop		Stop
+Map	Rec		Record
+Map	Precount		Precount On/Off
+Map	Loop		Loop On/Off
+Map	Click		Click On/Off
+Map	Tap		Tap Tempo
+Map	Tempo Delta		Tempo BPM
+Map	Track Prev		Target Previous Track
+Map	Track Next		Target Next Track
+Map	Patch Prev		Select Prev Patch for Target Device
+Map	Patch Next		Select Next Patch for Target Device
+Map	Undo		Undo
+Map	Redo		Redo
+Map	Bar Prev		Bar Position Down
+Map	Bar Next		Bar Position Up
+Map	New Dub		New Overdub
+Map	New Alt		New Alternative Take
+
+Scope	Propellerheads	Master Keyboard
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Keyboard		Keyboard
+Map	Pitch Bend		Pitch Bend
+Map	Mod Wheel		Mod Wheel
+
+// ---- Combinator: 4 page(s) of 8 knobs + 8 buttons; Page Prev/Next switch the group
+Scope	Propellerheads	Combinator
+Define Group	Page	Page 1	Page 2	Page 3	Page 4
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Page Next		Page=Page 2			Page 1
+Map	Page Prev		Page=Page 1			Page 2
+Map	Page Next		Page=Page 3			Page 2
+Map	Page Prev		Page=Page 2			Page 3
+Map	Page Next		Page=Page 4			Page 3
+Map	Page Prev		Page=Page 3			Page 4
+Map	Knob 1		Rotary 1			Page 1
+Map	Knob 2		Rotary 2			Page 1
+Map	Knob 3		Rotary 3			Page 1
+Map	Knob 4		Rotary 4			Page 1
+Map	Knob 5		Rotary 5			Page 1
+Map	Knob 6		Rotary 6			Page 1
+Map	Knob 7		Rotary 7			Page 1
+Map	Knob 8		Rotary 8			Page 1
+Map	Button 1		Button 1			Page 1
+Map	Button 2		Button 2			Page 1
+Map	Button 3		Button 3			Page 1
+Map	Button 4		Button 4			Page 1
+Map	Button 5		Button 5			Page 1
+Map	Button 6		Button 6			Page 1
+Map	Button 7		Button 7			Page 1
+Map	Button 8		Button 8			Page 1
+Map	Knob 1		Rotary 9			Page 2
+Map	Knob 2		Rotary 10			Page 2
+Map	Knob 3		Rotary 11			Page 2
+Map	Knob 4		Rotary 12			Page 2
+Map	Knob 5		Rotary 13			Page 2
+Map	Knob 6		Rotary 14			Page 2
+Map	Knob 7		Rotary 15			Page 2
+Map	Knob 8		Rotary 16			Page 2
+Map	Button 1		Button 9			Page 2
+Map	Button 2		Button 10			Page 2
+Map	Button 3		Button 11			Page 2
+Map	Button 4		Button 12			Page 2
+Map	Button 5		Button 13			Page 2
+Map	Button 6		Button 14			Page 2
+Map	Button 7		Button 15			Page 2
+Map	Button 8		Button 16			Page 2
+Map	Knob 1		Rotary 17			Page 3
+Map	Knob 2		Rotary 18			Page 3
+Map	Knob 3		Rotary 19			Page 3
+Map	Knob 4		Rotary 20			Page 3
+Map	Knob 5		Rotary 21			Page 3
+Map	Knob 6		Rotary 22			Page 3
+Map	Knob 7		Rotary 23			Page 3
+Map	Knob 8		Rotary 24			Page 3
+Map	Button 1		Button 17			Page 3
+Map	Button 2		Button 18			Page 3
+Map	Button 3		Button 19			Page 3
+Map	Button 4		Button 20			Page 3
+Map	Button 5		Button 21			Page 3
+Map	Button 6		Button 22			Page 3
+Map	Button 7		Button 23			Page 3
+Map	Button 8		Button 24			Page 3
+Map	Knob 1		Rotary 25			Page 4
+Map	Knob 2		Rotary 26			Page 4
+Map	Knob 3		Rotary 27			Page 4
+Map	Knob 4		Rotary 28			Page 4
+Map	Knob 5		Rotary 29			Page 4
+Map	Knob 6		Rotary 30			Page 4
+Map	Knob 7		Rotary 31			Page 4
+Map	Knob 8		Rotary 32			Page 4
+Map	Button 1		Button 25			Page 4
+Map	Button 2		Button 26			Page 4
+Map	Button 3		Button 27			Page 4
+Map	Button 4		Button 28			Page 4
+Map	Button 5		Button 29			Page 4
+Map	Button 6		Button 30			Page 4
+Map	Button 7		Button 31			Page 4
+Map	Button 8		Button 32			Page 4
+
+// ---- Europa: 4 page(s) of 8 knobs + 8 buttons; Page Prev/Next switch the group
+Scope	Propellerhead Software	se.propellerheads.Europa
+Define Group	Page	Page 1	Page 2	Page 3	Page 4
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Page Next		Page=Page 2			Page 1
+Map	Page Prev		Page=Page 1			Page 2
+Map	Page Next		Page=Page 3			Page 2
+Map	Page Prev		Page=Page 2			Page 3
+Map	Page Next		Page=Page 4			Page 3
+Map	Page Prev		Page=Page 3			Page 4
+Map	Knob 1		Osc1 Wave			Page 1
+Map	Knob 2		Osc1 Oct			Page 1
+Map	Knob 3		Osc1 Semi			Page 1
+Map	Knob 4		Osc1 Tune			Page 1
+Map	Knob 5		Osc1 Pitch Kbd			Page 1
+Map	Knob 6		Osc1 Shape			Page 1
+Map	Knob 7		Osc1 Shape Amt			Page 1
+Map	Knob 8		Osc1 Shape Vel			Page 1
+Map	Knob 1		Filter Type			Page 2
+Map	Knob 2		Filter Drive			Page 2
+Map	Knob 3		Filter Freq			Page 2
+Map	Knob 4		Filter Reso			Page 2
+Map	Knob 5		Filter Kbd			Page 2
+Map	Knob 6		Filter Mod			Page 2
+Map	Knob 7		Filter Vel			Page 2
+Map	Knob 8		Filter Mod Source			Page 2
+Map	Button 4		Osc1 Filter On			Page 2
+Map	Button 5		Osc2 Filter On			Page 2
+Map	Button 6		Osc3 Filter On			Page 2
+Map	Knob 1		Amp Attack			Page 3
+Map	Knob 2		Amp Decay			Page 3
+Map	Knob 3		Amp Sustain			Page 3
+Map	Knob 4		Amp Release			Page 3
+Map	Knob 5		Amp Velocity			Page 3
+Map	Knob 6		Master Volume			Page 3
+Map	Knob 1		Delay Pan			Page 4
+Map	Knob 2		Delay Amount			Page 4
+Map	Knob 3		Delay FB			Page 4
+Map	Knob 4		Delay Time			Page 4
+Map	Knob 5		Delay Synced Time			Page 4
+Map	Button 1		Delay On			Page 4
+Map	Button 2		Delay Sync			Page 4
+Map	Button 3		Delay PingPong			Page 4
+
+// ---- Thor: 4 page(s) of 8 knobs + 8 buttons; Page Prev/Next switch the group
+Scope	Propellerheads	Thor Polysonic Synthesizer
+Define Group	Page	Page 1	Page 2	Page 3	Page 4
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Page Next		Page=Page 2			Page 1
+Map	Page Prev		Page=Page 1			Page 2
+Map	Page Next		Page=Page 3			Page 2
+Map	Page Prev		Page=Page 2			Page 3
+Map	Page Next		Page=Page 4			Page 3
+Map	Page Prev		Page=Page 3			Page 4
+Map	Knob 1		Filter 1 Type			Page 1
+Map	Knob 2		Filter 1 Freq			Page 1
+Map	Knob 3		Filter 1 Res			Page 1
+Map	Knob 4		Filter 1 Env Amount			Page 1
+Map	Knob 5		Filter 1 Velocity			Page 1
+Map	Knob 6		Filter 1 Kbd			Page 1
+Map	Knob 7		Filter 1 Drive			Page 1
+Map	Knob 8		Amplifier Pan			Page 1
+Map	Button 1		Filter 1 Env Invert			Page 1
+Map	Button 2		Filter 1 Self Osc			Page 1
+Map	Knob 1		Amp Env Attack			Page 2
+Map	Knob 2		Amp Env Decay			Page 2
+Map	Knob 3		Amp Env Sustain			Page 2
+Map	Knob 4		Amp Env Release			Page 2
+Map	Knob 5		LFO 1 Rate			Page 2
+Map	Knob 6		LFO 1 Delay			Page 2
+Map	Knob 7		LFO 2 Rate			Page 2
+Map	Knob 8		LFO 2 Delay			Page 2
+Map	Button 3		LFO 1 Key Sync			Page 2
+Map	Button 4		LFO 1 Tempo Sync			Page 2
+Map	Button 6		LFO 2 Key Sync			Page 2
+Map	Button 7		LFO 2 Tempo Sync			Page 2
+Map	Knob 1		Osc 1 Type			Page 3
+Map	Knob 2		Osc 1 Oct			Page 3
+Map	Knob 3		Osc 1 Semi			Page 3
+Map	Knob 4		Osc 1 Tune			Page 3
+Map	Knob 5		Osc 1 Kbd			Page 3
+Map	Knob 6		Osc 1 Mod			Page 3
+Map	Knob 7		Osc 1 And 2 Level			Page 3
+Map	Knob 8		Osc 1 And 2 Balance			Page 3
+Map	Button 2		Osc 1 To Filter 1 Enable			Page 3
+Map	Button 3		Osc 1 To Filter 2 Enable			Page 3
+Map	Knob 1		Chorus Rate			Page 4
+Map	Knob 2		Chorus Amt			Page 4
+Map	Knob 3		Chorus Delay			Page 4
+Map	Knob 4		Delay Rate			Page 4
+Map	Knob 5		Delay Amt			Page 4
+Map	Knob 6		Delay Time			Page 4
+Map	Knob 7		Delay Feedback			Page 4
+Map	Knob 8		Step Sequencer Rate			Page 4
+Map	Button 1		Chorus On			Page 4
+Map	Button 4		Delay On			Page 4
+Map	Button 5		Delay Sync			Page 4
+Map	Button 7		Step Sequencer Run			Page 4
+
+// ---- Subtractor: 4 page(s) of 8 knobs + 8 buttons; Page Prev/Next switch the group
+Scope	Propellerheads	SubTractor Analog Synthesizer
+Define Group	Page	Page 1	Page 2	Page 3	Page 4
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Page Next		Page=Page 2			Page 1
+Map	Page Prev		Page=Page 1			Page 2
+Map	Page Next		Page=Page 3			Page 2
+Map	Page Prev		Page=Page 2			Page 3
+Map	Page Next		Page=Page 4			Page 3
+Map	Page Prev		Page=Page 3			Page 4
+Map	Knob 1		Filter Type			Page 1
+Map	Knob 2		Filter Freq			Page 1
+Map	Knob 3		Filter Res			Page 1
+Map	Knob 4		Filter Kbd Track			Page 1
+Map	Knob 5		Filter2 On/Off			Page 1
+Map	Knob 6		Filter2 Freq			Page 1
+Map	Knob 7		Filter2 Res			Page 1
+Map	Knob 8		Filter Link Freq On/Off			Page 1
+Map	Button 2		Filter Env Invert			Page 1
+Map	Knob 1		Amp Env Attack			Page 2
+Map	Knob 2		Amp Env Decay			Page 2
+Map	Knob 3		Amp Env Sustain			Page 2
+Map	Knob 4		Amp Env Release			Page 2
+Map	Knob 5		Amp Vel Amount			Page 2
+Map	Knob 6		Amp Attack Vel Amount			Page 2
+Map	Knob 1		Osc1 Wave			Page 3
+Map	Knob 2		Osc1 Octave			Page 3
+Map	Knob 3		Osc1 Semitone			Page 3
+Map	Knob 4		Osc1 Fine Tune			Page 3
+Map	Knob 5		Osc1 Phase Mode			Page 3
+Map	Knob 6		Osc1 Phase Diff			Page 3
+Map	Knob 7		Osc1 Kbd Track			Page 3
+Map	Knob 8		Osc Mix			Page 3
+Map	Button 5		Noise On/Off			Page 3
+Map	Knob 1		LFO1 Wave			Page 4
+Map	Knob 2		LFO1 Rate			Page 4
+Map	Knob 3		LFO1 Amount			Page 4
+Map	Knob 4		LFO1 Dest			Page 4
+Map	Knob 5		LFO2 Rate			Page 4
+Map	Knob 6		LFO2 Amount			Page 4
+Map	Knob 7		LFO2 Dest			Page 4
+Map	Knob 8		LFO2 Delay			Page 4
+Map	Button 2		LFO Sync Enable			Page 4
+
+// ---- Grain: 4 page(s) of 8 knobs + 8 buttons; Page Prev/Next switch the group
+Scope	Propellerhead Software	se.propellerheads.Grain
+Define Group	Page	Page 1	Page 2	Page 3	Page 4
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Page Next		Page=Page 2			Page 1
+Map	Page Prev		Page=Page 1			Page 2
+Map	Page Next		Page=Page 3			Page 2
+Map	Page Prev		Page=Page 2			Page 3
+Map	Page Next		Page=Page 4			Page 3
+Map	Page Prev		Page=Page 3			Page 4
+Map	Knob 1		Grain Length			Page 1
+Map	Knob 2		Rate-Spacing			Page 1
+Map	Knob 3		Jitter			Page 1
+Map	Knob 4		Pan Spread			Page 1
+Map	Knob 5		Pitch Jitter			Page 1
+Map	Knob 6		Speed			Page 1
+Map	Knob 7		Motion			Page 1
+Map	Knob 8		Algorithm			Page 1
+Map	Knob 1		Filter Type			Page 2
+Map	Knob 2		Filter Freq			Page 2
+Map	Knob 3		Filter Reso			Page 2
+Map	Knob 4		Filter Kbd			Page 2
+Map	Knob 5		Filter Env2			Page 2
+Map	Knob 6		Filter Vel			Page 2
+Map	Knob 1		Amp Attack			Page 3
+Map	Knob 2		Amp Decay			Page 3
+Map	Knob 3		Amp Sustain			Page 3
+Map	Knob 4		Amp Release			Page 3
+Map	Knob 5		Env Select			Page 3
+Map	Knob 6		Env Edit Mode			Page 3
+Map	Knob 1		Delay Pan			Page 4
+Map	Knob 2		Delay Amount			Page 4
+Map	Knob 3		Delay FB			Page 4
+Map	Knob 4		Delay Time			Page 4
+Map	Knob 5		Delay Synced Time			Page 4
+Map	Button 1		Delay On			Page 4
+Map	Button 2		Delay Sync			Page 4
+Map	Button 3		Delay PingPong			Page 4
+
+// ---- Mimic: 4 page(s) of 8 knobs + 8 buttons; Page Prev/Next switch the group
+Scope	Propellerhead Software	se.propellerheads.Mimic
+Define Group	Page	Page 1	Page 2	Page 3	Page 4
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Page Next		Page=Page 2			Page 1
+Map	Page Prev		Page=Page 1			Page 2
+Map	Page Next		Page=Page 3			Page 2
+Map	Page Prev		Page=Page 2			Page 3
+Map	Page Next		Page=Page 4			Page 3
+Map	Page Prev		Page=Page 3			Page 4
+Map	Knob 1		Master Volume			Page 1
+Map	Knob 2		Play Mode			Page 1
+Map	Knob 3		Algorithm			Page 1
+Map	Knob 4		Record Sample			Page 1
+Map	Knob 1		Start Pos 1			Page 2
+Map	Knob 2		End Pos 1			Page 2
+Map	Knob 3		Loop Length 1			Page 2
+Map	Knob 4		Stretch Speed 1			Page 2
+Map	Knob 5		Grain Len 1			Page 2
+Map	Knob 6		Voice Formant 1			Page 2
+Map	Knob 7		Pitch Semi 1			Page 2
+Map	Knob 8		Pan 1			Page 2
+Map	Button 1		Reverse 1			Page 2
+Map	Button 2		Loop On 1			Page 2
+Map	Button 4		Transients On 1			Page 2
+Map	Knob 1		Amp Gain 1			Page 3
+Map	Knob 2		Amp Attack 1			Page 3
+Map	Knob 3		Amp Decay 1			Page 3
+Map	Knob 4		Amp Sustain 1			Page 3
+Map	Knob 5		Amp Release 1			Page 3
+Map	Knob 6		Filter Freq 1			Page 3
+Map	Knob 7		Filter Reso 1			Page 3
+Map	Knob 8		Filter Env 1			Page 3
+Map	Knob 1		LFO Rate 1			Page 4
+Map	Knob 2		LFO Synced Rate 1			Page 4
+Map	Knob 3		LFO Delay 1			Page 4
+Map	Knob 4		LFO Wave 1			Page 4
+Map	Knob 5		Filter Mod 1			Page 4
+Map	Knob 6		Filter ModAmt 1			Page 4
+Map	Knob 7		Pitch Mod 1			Page 4
+Map	Knob 8		Pitch ModAmt 1			Page 4
+Map	Button 1		LFO Beat Sync 1			Page 4
+Map	Button 2		LFO Key Sync 1			Page 4
+
+// ---- Kong: 4 page(s) of 8 knobs + 8 buttons; Page Prev/Next switch the group
+Scope	Propellerheads	Kong Drum Designer
+Define Group	Page	Page 1	Page 2	Page 3	Page 4
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Page Next		Page=Page 2			Page 1
+Map	Page Prev		Page=Page 1			Page 2
+Map	Page Next		Page=Page 3			Page 2
+Map	Page Prev		Page=Page 2			Page 3
+Map	Page Next		Page=Page 4			Page 3
+Map	Page Prev		Page=Page 3			Page 4
+Map	Knob 1		Drum 1 Level			Page 1
+Map	Knob 2		Drum 2 Level			Page 1
+Map	Knob 3		Drum 3 Level			Page 1
+Map	Knob 4		Drum 4 Level			Page 1
+Map	Knob 5		Drum 5 Level			Page 1
+Map	Knob 6		Drum 6 Level			Page 1
+Map	Knob 7		Drum 7 Level			Page 1
+Map	Knob 8		Drum 8 Level			Page 1
+Map	Button 1		Drum 1 DM On			Page 1
+Map	Button 2		Drum 2 DM On			Page 1
+Map	Button 3		Drum 3 DM On			Page 1
+Map	Button 4		Drum 4 DM On			Page 1
+Map	Button 5		Drum 5 DM On			Page 1
+Map	Button 6		Drum 6 DM On			Page 1
+Map	Button 7		Drum 7 DM On			Page 1
+Map	Button 8		Drum 8 DM On			Page 1
+Map	Knob 1		Drum 1 Pan			Page 2
+Map	Knob 2		Drum 2 Pan			Page 2
+Map	Knob 3		Drum 3 Pan			Page 2
+Map	Knob 4		Drum 4 Pan			Page 2
+Map	Knob 5		Drum 5 Pan			Page 2
+Map	Knob 6		Drum 6 Pan			Page 2
+Map	Knob 7		Drum 7 Pan			Page 2
+Map	Knob 8		Drum 8 Pan			Page 2
+Map	Button 1		Drum 1 FX1 On			Page 2
+Map	Button 2		Drum 2 FX1 On			Page 2
+Map	Button 3		Drum 3 FX1 On			Page 2
+Map	Button 4		Drum 4 FX1 On			Page 2
+Map	Button 5		Drum 5 FX1 On			Page 2
+Map	Button 6		Drum 6 FX1 On			Page 2
+Map	Button 7		Drum 7 FX1 On			Page 2
+Map	Button 8		Drum 8 FX1 On			Page 2
+Map	Knob 1		Drum 1 Pitch Offset			Page 3
+Map	Knob 2		Drum 2 Pitch Offset			Page 3
+Map	Knob 3		Drum 3 Pitch Offset			Page 3
+Map	Knob 4		Drum 4 Pitch Offset			Page 3
+Map	Knob 5		Drum 5 Pitch Offset			Page 3
+Map	Knob 6		Drum 6 Pitch Offset			Page 3
+Map	Knob 7		Drum 7 Pitch Offset			Page 3
+Map	Knob 8		Drum 8 Pitch Offset			Page 3
+Map	Button 1		Drum 1 FX2 On			Page 3
+Map	Button 2		Drum 2 FX2 On			Page 3
+Map	Button 3		Drum 3 FX2 On			Page 3
+Map	Button 4		Drum 4 FX2 On			Page 3
+Map	Button 5		Drum 5 FX2 On			Page 3
+Map	Button 6		Drum 6 FX2 On			Page 3
+Map	Button 7		Drum 7 FX2 On			Page 3
+Map	Button 8		Drum 8 FX2 On			Page 3
+Map	Knob 1		Drum 1 Decay Offset			Page 4
+Map	Knob 2		Drum 2 Decay Offset			Page 4
+Map	Knob 3		Drum 3 Decay Offset			Page 4
+Map	Knob 4		Drum 4 Decay Offset			Page 4
+Map	Knob 5		Drum 5 Decay Offset			Page 4
+Map	Knob 6		Drum 6 Decay Offset			Page 4
+Map	Knob 7		Drum 7 Decay Offset			Page 4
+Map	Knob 8		Drum 8 Decay Offset			Page 4
+
+// ---- Redrum: 4 page(s) of 8 knobs + 8 buttons; Page Prev/Next switch the group
+Scope	Propellerheads	Redrum Drum Computer
+Define Group	Page	Page 1	Page 2	Page 3	Page 4
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Page Next		Page=Page 2			Page 1
+Map	Page Prev		Page=Page 1			Page 2
+Map	Page Next		Page=Page 3			Page 2
+Map	Page Prev		Page=Page 2			Page 3
+Map	Page Next		Page=Page 4			Page 3
+Map	Page Prev		Page=Page 3			Page 4
+Map	Knob 1		Drum 1 Level			Page 1
+Map	Knob 2		Drum 2 Level			Page 1
+Map	Knob 3		Drum 3 Level			Page 1
+Map	Knob 4		Drum 4 Level			Page 1
+Map	Knob 5		Drum 5 Level			Page 1
+Map	Knob 6		Drum 6 Level			Page 1
+Map	Knob 7		Drum 7 Level			Page 1
+Map	Knob 8		Drum 8 Level			Page 1
+Map	Button 1		Select Drum 1			Page 1
+Map	Button 2		Select Drum 2			Page 1
+Map	Button 3		Select Drum 3			Page 1
+Map	Button 4		Select Drum 4			Page 1
+Map	Button 5		Select Drum 5			Page 1
+Map	Button 6		Select Drum 6			Page 1
+Map	Button 7		Select Drum 7			Page 1
+Map	Button 8		Select Drum 8			Page 1
+Map	Knob 1		Drum 1 Pan			Page 2
+Map	Knob 2		Drum 2 Pan			Page 2
+Map	Knob 3		Drum 3 Pan			Page 2
+Map	Knob 4		Drum 4 Pan			Page 2
+Map	Knob 5		Drum 5 Pan			Page 2
+Map	Knob 6		Drum 6 Pan			Page 2
+Map	Knob 7		Drum 7 Pan			Page 2
+Map	Knob 8		Drum 8 Pan			Page 2
+Map	Button 1		Select Drum 1			Page 2
+Map	Button 2		Select Drum 2			Page 2
+Map	Button 3		Select Drum 3			Page 2
+Map	Button 4		Select Drum 4			Page 2
+Map	Button 5		Select Drum 5			Page 2
+Map	Button 6		Select Drum 6			Page 2
+Map	Button 7		Select Drum 7			Page 2
+Map	Button 8		Select Drum 8			Page 2
+Map	Knob 1		Drum 1 Send 1 Amount			Page 3
+Map	Knob 2		Drum 2 Send 1 Amount			Page 3
+Map	Knob 3		Drum 3 Send 1 Amount			Page 3
+Map	Knob 4		Drum 4 Send 1 Amount			Page 3
+Map	Knob 5		Drum 5 Send 1 Amount			Page 3
+Map	Knob 6		Drum 6 Send 1 Amount			Page 3
+Map	Knob 7		Drum 7 Send 1 Amount			Page 3
+Map	Knob 8		Drum 8 Send 1 Amount			Page 3
+Map	Button 1		Select Drum 1			Page 3
+Map	Button 2		Select Drum 2			Page 3
+Map	Button 3		Select Drum 3			Page 3
+Map	Button 4		Select Drum 4			Page 3
+Map	Button 5		Select Drum 5			Page 3
+Map	Button 6		Select Drum 6			Page 3
+Map	Button 7		Select Drum 7			Page 3
+Map	Button 8		Select Drum 8			Page 3
+Map	Knob 1		Drum 1 Pitch			Page 4
+Map	Knob 2		Drum 2 Pitch			Page 4
+Map	Knob 3		Drum 3 Pitch			Page 4
+Map	Knob 4		Drum 4 Pitch			Page 4
+Map	Knob 5		Drum 5 Pitch			Page 4
+Map	Knob 6		Drum 6 Pitch			Page 4
+Map	Knob 7		Drum 7 Pitch			Page 4
+Map	Knob 8		Drum 8 Pitch			Page 4
+Map	Button 1		Select Drum 1			Page 4
+Map	Button 2		Select Drum 2			Page 4
+Map	Button 3		Select Drum 3			Page 4
+Map	Button 4		Select Drum 4			Page 4
+Map	Button 5		Select Drum 5			Page 4
+Map	Button 6		Select Drum 6			Page 4
+Map	Button 7		Select Drum 7			Page 4
+Map	Button 8		Select Drum 8			Page 4
+
+// ---- ID8: 2 page(s) of 8 knobs + 8 buttons; Page Prev/Next switch the group
+Scope	Propellerheads	ID8 Instrument Device
+Define Group	Page	Page 1	Page 2
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Page Next		Page=Page 2			Page 1
+Map	Page Prev		Page=Page 1			Page 2
+Map	Knob 1		Category			Page 1
+Map	Knob 2		Sound			Page 1
+Map	Knob 3		Preset			Page 1
+Map	Knob 4		Parameter 1			Page 1
+Map	Knob 5		Parameter 2			Page 1
+Map	Button 1		Select Previous Category			Page 1
+Map	Button 2		Select Next Category			Page 1
+Map	Button 3		Select Previous Sound			Page 1
+Map	Button 4		Select Next Sound			Page 1
+Map	Button 5		Select Previous Preset			Page 1
+Map	Button 6		Select Next Preset			Page 1
+Map	Button 1		Sound A			Page 2
+Map	Button 2		Sound B			Page 2
+Map	Button 3		Sound C			Page 2
+Map	Button 4		Sound D			Page 2
+
+// ---- Main Mixer Channel: 4 page(s) of 8 knobs + 8 buttons; Page Prev/Next switch the group
+Scope	Propellerheads	Reason Main Mixer Channel
+Define Group	Page	Page 1	Page 2	Page 3	Page 4
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Page Next		Page=Page 2			Page 1
+Map	Page Prev		Page=Page 1			Page 2
+Map	Page Next		Page=Page 3			Page 2
+Map	Page Prev		Page=Page 2			Page 3
+Map	Page Next		Page=Page 4			Page 3
+Map	Page Prev		Page=Page 3			Page 4
+Map	Knob 1		Level			Page 1
+Map	Knob 2		Pan			Page 1
+Map	Knob 3		Width			Page 1
+Map	Knob 4		FX1 Send Level			Page 1
+Map	Knob 5		FX2 Send Level			Page 1
+Map	Knob 6		FX3 Send Level			Page 1
+Map	Knob 7		FX4 Send Level			Page 1
+Map	Knob 8		Input Gain			Page 1
+Map	Button 1		Mute			Page 1
+Map	Button 2		Solo			Page 1
+Map	Knob 1		LPF Frequency			Page 2
+Map	Knob 2		HPF Frequency			Page 2
+Map	Knob 3		HF Gain			Page 2
+Map	Knob 4		HF Frequency			Page 2
+Map	Knob 5		HMF Gain			Page 2
+Map	Knob 6		HMF Frequency			Page 2
+Map	Knob 7		LMF Gain			Page 2
+Map	Knob 8		LMF Frequency			Page 2
+Map	Knob 1		C Ratio			Page 3
+Map	Knob 2		C Threshold			Page 3
+Map	Knob 3		C Release			Page 3
+Map	Knob 4		G Range			Page 3
+Map	Knob 5		G Threshold			Page 3
+Map	Knob 6		G Release			Page 3
+Map	Knob 7		G Hold			Page 3
+Map	Knob 1		FX1 Send Level			Page 4
+Map	Knob 2		FX2 Send Level			Page 4
+Map	Knob 3		FX3 Send Level			Page 4
+Map	Knob 4		FX4 Send Level			Page 4
+Map	Knob 5		FX5 Send Level			Page 4
+Map	Knob 6		FX6 Send Level			Page 4
+Map	Knob 7		FX7 Send Level			Page 4
+Map	Knob 8		FX8 Send Level			Page 4
+Map	Button 1		FX1 Send On			Page 4
+Map	Button 2		FX2 Send On			Page 4
+Map	Button 3		FX3 Send On			Page 4
+Map	Button 4		FX4 Send On			Page 4
+Map	Button 5		FX5 Send On			Page 4
+Map	Button 6		FX6 Send On			Page 4
+Map	Button 7		FX7 Send On			Page 4
+Map	Button 8		FX8 Send On			Page 4

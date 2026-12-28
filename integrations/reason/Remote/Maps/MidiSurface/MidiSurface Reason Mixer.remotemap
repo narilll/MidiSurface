@@ -1,0 +1,65 @@
+Propellerhead Remote Mapping File
+
+File Format Version	1.0.0
+
+Control Surface Manufacturer	MidiSurface
+
+Control Surface Model	MidiSurface Reason Mixer
+
+Map Version	1.0.0
+
+Scope	Propellerheads	Reason Master Section
+//	Control Surface Item	Key	Remotable Item	Scale	Mode	Group
+Map	Level 1		Channel 1 Level
+Map	Pan 1		Channel 1 Pan
+Map	FX1 1		Channel 1 FX1 Send Level
+Map	FX2 1		Channel 1 FX2 Send Level
+Map	Mute 1		Channel 1 Mute
+Map	Solo 1		Channel 1 Solo
+Map	Level 2		Channel 2 Level
+Map	Pan 2		Channel 2 Pan
+Map	FX1 2		Channel 2 FX1 Send Level
+Map	FX2 2		Channel 2 FX2 Send Level
+Map	Mute 2		Channel 2 Mute
+Map	Solo 2		Channel 2 Solo
+Map	Level 3		Channel 3 Level
+Map	Pan 3		Channel 3 Pan
+Map	FX1 3		Channel 3 FX1 Send Level
+Map	FX2 3		Channel 3 FX2 Send Level
+Map	Mute 3		Channel 3 Mute
+Map	Solo 3		Channel 3 Solo
+Map	Level 4		Channel 4 Level
+Map	Pan 4		Channel 4 Pan
+Map	FX1 4		Channel 4 FX1 Send Level
+Map	FX2 4		Channel 4 FX2 Send Level
+Map	Mute 4		Channel 4 Mute
+Map	Solo 4		Channel 4 Solo
+Map	Level 5		Channel 5 Level
+Map	Pan 5		Channel 5 Pan
+Map	FX1 5		Channel 5 FX1 Send Level
+Map	FX2 5		Channel 5 FX2 Send Level
+Map	Mute 5		Channel 5 Mute
+Map	Solo 5		Channel 5 Solo
+Map	Level 6		Channel 6 Level
+Map	Pan 6		Channel 6 Pan
+Map	FX1 6		Channel 6 FX1 Send Level
+Map	FX2 6		Channel 6 FX2 Send Level
+Map	Mute 6		Channel 6 Mute
+Map	Solo 6		Channel 6 Solo
+Map	Level 7		Channel 7 Level
+Map	Pan 7		Channel 7 Pan
+Map	FX1 7		Channel 7 FX1 Send Level
+Map	FX2 7		Channel 7 FX2 Send Level
+Map	Mute 7		Channel 7 Mute
+Map	Solo 7		Channel 7 Solo
+Map	Level 8		Channel 8 Level
+Map	Pan 8		Channel 8 Pan
+Map	FX1 8		Channel 8 FX1 Send Level
+Map	FX2 8		Channel 8 FX2 Send Level
+Map	Mute 8		Channel 8 Mute
+Map	Solo 8		Channel 8 Solo
+Map	Bank Prev		Previous 8 Remote Base Channel
+Map	Bank Next		Next 8 Remote Base Channel
+Map	Master		Master Level
+Map	All Mutes Off		All Mutes Off
+Map	All Solo Off		All Solo Off
